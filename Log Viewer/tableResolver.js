@@ -647,19 +647,20 @@ function buildRecordEmblemEffects(origin, charId) {
             attrType != null && attrName(attrType) !== '?' ? attrName(attrType) : `Stat ${idx}`;
         const potBase = ch.potBase || {};
         // Stat rolls describe the emblem contribution the LOGGED stat snapshot
-        // already contains, so they must mirror the gems the record logged —
-        // not the possibly edited ones. Edits to stat rolls are applied as an
+        // already contains, so they must iterate the gems the record logged
+        // (`_gemsOrig`) — NOT the live `ch.gems`. When the Record tab clears an
+        // entire emblem slot, `recWriteGem` removes that slot from `ch.gems`;
+        // iterating `ch.gems` dropped its logged stat rows, so disabling all
+        // emblem rows (e.g. Emblems Comparison's blank baseline) disabled the
+        // negative `(edited)` delta without subtracting the cleared slot's
+        // logged rolls from the snapshot. Edits to stat rolls are applied as an
         // explicit delta (recomputeRecordEmblemDelta) instead. Pot / skill
         // affixes come from the LIVE gems: they only drive the level tables.
         const origCh = (origin._gemsOrig || []).find(c => String(c.charId) === String(charId));
-        const loggedGemFor = (slot) => (origCh && origCh.gems || [])
-            .find(g => Number(g && g.slot) === Number(slot)) || null;
-        (ch.gems || []).forEach((g, gi) => {
-            const slot = g.slot || (gi + 1);
+        const loggedGems = origCh ? (origCh.gems || []) : (ch.gems || []);
+        loggedGems.forEach((gLogged, gi) => {
+            const slot = gLogged.slot || (gi + 1);
             const emblemName = EMBLEM_SLOT_NAMES[slot] || `Emblem Slot ${slot}`;
-            // No logged gem in this slot → the record had nothing equipped
-            // there, so the whole emblem is an edit and lives in the delta.
-            const gLogged = origCh ? loggedGemFor(slot) : g;
             let statIdx = 0;
             // flat rolls: [CharGemAttrValueId, CfgValue, rawValue]
             (gLogged?.attrs || []).forEach(roll => {
@@ -686,9 +687,6 @@ function buildRecordEmblemEffects(origin, charId) {
                 });
             });
             // percent rolls: Effect ids → EffectValue (Second=2 PERCENT).
-            // gLogged is null for a slot the record logged as empty (the whole
-            // emblem is then an edit and lives in the stat delta), so both the
-            // logged flat rolls and the logged percent rolls are optional.
             (gLogged?.effects || []).forEach(eid => {
                 statIdx++;
                 const ev = effectValueTable.get(Number(eid));
@@ -705,6 +703,10 @@ function buildRecordEmblemEffects(origin, charId) {
                     _charName: resolveActorKey('p:' + charId),
                 });
             });
+        });
+        (ch.gems || []).forEach((g, gi) => {
+            const slot = g.slot || (gi + 1);
+            const emblemName = EMBLEM_SLOT_NAMES[slot] || `Emblem Slot ${slot}`;
             // pots: [potIdx, +levels] — levellable, linked to the potential ladder
             (g.pots || []).forEach(pot => {
                 const potIdx = pot[0], addLv = pot[1] || 0;
