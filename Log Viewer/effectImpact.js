@@ -416,8 +416,8 @@ function eiComputeEffect(ef, baseline) {
             if (b.zeroed) continue;
             totalWith += b.withDmg;
             const Lother = isAdded
-                ? Math.min(Math.max(rec + rowBonusRef + grant + change, 0), 99)
-                : Math.min(Math.max(rec + rowBonusRef + change, 0), 99);
+                ? Math.max(rec + rowBonusRef + grant + change, 0)
+                : Math.max(rec + rowBonusRef + change, 0);
             totalWithout += eiCachedContrib(b, 'note:' + noteId + ':' + Lother,
                 () => ecLevelNetDamage(b.view, 'note', noteId, Lother));
         }

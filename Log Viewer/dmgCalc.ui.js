@@ -2212,7 +2212,7 @@ window.dcNoteLevelInfo = function (noteId) {
         bonus: dcNoteRowBonus(st),
         change: st.change || 0,
         eff: dcNoteEffectiveLevel(st),
-        max: 99,
+        max: Infinity,
     };
 };
 
@@ -2221,7 +2221,7 @@ window.dcSetNoteLevel = function (noteId, target) {
     if (!st) return;
     const t = Math.round(Number(target));
     if (!Number.isFinite(t)) return;
-    const next = Math.min(Math.max(t, 0), 99);
+    const next = Math.max(t, 0);
     const cur = dcNoteEffectiveLevel(st);
     if (next === cur) return;
     st.change = (st.change || 0) + (next - cur);
@@ -2368,7 +2368,7 @@ window.dcChangeEffectLevel = function(key, direction) {
     // Note row (SubNoteSkill, levelTypeData 5): its level lives in the note
     // level table (record base + disc grants + change) — step the CHANGE so
     // every effect entry of that note moves with it (same model as the
-    // potential rows below). Clamped to the SubNoteSkill ladder domain 0..99.
+    // potential rows below).
     if (ef.levelTypeData === 5 && ef.levelData != null) {
         let st = dcNoteLevels.get(Number(ef.levelData));
         if (!st) {
@@ -2378,7 +2378,7 @@ window.dcChangeEffectLevel = function(key, direction) {
             if (!st) return;
         }
         const curEff = dcNoteEffectiveLevel(st);
-        const newL = Math.min(Math.max(curEff + direction, 0), 99);
+        const newL = Math.max(curEff + direction, 0);
         if (newL === curEff) return;
         st.change = (st.change || 0) + (newL - curEff);
         dcHideCharDeltas();
@@ -2505,7 +2505,7 @@ window.dcSetEffectLevel = function(key, targetOneBased) {
             st = dcEnsureNoteLevel(ef.levelData, curL0);
             if (!st) return;
         }
-        const targetL = Math.min(Math.max(Math.round((targetVcId - ef.configId) / 10), 0), 99);
+        const targetL = Math.max(Math.round((targetVcId - ef.configId) / 10), 0);
         const curEff = dcNoteEffectiveLevel(st);
         if (targetL === curEff) return;
         st.change = (st.change || 0) + (targetL - curEff);

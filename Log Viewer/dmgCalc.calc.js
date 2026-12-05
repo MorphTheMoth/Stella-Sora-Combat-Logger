@@ -963,11 +963,10 @@ function dcNoteRowBonus(st, disabledSet) {
 }
 
 // Effective note level: record base + enabled disc grants + user change.
-// Cap 0..99 (the SubNoteSkill Scores ladder has 99 entries); the value-table
-// lookup in dcGetLevelOverride keeps any overrun inert (missing ladder row →
-// logged level kept).
+// Floor at 0 (no upper clamp — the game engine doesn't clamp GetNoteCount,
+// and missing ladder rows stay inert in dcGetLevelOverride).
 function dcNoteEffectiveLevel(st, disabledSet) {
-    return Math.min(Math.max(st.recordLv + dcNoteRowBonus(st, disabledSet) + (st.change || 0), 0), 99);
+    return Math.max(st.recordLv + dcNoteRowBonus(st, disabledSet) + (st.change || 0), 0);
 }
 
 // ─── Disc level table (Crescendo copies + harmony layers) ───────────────────
