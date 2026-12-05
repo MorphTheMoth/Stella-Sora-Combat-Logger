@@ -1980,6 +1980,8 @@ function buildEffectTable(dataFiles) {
         // 'Unknown' (enrichAttrDictList / dcCollectAttrFixEffects copy the
         // effectTable source onto the Attr Dict row).
         [16290001,  'Firstlight Noya', 'Honed Sword Art', 3, 'Firstlight Noya Skills'],
+        // Kaede (121) shared Support Potential stacking buff (Word.json 4061).
+        [12121001,  'Kaede', 'Whirlblade', -1, 'Kaede Potentials'],
     ];
     for (const [id, cname, label, ldt, src] of hardcoded)
         effectTable.set(id, { charName: cname, label, levelTypeData: ldt ?? -1, source: src ?? 'Unknown' });

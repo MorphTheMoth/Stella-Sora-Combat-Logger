@@ -819,15 +819,18 @@ function eiRenderTable() {
        Gain on the left in its own column, the potential's icon beside it (when
        there is one), the effect's name to its right. nameOverride replaces the
        row's table name (talent rows drop the "<char> / Talent N: " prefix their
-       bar shows). */
-    const rowHtml = (r, nameOverride, unit) => {
+       bar shows). reserveIcon keeps the icon column even when this row has no
+       icon of its own (e.g. shared buffs in Potentials), so its text stays
+       aligned with sibling rows that show a potential icon. */
+    const rowHtml = (r, nameOverride, unit, reserveIcon) => {
         const added = r.isAdded
             ? ` <span class="ei-added-badge" title="Toggled OFF in Dmg Calc — this is what adding it back contributes">+added</span>`
             : '';
         const shown = nameOverride ?? r.ef.name;
         const icon = eiShowPotImg ? potIconHtml(potIdOfRow(r.ef, unit ?? unitOf(r), shown)) : '';
+        const keepIconCol = !!(icon || reserveIcon);
         const cov = eiShowCoverage ? `<span class="ei-ucov">${r.affectedHits}/${r.hitCount}</span>` : '';
-        return `<div class="ei-urow${icon ? '' : ' is-flat'}${eiShowCoverage ? '' : ' no-cov'}">` +
+        return `<div class="ei-urow${keepIconCol ? '' : ' is-flat'}${eiShowCoverage ? '' : ' no-cov'}">` +
             `<span class="ei-ugain ${cls(pct(r))}">${fPct(pct(r))}</span>` +
             icon +
             `<span class="ei-uname">${esc(shown)}${added}${efLvlBadge(r.ef)}</span>` +
@@ -956,7 +959,7 @@ function eiRenderTable() {
     /* The fold itself: one bar per potential, shaped exactly like the talent
        bars (same .ei-talent wrapper, same caret in the gutter, same one-level
        step for the body) so the two folds read as one mechanism. */
-    const potBlock = (unit, p) => {
+    const potBlock = (unit, p, reserveIcon) => {
         const open = eiOpenTalents.has(p.key);
         const total = p.pct != null ? p.pct : sumOf(p.rows);
         // Second line: the strongest row's stat reading, the same shape a disc
@@ -968,8 +971,9 @@ function eiRenderTable() {
         // The potential's own art fills the row's icon column — this header is
         // the one row that stands for the potential itself.
         const icon = eiShowPotImg ? potIconHtml(p.potId) : '';
+        const keepIconCol = !!(icon || reserveIcon);
         return `<div class="ei-talent${open ? ' is-open' : ''}" data-ei-talent="${esc(p.key)}">` +
-            `<button type="button" class="ei-urow ei-talent-head${icon ? '' : ' is-flat'}${eiShowCoverage ? '' : ' no-cov'}"` +
+            `<button type="button" class="ei-urow ei-talent-head${keepIconCol ? '' : ' is-flat'}${eiShowCoverage ? '' : ' no-cov'}"` +
                 ` title="${esc(p.label)}" aria-expanded="${open ? 'true' : 'false'}">` +
                 `<span class="ei-talent-chev" aria-hidden="true">${open ? '▾' : '▸'}</span>` +
                 `<span class="ei-ugain ${cls(total)}">${fPct(total)}</span>` +
@@ -1042,13 +1046,17 @@ function eiRenderTable() {
             if (s === 'Potentials') {
                 // Potentials fold per potential (see potBlock); a potential with
                 // one row keeps the plain row, so both kinds share one gain-
-                // ranked list.
+                // ranked list. When any row in this Potentials block shows an
+                // icon, reserve the icon column on iconless rows (like shared
+                // Word buffs) so all names line up.
                 const items = potItems(subRows, g.name);
+                const hasIcon = eiShowPotImg && typeof recPotUrl === 'function' && items.some(it =>
+                    (it.group ? it.group.potId : potIdOfRow(it.row.ef, g.name, rowName(it.row, g.name))) != null);
                 const subHead = onlyOther ? '' :
                     `<div class="rec-sec-head"><span class="rec-sec-title">Potentials</span></div>`;
                 const inner = items.map(it => it.group
-                    ? potBlock(g.name, it.group)
-                    : rowHtml(it.row, rowName(it.row, g.name), g.name)).join('');
+                    ? potBlock(g.name, it.group, hasIcon)
+                    : rowHtml(it.row, rowName(it.row, g.name), g.name, hasIcon)).join('');
                 parts.push(`<div class="ei-fam">${subHead}${inner}</div>`);
                 continue;
             }
