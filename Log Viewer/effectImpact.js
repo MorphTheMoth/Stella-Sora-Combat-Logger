@@ -350,7 +350,7 @@ function eiComputeEffect(ef, baseline) {
                 ? Math.min(Math.max(rec + bonus + change, 0), 9)
                 : Math.min(Math.max(rec + change, 0), 9);
             totalWithout += eiCachedContrib(b, 'pot:' + potId + ':' + Lother,
-                () => ecLevelNetDamage(b.view, 'pot', potId, Lother));
+                () => ecLevelNetDamage(b.intel, 'pot', potId, Lother));
         }
         return { totalWith, totalWithout, hitCount, affectedHits, maxStacks: 1, isAdded };
     }
@@ -388,7 +388,7 @@ function eiComputeEffect(ef, baseline) {
                 ? Math.min(Math.max(rec + rowBonusRef + rowLv + change, 0), Math.max(maxLv + rowBonusRef + rowLv, 13))
                 : Math.min(Math.max(rec + rowBonusRef + change, 0), Math.max(maxLv + rowBonusRef, 13));
             totalWithout += eiCachedContrib(b, 'skill:' + groupKey + ':' + Lother,
-                () => ecLevelNetDamage(b.view, 'skill', groupKey, Lother));
+                () => ecLevelNetDamage(b.intel, 'skill', groupKey, Lother));
         }
         return { totalWith, totalWithout, hitCount, affectedHits, maxStacks: 1, isAdded };
     }
@@ -419,7 +419,7 @@ function eiComputeEffect(ef, baseline) {
                 ? Math.max(rec + rowBonusRef + grant + change, 0)
                 : Math.max(rec + rowBonusRef + change, 0);
             totalWithout += eiCachedContrib(b, 'note:' + noteId + ':' + Lother,
-                () => ecLevelNetDamage(b.view, 'note', noteId, Lother));
+                () => ecLevelNetDamage(b.intel, 'note', noteId, Lother));
         }
         return { totalWith, totalWithout, hitCount, affectedHits, maxStacks: 1, isAdded };
     }

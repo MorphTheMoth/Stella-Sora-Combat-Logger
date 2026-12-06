@@ -1402,11 +1402,11 @@ function ecBaseLevelChangesOf(charId, selfKey, selfDelta) {
 
 // One hit's damage under the pinned base (stat ops + level moves together).
 function ecBaseDamageOf(b, statOps, changes) {
-    if (!b.statIntel) return 0;
+    if (!b.intel) return 0;
     const hasOps = !!(statOps && statOps.length);
     const hasLv = !!(changes && changes.size);
     if (!hasOps && !hasLv) return b.dmg;
-    const d = ecLevelMovesNetDamage(b.statIntel, changes || EC_EMPTY_SET_MAP, statOps || []);
+    const d = ecLevelMovesNetDamage(b.intel, changes || EC_EMPTY_SET_MAP, statOps || []);
     // null = no entry of this hit moved and no stat op touched it → the pinned
     // base leaves the hit exactly at its blank damage.
     return d !== null ? d : b.dmg;
@@ -1834,10 +1834,12 @@ function ecComputeCharTable(charId, c) {
 // One hit's damage when one level-affix source moves from its reference level
 // (every entry's baseOvV) to level `Lc`. Shared by the Emblems Comparison
 // (candidate +3 levels vs the blank-baseline reference) and Effect Impact
-// (emblem pot/skill/note rows toggled vs the current-state reference): both
-// pass an intel VIEW whose f/comp bases and aStats/dStats describe the
-// reference state, whose baseDmg is that state's damage and whose refDmg is
-// the damage of the state the ops replay relative to.
+// (emblem pot/skill/note rows toggled vs the current-state reference): callers
+// MUST pass the zero-state intel (`b.intel`, disable-only aStats/dStats with
+// refDmg = zeroDmg and baseDmg = baseline damage), NEVER `b.statIntel`/`b.view`
+// — ecLevelMovesNetDamage replays every enabled entry's ops relative to the
+// logged state, so passing `b.statIntel` double-applies all baseline level
+// overrides (e.g. edited disc harmony/copies, edited pot/skill/note levels).
 function ecLevelNetDamage(an, kind, key, Lc) {
     const dmg = ecLevelMovesNetDamage(an, new Map([[kind + ':' + key, Lc]]));
     return dmg !== null ? dmg : an.baseDmg;
