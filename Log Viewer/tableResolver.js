@@ -1142,10 +1142,12 @@ function extractHitDamageId(param) {
     return isNaN(id) ? 0 : id;
 }
 
+const PARAM_KEYS = Array.from({ length: 16 }, (_, i) => 'Param' + (i + 1));
+
 function forEachParam(obj, visitor) {
-    for (let n = 1; ; ++n) {
-        const key = 'Param' + n;
-        if (!(key in obj)) break;
+    for (let i = 0; i < PARAM_KEYS.length; ++i) {
+        const key = PARAM_KEYS[i];
+        if (!(key in obj)) continue;
         if (visitor(obj[key]) === true) break;
     }
 }
@@ -1986,6 +1988,31 @@ function buildEffectTable(dataFiles) {
     for (const [id, cname, label, ldt, src] of hardcoded)
         effectTable.set(id, { charName: cname, label, levelTypeData: ldt ?? -1, source: src ?? 'Unknown' });
 
+    // BuffValue.json fallback: for any buff still unnamed, inherit the label
+    // and source of its first already-resolved child Effect (e.g. Flora's
+    // Support Skill Flutter Flare buff 12693015 -> Effect 12693005, where
+    // Skill.json references the Effect ID rather than the Buff ID).
+    if (jBuffValue) {
+        for (const [bvKey, bvVal] of Object.entries(jBuffValue)) {
+            const bvId = parseInt(bvKey, 10);
+            if (!bvId || effectTable.has(bvId) || !bvVal?.Effects) continue;
+            for (const effId of bvVal.Effects) {
+                const ei = effectTable.get(effId);
+                if (!ei || !ei.label || ei.label === '?') continue;
+                const entry = {
+                    charName: ei.charName ?? '?',
+                    label: ei.label,
+                    levelTypeData: -1,
+                    source: ei.source ?? 'Unknown',
+                };
+                if (ei.talentIndex != null) entry.talentIndex = ei.talentIndex;
+                if (ei.talentTitle != null) entry.talentTitle = ei.talentTitle;
+                effectTable.set(bvId, entry);
+                break;
+            }
+        }
+    }
+
     // Buff → primary stat: BuffValue.json lists the effect configIds a buff
     // applies; take the first one whose EffectValue entry carries an attr
     // (effectTypeHasAttr). Runs after buildEffectValueTable (initTables), so the
@@ -2278,11 +2305,22 @@ function buildCharStatLadder(jChar) {
     for (const [, cval] of Object.entries(jChar)) {
         const cid = parseInt(cval.id ?? cval.Id, 10);
         if (cid) {
+            const p = cval.potential;
+            const potIds = key => (p && Array.isArray(p[key]))
+                ? p[key].map(x => Number(x && x.id)).filter(Boolean) : [];
+            const potLayout = p ? {
+                m:  potIds('mainCore'),
+                mn: potIds('mainNormal'),
+                s:  potIds('supportCore'),
+                sn: potIds('supportNormal'),
+                c:  potIds('common'),
+            } : null;
             charMeta.set(cid, {
                 name: cval.name || null,
                 element: cval.element || null,
                 star: Number(cval.star) || 0,
                 klass: cval.class || null,
+                potLayout,
             });
         }
         const stats = cval.stat;
@@ -2559,7 +2597,7 @@ function ecHashStr(s) {
 
 function ecCodeHash() {
     return ecHashStr([
-        buildEffectValueTable, buildOnceAttrValueTable, buildActorNameMap,
+        forEachParam, buildEffectValueTable, buildOnceAttrValueTable, buildActorNameMap,
         buildHitTable, buildEffectTable, buildSkillTable, buildCharStatLadder,
         buildEmblemLineCatalog, ecSnapshotRestore, initTables, buildDiscEditorTables,
     ].map(f => f.toString()).join('\n'));
