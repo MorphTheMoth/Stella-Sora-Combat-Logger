@@ -1,14 +1,12 @@
 // ─── data/logLoader.js ────────────────────────────────────────────────────────
 // Owns allEvents, SSE live streaming (with working reconnect!), one-shot fetch
-// fallback, levelMap polling, and saved-log management. Decoupled from tabs
-// via explicit lifecycle callbacks.
+// fallback, and saved-log management. Decoupled from tabs via explicit
+// lifecycle callbacks.
 
-import { levelMap, setLevelMapEntries } from './tables.js';
 import { setOriginRecord, snapshotRecordGems } from './recordEffects.js';
 import { calcClient } from '../worker/calcClient.js';
 
 export const POLL_MS = 50;
-const LEVELMAP_POLL_INTERVAL = 40;
 const SSE_FALLBACK_MS = 4000;
 const DETAIL_CACHE_MAX = 64;
 
@@ -24,8 +22,7 @@ let autoClearOnRestart = (() => {
 })();
 
 let _fetching = false;
-let _levelMapPollCount = 0;
-let _lastLevelMapText = null;
+let _savedFetchAbort = null;
 let _es = null;
 let _esFallbackTimer = null;
 let _esReconnectTimer = null;
@@ -51,7 +48,6 @@ const hooks = {
     onInitialBatch: null,
     onIncrementalBatch: null,
     onBacklogDone: null,
-    onLevelMapUpdated: null,
     onStatsChange: null,
 };
 
@@ -122,22 +118,6 @@ function logLoadDone() {
     console.log(`[LOG] initial backlog done: ${_loadCount} events, ${_loadFrames} frames, ${Math.round(_loadBytes / 1024)} KB — fetch+stream ${Math.round(performance.now() - _loadT0)} ms wall, parse ${Math.round(_parseMs)} ms, enrich ${Math.round(_enrichMs)} ms`);
 }
 
-export async function fetchLevelMap(savedLogName) {
-    try {
-        let url = '/api/levelmap';
-        if (savedLogName) url += '?savedlog=' + encodeURIComponent(savedLogName);
-        const res = await fetch(url, { cache: 'no-cache' });
-        const text = await res.text();
-        if (text === _lastLevelMapText) return;
-        _lastLevelMapText = text;
-        const data = JSON.parse(text);
-        setLevelMapEntries(data.entries || []);
-        if (hooks.onLevelMapUpdated) hooks.onLevelMapUpdated();
-    } catch (e) {
-        console.error('Failed to fetch level map', e);
-    }
-}
-
 export async function loadSavedLogsList() {
     try {
         const res = await fetch('/savedlogslist');
@@ -146,16 +126,21 @@ export async function loadSavedLogsList() {
             String(a).localeCompare(String(b), undefined, { sensitivity: 'base' })
         );
         const sel = document.getElementById('savedLogFilter');
-        if (!sel) return;
-        while (sel.options.length > 1) sel.remove(1);
-        logs.forEach(name => {
-            const o = document.createElement('option');
-            o.value = name;
-            o.textContent = name;
-            sel.appendChild(o);
-        });
+        if (sel) {
+            const prev = sel.value;
+            while (sel.options.length > 1) sel.remove(1);
+            logs.forEach(name => {
+                const o = document.createElement('option');
+                o.value = name;
+                o.textContent = name;
+                sel.appendChild(o);
+            });
+            if (prev && logs.includes(prev)) sel.value = prev;
+        }
+        return data;
     } catch (e) {
         console.error('Failed to load saved logs list', e);
+        return { logs: [], uncompressed: [], uncompressedTotalBytes: 0 };
     }
 }
 
@@ -168,7 +153,6 @@ export function resetClientState() {
     allEvents = [];
     lastFetchCount = 0;
     backlogDone = false;
-    _lastLevelMapText = null;
     if (hooks.onReset) hooks.onReset();
 }
 
@@ -180,7 +164,6 @@ export async function onSavedLogChange() {
     stopLiveUpdates();
 
     resetClientState();
-    await fetchLevelMap(currentSavedLog);
     startLiveUpdates();
 }
 
@@ -267,6 +250,7 @@ export async function lastRun() {
 }
 
 export function stopLiveUpdates() {
+    if (_savedFetchAbort) { try { _savedFetchAbort.abort(); } catch {} _savedFetchAbort = null; }
     if (_es) { try { _es.close(); } catch {} _es = null; }
     if (_esFallbackTimer) { clearTimeout(_esFallbackTimer); _esFallbackTimer = null; }
     if (_esReconnectTimer) { clearTimeout(_esReconnectTimer); _esReconnectTimer = null; }
@@ -276,12 +260,16 @@ export function startLiveUpdates() {
     if (location.protocol === 'file:') return;
     stopLiveUpdates();
 
+    if (currentSavedLog) {
+        loadSavedLogOneShot(currentSavedLog);
+        return;
+    }
+
     backlogDone = lastFetchCount > 0;
     serverTotal = Infinity;
     if (lastFetchCount === 0 && !_loadT0) { resetLoadTiming(); _loadT0 = performance.now(); }
 
     const params = ['after=' + lastFetchCount];
-    if (currentSavedLog) params.push('savedlog=' + encodeURIComponent(currentSavedLog));
     const newEs = new EventSource('/events?' + params.join('&'));
     _es = newEs;
 
@@ -326,6 +314,97 @@ function maybeFinishBacklog() {
     }
 }
 
+async function loadSavedLogOneShot(savedName) {
+    if (_savedFetchAbort) { try { _savedFetchAbort.abort(); } catch {} }
+    const ac = new AbortController();
+    _savedFetchAbort = ac;
+    const gen = _sessionGen;
+    if (lastFetchCount === 0 && !_loadT0) { resetLoadTiming(); _loadT0 = performance.now(); }
+    try {
+        const res = await fetch('/api/log?savedlog=' + encodeURIComponent(savedName), {
+            cache: 'no-cache',
+            signal: ac.signal,
+        });
+        if (!res.ok || gen !== _sessionGen) return;
+        const ct = res.headers.get('Content-Type') || '';
+        const text = await res.text();
+        if (gen !== _sessionGen || !text) {
+            backlogDone = true;
+            if (hooks.onStatsChange) hooks.onStatsChange();
+            if (hooks.onBacklogDone) hooks.onBacklogDone();
+            return;
+        }
+        if (ct.includes('application/json')) {
+            await ingestCompactInWorker(text);
+        } else {
+            // Legacy .txt NDJSON saved log: /api/log caps each response at
+            // kMaxEventsPerSseBatch (10,000 lines), so paginate until EOF.
+            let chunk = text;
+            while (chunk && gen === _sessionGen) {
+                const before = lastFetchCount;
+                await ingestTextInWorker(chunk, false);
+                if (gen !== _sessionGen || lastFetchCount === before) break;
+                const nextRes = await fetch(
+                    '/api/log?savedlog=' + encodeURIComponent(savedName) + '&after=' + lastFetchCount,
+                    { cache: 'no-cache', signal: ac.signal }
+                );
+                if (!nextRes.ok || gen !== _sessionGen) break;
+                chunk = await nextRes.text();
+            }
+            if (gen === _sessionGen && !backlogDone) {
+                serverTotal = lastFetchCount;
+                backlogDone = true;
+                logLoadDone();
+                if (hooks.onStatsChange) hooks.onStatsChange();
+                if (hooks.onBacklogDone) hooks.onBacklogDone();
+            }
+        }
+    } catch (err) {
+        if (err && err.name === 'AbortError') return;
+        console.error('Saved log fetch error', err);
+    } finally {
+        if (_savedFetchAbort === ac) _savedFetchAbort = null;
+    }
+}
+
+async function ingestCompactInWorker(text) {
+    if (!text) return;
+    const gen = _sessionGen;
+    _inFlightBatches++;
+    try {
+        const res = await calcClient.ingestCompactLog(text);
+        if (gen !== _sessionGen || !res) return;
+
+        if (_loadT0) {
+            _parseMs += res.parseMs || 0;
+            _enrichMs += res.enrichMs || 0;
+            _loadCount += res.count || 0;
+            _loadFrames++;
+            _loadBytes += text.length;
+        }
+
+        if (res.originRecord) {
+            setOriginRecord(res.originRecord);
+            snapshotRecordGems(res.originRecord);
+        }
+
+        const newEvents = res.summaries || [];
+        lastFetchCount = res.count || 0;
+        serverTotal = lastFetchCount;
+        for (let i = 0; i < newEvents.length; i++) allEvents.push(newEvents[i]);
+        if (newEvents.length > 0 && hooks.onInitialBatch) hooks.onInitialBatch(newEvents);
+
+        backlogDone = true;
+        logLoadDone();
+        if (hooks.onStatsChange) hooks.onStatsChange();
+        if (hooks.onBacklogDone) hooks.onBacklogDone();
+    } catch (err) {
+        console.error('Compact log ingest error', err);
+    } finally {
+        _inFlightBatches--;
+    }
+}
+
 async function ingestTextInWorker(text, forceBacklogDone) {
     if (!text) return;
     if (lastFetchCount === 0 && !_loadT0) { resetLoadTiming(); _loadT0 = performance.now(); }
@@ -346,11 +425,6 @@ async function ingestTextInWorker(text, forceBacklogDone) {
             }
         }
 
-        if (res.seededLevelMap && res.seededLevelMap.length) {
-            for (const [k, v] of res.seededLevelMap) {
-                if (!levelMap.has(k)) levelMap.set(k, v);
-            }
-        }
         if (res.originRecord) {
             setOriginRecord(res.originRecord);
             snapshotRecordGems(res.originRecord);
@@ -451,15 +525,4 @@ export async function fetchLog(incremental = false) {
     } finally {
         _fetching = false;
     }
-}
-
-export function startLevelMapPolling() {
-    document.getElementById('autoClearBtn')?.classList.toggle('active', autoClearOnRestart);
-    setInterval(() => {
-        _levelMapPollCount++;
-        if (!currentSavedLog && _levelMapPollCount >= LEVELMAP_POLL_INTERVAL) {
-            _levelMapPollCount = 0;
-            fetchLevelMap(null);
-        }
-    }, POLL_MS);
 }

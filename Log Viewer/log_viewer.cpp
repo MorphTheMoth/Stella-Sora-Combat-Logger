@@ -1,5 +1,6 @@
 #include <cstdio>
 #include <cstdlib>
+#include <cstdint>
 #include <ctime>
 #include <string>
 #include <fstream>
@@ -9,6 +10,7 @@
 #include <algorithm>
 #include <set>
 #include <map>
+#include <unordered_map>
 #include <filesystem>
 #include <cctype>
 #include <atomic>
@@ -918,7 +920,15 @@ static bool EnsureSavedLogsDir() {
 #endif
 }
 
-static std::string SavedLogPath(const std::string& name) {
+static std::string SavedLogCompactPath(const std::string& name) {
+#ifdef _WIN32
+    return SavedLogsDir() + "\\" + name + ".sslog.gz";
+#else
+    return SavedLogsDir() + "/" + name + ".sslog.gz";
+#endif
+}
+
+static std::string SavedLogLegacyPath(const std::string& name) {
 #ifdef _WIN32
     return SavedLogsDir() + "\\" + name + ".txt";
 #else
@@ -926,18 +936,18 @@ static std::string SavedLogPath(const std::string& name) {
 #endif
 }
 
-static std::string LevelMapPath() {
-#ifdef _WIN32
-    size_t sep = LOG_FILE.find_last_of("\\/");
-#else
-    size_t sep = LOG_FILE.find_last_of('/');
-#endif
-    std::string dir = (sep != std::string::npos) ? LOG_FILE.substr(0, sep + 1) : "";
-    return dir + "levelMap.txt";
+static bool FileExistsReadable(const std::string& path) {
+    std::ifstream f(path, std::ios::binary);
+    return f.good();
 }
 
-static std::string SavedLevelMapPath() {
-    return SavedLogsDir() + "/levelMap.txt";
+static std::string ResolveSavedLogPath(const std::string& name, bool& isCompact) {
+    std::string compact = SavedLogCompactPath(name);
+    if (FileExistsReadable(compact)) { isCompact = true; return compact; }
+    std::string legacy = SavedLogLegacyPath(name);
+    if (FileExistsReadable(legacy)) { isCompact = false; return legacy; }
+    isCompact = false;
+    return "";
 }
 
 // Sanitise the name: strip path separators and dots that could escape the dir.
@@ -951,85 +961,468 @@ static std::string SanitiseName(const std::string& raw) {
     return out;
 }
 
-// Reads the current log file and copies it verbatim to "saved logs/<name>.txt".
-// Also merges the live levelMap.txt into the shared saved logs/levelMap.txt.
+// =============================================================================
+//  Minimal self-contained RFC 1952 gzip (LZ77 + RFC 1951 fixed Huffman)
+//  Zero external library dependencies — works identically on Linux & Windows.
+// =============================================================================
+static uint32_t Crc32(const uint8_t* data, size_t len) {
+    static uint32_t table[256];
+    static bool init = false;
+    if (!init) {
+        for (uint32_t i = 0; i < 256; ++i) {
+            uint32_t c = i;
+            for (int k = 0; k < 8; ++k)
+                c = (c & 1) ? (0xEDB88320u ^ (c >> 1)) : (c >> 1);
+            table[i] = c;
+        }
+        init = true;
+    }
+    uint32_t crc = 0xFFFFFFFFu;
+    for (size_t i = 0; i < len; ++i)
+        crc = table[(crc ^ data[i]) & 0xFFu] ^ (crc >> 8);
+    return crc ^ 0xFFFFFFFFu;
+}
+
+struct BitWriter {
+    std::string out;
+    uint32_t buf = 0;
+    int bits = 0;
+
+    void putBits(uint32_t val, int n) {
+        buf |= (val << bits);
+        bits += n;
+        while (bits >= 8) {
+            out.push_back(static_cast<char>(buf & 0xFFu));
+            buf >>= 8;
+            bits -= 8;
+        }
+    }
+
+    // Write n bits MSB-first (used for RFC 1951 Huffman codes)
+    void putBitsRev(uint32_t val, int n) {
+        uint32_t rev = 0;
+        for (int i = 0; i < n; ++i) {
+            rev = (rev << 1) | (val & 1u);
+            val >>= 1;
+        }
+        putBits(rev, n);
+    }
+
+    void emitFixedLitLen(int sym) {
+        if (sym <= 143)      putBitsRev(static_cast<uint32_t>(sym + 48), 8);
+        else if (sym <= 255) putBitsRev(static_cast<uint32_t>(sym - 144 + 400), 9);
+        else if (sym <= 279) putBitsRev(static_cast<uint32_t>(sym - 256), 7);
+        else                 putBitsRev(static_cast<uint32_t>(sym - 280 + 192), 8);
+    }
+
+    void flushByte() {
+        if (bits > 0) {
+            out.push_back(static_cast<char>(buf & 0xFFu));
+            buf = 0;
+            bits = 0;
+        }
+    }
+};
+
+static std::string GzipCompress(const std::string& input) {
+    static constexpr int kLenBase[29] = {
+        3,4,5,6,7,8,9,10, 11,13,15,17, 19,23,27,31,
+        35,43,51,59, 67,83,99,115, 131,163,195,227, 258
+    };
+    static constexpr int kLenExtra[29] = {
+        0,0,0,0,0,0,0,0, 1,1,1,1, 2,2,2,2,
+        3,3,3,3, 4,4,4,4, 5,5,5,5, 0
+    };
+    static constexpr int kDistBase[30] = {
+        1,2,3,4, 5,7, 9,13, 17,25, 33,49, 65,97, 129,193,
+        257,385, 513,769, 1025,1537, 2049,3073, 4097,6145,
+        8193,12289, 16385,24577
+    };
+    static constexpr int kDistExtra[30] = {
+        0,0,0,0, 1,1, 2,2, 3,3, 4,4, 5,5, 6,6,
+        7,7, 8,8, 9,9, 10,10, 11,11, 12,12, 13,13
+    };
+
+    const uint8_t* data = reinterpret_cast<const uint8_t*>(input.data());
+    const size_t n = input.size();
+
+    BitWriter bw;
+    bw.out.reserve(n / 4 + 64);
+
+    // 10-byte RFC 1952 gzip header
+    static constexpr uint8_t kHdr[10] = { 0x1f, 0x8b, 0x08, 0x00, 0, 0, 0, 0, 0, 0x03 };
+    bw.out.append(reinterpret_cast<const char*>(kHdr), 10);
+
+    // Deflate single final block, fixed Huffman (BFINAL=1, BTYPE=01)
+    bw.putBits(1, 1);
+    bw.putBits(1, 2);
+
+    constexpr int kWinSize = 32768;
+    constexpr int kWinMask = kWinSize - 1;
+    constexpr int kHashSize = 32768;
+    constexpr int kHashMask = kHashSize - 1;
+    constexpr int kMaxChain = 64;
+
+    std::vector<int> head(kHashSize, -1);
+    std::vector<int> prev(kWinSize, -1);
+
+    auto hash3 = [&](size_t pos) -> int {
+        return ((static_cast<int>(data[pos]) << 10) ^
+                (static_cast<int>(data[pos + 1]) << 5) ^
+                 static_cast<int>(data[pos + 2])) & kHashMask;
+    };
+
+    auto insertHash = [&](size_t pos) {
+        if (pos + 2 >= n) return;
+        int h = hash3(pos);
+        prev[pos & kWinMask] = head[h];
+        head[h] = static_cast<int>(pos);
+    };
+
+    auto findMatch = [&](size_t pos, int& outDist) -> int {
+        if (pos + 2 >= n) return 0;
+        int h = hash3(pos);
+        int cur = head[h];
+        int bestLen = 2;
+        int bestDist = 0;
+        int maxLen = static_cast<int>(std::min<size_t>(258, n - pos));
+        int minPos = (pos > static_cast<size_t>(kWinSize)) ? static_cast<int>(pos - kWinSize) : 0;
+
+        for (int steps = 0; cur >= minPos && steps < kMaxChain; ++steps) {
+            if (data[cur + bestLen] == data[pos + bestLen] &&
+                data[cur] == data[pos] &&
+                data[cur + 1] == data[pos + 1] &&
+                data[cur + 2] == data[pos + 2]) {
+                int len = 3;
+                while (len < maxLen && data[cur + len] == data[pos + len]) ++len;
+                if (len > bestLen) {
+                    bestLen = len;
+                    bestDist = static_cast<int>(pos - static_cast<size_t>(cur));
+                    if (bestLen == maxLen) break;
+                }
+            }
+            int next = prev[cur & kWinMask];
+            if (next >= cur) break;
+            cur = next;
+        }
+        if (bestLen >= 3) {
+            outDist = bestDist;
+            return bestLen;
+        }
+        return 0;
+    };
+
+    size_t pos = 0;
+    while (pos < n) {
+        int dist = 0;
+        int len = findMatch(pos, dist);
+        insertHash(pos);
+
+        // Lazy match: check if pos+1 gives a strictly better match
+        if (len >= 3 && len < 128 && pos + 1 < n) {
+            int nextDist = 0;
+            int nextLen = findMatch(pos + 1, nextDist);
+            if (nextLen > len + 1) {
+                bw.emitFixedLitLen(data[pos]);
+                ++pos;
+                continue;
+            }
+        }
+
+        if (len >= 3) {
+            // Length code
+            int lc = 28;
+            for (int i = 0; i < 29; ++i) {
+                if (i == 28 || len < kLenBase[i + 1]) { lc = i; break; }
+            }
+            bw.emitFixedLitLen(257 + lc);
+            if (kLenExtra[lc] > 0)
+                bw.putBits(static_cast<uint32_t>(len - kLenBase[lc]), kLenExtra[lc]);
+
+            // Distance code
+            int dc = 29;
+            for (int i = 0; i < 30; ++i) {
+                if (i == 29 || dist < kDistBase[i + 1]) { dc = i; break; }
+            }
+            bw.putBitsRev(static_cast<uint32_t>(dc), 5);
+            if (kDistExtra[dc] > 0)
+                bw.putBits(static_cast<uint32_t>(dist - kDistBase[dc]), kDistExtra[dc]);
+
+            for (int k = 1; k < len; ++k) insertHash(pos + k);
+            pos += static_cast<size_t>(len);
+        } else {
+            bw.emitFixedLitLen(data[pos]);
+            ++pos;
+        }
+    }
+
+    // End of deflate block
+    bw.emitFixedLitLen(256);
+    bw.flushByte();
+
+    // 8-byte RFC 1952 trailer: CRC32 + ISIZE (little-endian)
+    uint32_t crc = Crc32(data, n);
+    uint32_t isize = static_cast<uint32_t>(n & 0xFFFFFFFFu);
+    for (int i = 0; i < 4; ++i) bw.out.push_back(static_cast<char>((crc >> (8 * i)) & 0xFFu));
+    for (int i = 0; i < 4; ++i) bw.out.push_back(static_cast<char>((isize >> (8 * i)) & 0xFFu));
+    return bw.out;
+}
+
+// =============================================================================
+//  Compacted saved-log builder (sslog-v1): deduplicates repeating Hit snapshots
+//  into content-addressed pools before gzip compression.
+// =============================================================================
+struct JsonPool {
+    json items = json::array();
+    std::unordered_map<std::string, int> index;
+
+    int intern(const json& val) {
+        std::string key = val.dump();
+        auto it = index.find(key);
+        if (it != index.end()) return it->second;
+        int id = static_cast<int>(items.size());
+        index.emplace(std::move(key), id);
+        items.push_back(val);
+        return id;
+    }
+};
+
+static json EncodeSparseStats(const json& statsObj) {
+    json out = json::array();
+    auto it = statsObj.find("attrs");
+    if (it == statsObj.end() || !it->is_array()) return out;
+    const auto& arr = *it;
+    for (size_t i = 0; i < arr.size(); ++i) {
+        const auto& a = arr[i];
+        if (!a.is_object() || a.empty()) continue;
+        if (a.contains("limPct")) {
+            // Rare legacy/extra key — keep verbatim object
+            out.push_back(a);
+            continue;
+        }
+        int id = a.value("id", static_cast<int>(i));
+        json row = json::array();
+        row.push_back(id);
+        row.push_back(a.contains("origin") ? a["origin"] : json(0));
+        row.push_back(a.contains("base")   ? a["base"]   : json(0));
+        row.push_back(a.contains("pct")    ? a["pct"]    : json(0));
+        row.push_back(a.contains("abs")    ? a["abs"]    : json(0));
+        out.push_back(std::move(row));
+    }
+    return out;
+}
+
+static json EncodeBuffList(const json& buffObj) {
+    json out = json::array();
+    auto it = buffObj.find("buffs");
+    if (it == buffObj.end() || !it->is_array()) return out;
+    for (const auto& b : *it) {
+        if (!b.is_object()) continue;
+        json row = json::array();
+        row.push_back(b.value("configId", 0));
+        row.push_back(b.value("stacks", 0));
+        row.push_back(b.contains("totalTime") ? b["totalTime"] : json(0));
+        row.push_back(b.contains("leftTime")  ? b["leftTime"]  : json(0));
+        out.push_back(std::move(row));
+    }
+    return out;
+}
+
+static bool TryPackDamageParams(const json& dp, json& outArr) {
+    static constexpr const char* kKeys[20] = {
+        "skillLevel", "isCrit", "isDot", "hudColor",
+        "skillPercentAmend", "talentGroupPercentAmend",
+        "skillAbsAmend", "talentGroupAbsAmend",
+        "perkIntensityRatio", "slotDmgRatio",
+        "fromEE", "erAmend", "defAmend",
+        "rcdSlotDmgRatio", "toEERCD", "skillIntensityRatio",
+        "toughnessBrokenDmgRatio", "critRatio", "envAmendRatio",
+        "finalDamage"
+    };
+    if (!dp.is_object() || dp.size() != 20) return false;
+    json arr = json::array();
+    for (int i = 0; i < 20; ++i) {
+        auto it = dp.find(kKeys[i]);
+        if (it == dp.end()) return false;
+        if (i == 1 || i == 2) {
+            arr.push_back(it->is_boolean() ? (it->get<bool>() ? 1 : 0) : it->get<int>());
+        } else {
+            arr.push_back(*it);
+        }
+    }
+    outArr = std::move(arr);
+    return true;
+}
+
+// Compacts an NDJSON log file into sslog-v1 + gzip and writes it to dstPath.
+static bool CompactLogFile(const std::string& srcPath, const std::string& dstPath,
+                           const std::string& label,
+                           size_t& outRawBytes, size_t& outGzBytes,
+                           std::string& errMsg) {
+    outRawBytes = 0;
+    outGzBytes = 0;
+
+    std::ifstream src(srcPath, std::ios::binary);
+    if (!src.is_open()) { errMsg = "source log not readable"; return false; }
+
+    src.seekg(0, std::ios::end);
+    std::streamoff fileSize = src.tellg();
+    if (fileSize > 0) outRawBytes = static_cast<size_t>(fileSize);
+    src.seekg(0, std::ios::beg);
+
+    JsonPool hcPool, stPool, spPool, efPool, efLPool, adPool, adLPool, bfPool;
+    json events = json::array();
+
+    auto internEffectList = [&](const json& effObj) -> int {
+        json listEntry = json::array();
+        listEntry.push_back(effObj.value("liveCount", 0));
+        json efIds = json::array();
+        auto it = effObj.find("effects");
+        if (it != effObj.end() && it->is_array()) {
+            for (const auto& e : *it) efIds.push_back(efPool.intern(e));
+        }
+        listEntry.push_back(std::move(efIds));
+        auto tit = effObj.find("timeTriggerEffects");
+        if (tit != effObj.end() && tit->is_array() && !tit->empty()) {
+            listEntry.push_back(*tit);
+        }
+        return efLPool.intern(listEntry);
+    };
+
+    auto internAttrDict = [&](const json& adArr) -> int {
+        json ids = json::array();
+        if (adArr.is_array()) {
+            for (const auto& item : adArr) ids.push_back(adPool.intern(item));
+        }
+        return adLPool.intern(ids);
+    };
+
+    std::string line;
+    while (std::getline(src, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.empty() || line[0] == '=') continue;
+        json ev;
+        try { ev = json::parse(line); } catch (...) { continue; }
+
+        if (ev.is_object() && ev.value("Type", "") == "Hit") {
+            if (auto it = ev.find("HitConfig"); it != ev.end()) {
+                ev["_hc"] = hcPool.intern(*it);
+                ev.erase(it);
+            }
+            if (auto it = ev.find("AttackerStats"); it != ev.end()) {
+                ev["_as"] = stPool.intern(EncodeSparseStats(*it));
+                ev.erase(it);
+            }
+            if (auto it = ev.find("DefenderStats"); it != ev.end()) {
+                ev["_ds"] = stPool.intern(EncodeSparseStats(*it));
+                ev.erase(it);
+            }
+            if (auto it = ev.find("AttackerSpecial"); it != ev.end()) {
+                if (it->contains("specialAttrs"))
+                    ev["_asp"] = spPool.intern((*it)["specialAttrs"]);
+                ev.erase(it);
+            }
+            if (auto it = ev.find("DefenderSpecial"); it != ev.end()) {
+                if (it->contains("specialAttrs"))
+                    ev["_dsp"] = spPool.intern((*it)["specialAttrs"]);
+                ev.erase(it);
+            }
+            if (auto it = ev.find("AttackerEffects"); it != ev.end()) {
+                ev["_ae"] = internEffectList(*it);
+                ev.erase(it);
+            }
+            if (auto it = ev.find("DefenderEffects"); it != ev.end()) {
+                ev["_de"] = internEffectList(*it);
+                ev.erase(it);
+            }
+            if (auto it = ev.find("AttackerAttrDict"); it != ev.end()) {
+                ev["_aad"] = internAttrDict(*it);
+                ev.erase(it);
+            }
+            if (auto it = ev.find("DefenderAttrDict"); it != ev.end()) {
+                ev["_dad"] = internAttrDict(*it);
+                ev.erase(it);
+            }
+            if (auto it = ev.find("AttackerBuffs"); it != ev.end()) {
+                ev["_ab"] = bfPool.intern(EncodeBuffList(*it));
+                ev.erase(it);
+            }
+            if (auto it = ev.find("DefenderBuffs"); it != ev.end()) {
+                ev["_db"] = bfPool.intern(EncodeBuffList(*it));
+                ev.erase(it);
+            }
+            if (auto it = ev.find("DamageParams"); it != ev.end()) {
+                json packed;
+                if (TryPackDamageParams(*it, packed)) {
+                    ev["_dp"] = std::move(packed);
+                    ev.erase(it);
+                }
+            }
+        }
+        events.push_back(std::move(ev));
+    }
+
+    json doc;
+    doc["format"] = "sslog-v1";
+    doc["pools"] = {
+        {"hc",  std::move(hcPool.items)},
+        {"st",  std::move(stPool.items)},
+        {"sp",  std::move(spPool.items)},
+        {"ef",  std::move(efPool.items)},
+        {"efL", std::move(efLPool.items)},
+        {"ad",  std::move(adPool.items)},
+        {"adL", std::move(adLPool.items)},
+        {"bf",  std::move(bfPool.items)},
+    };
+    doc["events"] = std::move(events);
+
+    std::string compactJson = doc.dump();
+    std::string gzBytes = GzipCompress(compactJson);
+    outGzBytes = gzBytes.size();
+
+    std::ofstream dst(dstPath, std::ios::binary | std::ios::trunc);
+    if (!dst.is_open()) { errMsg = "could not write " + dstPath; return false; }
+    dst.write(gzBytes.data(), static_cast<std::streamsize>(gzBytes.size()));
+    dst.flush();
+    if (!dst.good()) { errMsg = "failed writing " + dstPath; return false; }
+
+    ServerLog("Compacted log '%s': %zu KB raw -> %zu KB dedup -> %zu KB gzip",
+              label.c_str(), outRawBytes / 1024, compactJson.size() / 1024, outGzBytes / 1024);
+    return true;
+}
+
+// Reads the current NDJSON log file, compacts it into sslog-v1, gzips it,
+// and writes to "saved logs/<name>.sslog.gz".
 static bool SaveCurrentLog(const std::string& name, std::string& errMsg) {
     if (name.empty()) { errMsg = "empty name"; return false; }
     if (!EnsureSavedLogsDir()) { errMsg = "could not create saved logs folder"; return false; }
+    size_t rawBytes = 0, gzBytes = 0;
+    return CompactLogFile(LOG_FILE, SavedLogCompactPath(name), name, rawBytes, gzBytes, errMsg);
+}
 
-    std::ifstream src(LOG_FILE, std::ios::binary);
-    if (!src.is_open()) { errMsg = "source log not readable"; return false; }
-
-    std::string dest_path = SavedLogPath(name);
-    std::ofstream dst(dest_path, std::ios::binary | std::ios::trunc);
-    if (!dst.is_open()) { errMsg = "could not write " + dest_path; return false; }
-
-    dst << src.rdbuf();
-
-    // Merge live levelMap.txt into saved logs/levelMap.txt
-    std::string liveLmPath = LevelMapPath();
-    std::string savedLmPath = SavedLevelMapPath();
-
-    // Load live levelMap
-    json liveArr = json::array();
+static bool CompressLegacySavedLog(const std::string& name,
+                                   size_t& outBefore, size_t& outAfter,
+                                   std::string& errMsg) {
+    if (name.empty()) { errMsg = "empty name"; return false; }
+    std::string legacyPath = SavedLogLegacyPath(name);
+    if (!FileExistsReadable(legacyPath)) { errMsg = "legacy log not found"; return false; }
+    std::string compactPath = SavedLogCompactPath(name);
+    if (!CompactLogFile(legacyPath, compactPath, name, outBefore, outAfter, errMsg))
+        return false;
+    // Only remove the original .txt once the .sslog.gz is safely on disk
+    std::remove(legacyPath.c_str());
     {
-        std::ifstream lmFile(liveLmPath);
-        if (lmFile.is_open()) {
-            lmFile.seekg(0, std::ios::end);
-            long sz = lmFile.tellg();
-            if (sz > 0) {
-                lmFile.seekg(0, std::ios::beg);
-                std::string buf(sz, '\0');
-                lmFile.read(&buf[0], sz);
-                try { liveArr = json::parse(buf); } catch (...) {}
-            }
-        }
+        std::lock_guard<std::mutex> lk(file_mutex);
+        g_saved_index_cache.erase(legacyPath);
     }
-
-    if (liveArr.empty()) return true; // nothing to merge
-
-    // Load saved levelMap (may not exist yet)
-    json savedArr = json::array();
-    {
-        std::ifstream lmFile(savedLmPath);
-        if (lmFile.is_open()) {
-            lmFile.seekg(0, std::ios::end);
-            long sz = lmFile.tellg();
-            if (sz > 0) {
-                lmFile.seekg(0, std::ios::beg);
-                std::string buf(sz, '\0');
-                lmFile.read(&buf[0], sz);
-                try { savedArr = json::parse(buf); } catch (...) {}
-            }
-        }
-    }
-
-    // Build set of existing IDs in saved
-    std::set<int32_t> savedIds;
-    for (const auto& entry : savedArr) {
-        if (entry.contains("id"))
-            savedIds.insert(entry["id"].get<int32_t>());
-    }
-
-    // Append new entries from live
-    for (const auto& entry : liveArr) {
-        if (entry.contains("id")) {
-            int32_t id = entry["id"].get<int32_t>();
-            if (!savedIds.count(id)) {
-                savedArr.push_back(entry);
-                savedIds.insert(id);
-            }
-        }
-    }
-
-    {
-        std::ofstream out(savedLmPath, std::ios::trunc);
-        if (out.is_open()) {
-            out << savedArr.dump();
-        }
-    }
-
     return true;
+}
+
+static size_t FileSizeBytes(const std::string& path) {
+    std::ifstream f(path, std::ios::binary | std::ios::ate);
+    if (!f.is_open()) return 0;
+    std::streamoff sz = f.tellg();
+    return sz > 0 ? static_cast<size_t>(sz) : 0;
 }
 
 // =============================================================================
@@ -1503,9 +1896,30 @@ static void fn(struct mg_connection *c, int ev, void *ev_data) {
             std::string body;
             if (mg_http_get_var(&q, "savedlog", savedlog_buf, sizeof(savedlog_buf)) > 0) {
                 std::string safe_name = SanitiseName(std::string(savedlog_buf));
-                std::string saved_path = SavedLogPath(safe_name);
-                std::ifstream check(saved_path);
-                if (check.good()) {
+                bool isCompact = false;
+                std::string saved_path = ResolveSavedLogPath(safe_name, isCompact);
+                if (!saved_path.empty() && isCompact) {
+                    std::ifstream gzFile(saved_path, std::ios::binary | std::ios::ate);
+                    if (gzFile.is_open()) {
+                        std::streamsize sz = gzFile.tellg();
+                        gzFile.seekg(0, std::ios::beg);
+                        body.resize(static_cast<size_t>(sz));
+                        gzFile.read(&body[0], sz);
+                        if (body.size() > kStreamThresholdBytes) {
+                            mg_printf(c, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Encoding: gzip\r\nCache-Control: no-cache\r\nContent-Length: %lu\r\n\r\n", (unsigned long) body.size());
+                            StreamBodyToClient(c, std::move(body));
+                        } else {
+                            mg_printf(c, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Encoding: gzip\r\nCache-Control: no-cache\r\nContent-Length: %lu\r\n\r\n", (unsigned long) body.size());
+                            mg_send(c, body.data(), body.size());
+                            c->is_resp = 0;
+                        }
+                        HttpLog(200, method, uri, query, remote);
+                    } else {
+                        mg_http_reply(c, 500, "Content-Type: application/json\r\nCache-Control: no-cache\r\n",
+                            "{\"error\":\"could not read saved log\"}");
+                        HttpLog(500, method, uri, query, remote);
+                    }
+                } else if (!saved_path.empty()) {
                     body = ReadRawLinesFrom(saved_path, after, kMaxEventsPerSseBatch, nullptr, nullptr);
                     if (body.size() > kStreamThresholdBytes) {
                         mg_printf(c, "HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nCache-Control: no-cache\r\nContent-Length: %lu\r\n\r\n", (unsigned long) body.size());
@@ -1529,42 +1943,6 @@ static void fn(struct mg_connection *c, int ev, void *ev_data) {
                 }
                 HttpLog(200, method, uri, query, remote);
             }
-        } else if (uri == "/api/levelmap") {
-            std::string lmPath;
-            char savedlog_buf[256] = {0};
-            struct mg_str q = hm->query;
-            if (mg_http_get_var(&q, "savedlog", savedlog_buf, sizeof(savedlog_buf)) > 0) {
-                lmPath = SavedLevelMapPath();
-            } else {
-                lmPath = LevelMapPath();
-            }
-
-            std::ifstream lmFile(lmPath);
-            if (lmFile.is_open()) {
-                // Read entire file as proper JSON
-                lmFile.seekg(0, std::ios::end);
-                long sz = lmFile.tellg();
-                lmFile.seekg(0, std::ios::beg);
-                std::string body(sz, '\0');
-                lmFile.read(&body[0], sz);
-
-                // Validate it's a JSON array, wrap in {"entries":...} if needed
-                try {
-                    json arr = json::parse(body);
-                    json result;
-                    result["entries"] = arr;
-                    body = result.dump();
-                } catch (...) {
-                    // Not valid JSON — return empty
-                    body = "{\"entries\":[]}";
-                }
-
-                mg_http_reply(c, 200, "Content-Type: application/json\r\nCache-Control: no-cache\r\n", "%s", body.c_str());
-                HttpLog(200, method, uri, query, remote);
-            } else {
-                mg_http_reply(c, 200, "Content-Type: application/json\r\nCache-Control: no-cache\r\n", "{\"entries\":[]}");
-                HttpLog(200, method, uri, query, remote);
-            }
         } else if (uri == "/savelog" && method == "POST") {
             // Expect JSON body: { "name": "<save name>" }
             std::string req_body = MgStrToStd(hm->body);
@@ -1581,8 +1959,8 @@ static void fn(struct mg_connection *c, int ev, void *ev_data) {
             } else {
                 std::string errMsg;
                 if (SaveCurrentLog(save_name, errMsg)) {
-                    ServerLog("Saved log as: %s", SavedLogPath(save_name).c_str());
-                    json ok = { {"ok", true}, {"file", SavedLogPath(save_name)} };
+                    ServerLog("Saved log as: %s", SavedLogCompactPath(save_name).c_str());
+                    json ok = { {"ok", true}, {"file", SavedLogCompactPath(save_name)} };
                     mg_http_reply(c, 200, "Content-Type: application/json\r\nCache-Control: no-cache\r\n", "%s", ok.dump().c_str());
                     HttpLog(200, method, uri, query, remote);
                 } else {
@@ -1592,16 +1970,32 @@ static void fn(struct mg_connection *c, int ev, void *ev_data) {
                 }
             }
         } else if (uri == "/savedlogslist") {
-            json names = json::array();
+            std::set<std::string> uniqueNames;
+            std::set<std::string> compactNames;
+            std::set<std::string> legacyNames;
+            auto considerFile = [&](const std::string& fname) {
+                static const std::string kGzExt = ".sslog.gz";
+                if (fname.size() > kGzExt.size() &&
+                    fname.compare(fname.size() - kGzExt.size(), kGzExt.size(), kGzExt) == 0) {
+                    std::string base = fname.substr(0, fname.size() - kGzExt.size());
+                    uniqueNames.insert(base);
+                    compactNames.insert(base);
+                } else if (fname.size() > 4 && fname.substr(fname.size() - 4) == ".txt") {
+                    std::string base = fname.substr(0, fname.size() - 4);
+                    if (base != "levelMap") {
+                        uniqueNames.insert(base);
+                        if (base != "cleared_log") legacyNames.insert(base);
+                    }
+                }
+            };
 #ifdef _WIN32
-            std::string pattern = SavedLogsDir() + "\\*.txt";
+            std::string pattern = SavedLogsDir() + "\\*";
             WIN32_FIND_DATAA fd;
             HANDLE hFind = FindFirstFileA(pattern.c_str(), &fd);
             if (hFind != INVALID_HANDLE_VALUE) {
                 do {
-                    std::string fname = fd.cFileName;
-                    if (fname.size() > 4)
-                        names.push_back(fname.substr(0, fname.size() - 4));
+                    if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+                        considerFile(fd.cFileName);
                 } while (FindNextFileA(hFind, &fd));
                 FindClose(hFind);
             }
@@ -1610,30 +2004,118 @@ static void fn(struct mg_connection *c, int ev, void *ev_data) {
             if (dir) {
                 struct dirent* entry;
                 while ((entry = readdir(dir)) != nullptr) {
-                    std::string fname = entry->d_name;
-                    if (fname.size() > 4 && fname.substr(fname.size() - 4) == ".txt")
-                        names.push_back(fname.substr(0, fname.size() - 4));
+                    considerFile(entry->d_name);
                 }
                 closedir(dir);
             }
 #endif
-            std::string body = json{{"logs", names}}.dump();
+            json names = json::array();
+            for (const auto& n : uniqueNames) names.push_back(n);
+            json uncompressed = json::array();
+            size_t uncompressedTotal = 0;
+            for (const auto& n : legacyNames) {
+                if (compactNames.count(n)) continue;
+                size_t sz = FileSizeBytes(SavedLogLegacyPath(n));
+                uncompressedTotal += sz;
+                uncompressed.push_back({{"name", n}, {"bytes", sz}});
+            }
+            std::string body = json{
+                {"logs", names},
+                {"uncompressed", uncompressed},
+                {"uncompressedTotalBytes", uncompressedTotal}
+            }.dump();
             mg_http_reply(c, 200, "Content-Type: application/json\r\nCache-Control: no-cache\r\n", "%s", body.c_str());
             HttpLog(200, method, uri, query, remote);
+        } else if (uri == "/api/compress-saved" && method == "POST") {
+            std::string req_body = MgStrToStd(hm->body);
+            std::string target_name;
+            try {
+                if (!req_body.empty()) {
+                    json j = json::parse(req_body);
+                    target_name = SanitiseName(j.value("name", ""));
+                }
+            } catch (...) {}
+
+            if (!target_name.empty()) {
+                size_t before = 0, after = 0;
+                std::string errMsg;
+                if (CompressLegacySavedLog(target_name, before, after, errMsg)) {
+                    json ok = { {"ok", true}, {"name", target_name}, {"before", before}, {"after", after} };
+                    mg_http_reply(c, 200, "Content-Type: application/json\r\nCache-Control: no-cache\r\n", "%s", ok.dump().c_str());
+                    HttpLog(200, method, uri, query, remote);
+                } else {
+                    json err = { {"ok", false}, {"name", target_name}, {"error", errMsg} };
+                    mg_http_reply(c, 500, "Content-Type: application/json\r\nCache-Control: no-cache\r\n", "%s", err.dump().c_str());
+                    HttpLog(500, method, uri, query, remote);
+                }
+            } else {
+                // Batch mode: compress all uncompressed .txt saved logs
+                std::set<std::string> compactNames, legacyNames;
+                auto considerFile = [&](const std::string& fname) {
+                    static const std::string kGzExt = ".sslog.gz";
+                    if (fname.size() > kGzExt.size() &&
+                        fname.compare(fname.size() - kGzExt.size(), kGzExt.size(), kGzExt) == 0) {
+                        compactNames.insert(fname.substr(0, fname.size() - kGzExt.size()));
+                    } else if (fname.size() > 4 && fname.substr(fname.size() - 4) == ".txt") {
+                        std::string base = fname.substr(0, fname.size() - 4);
+                        if (base != "levelMap" && base != "cleared_log") legacyNames.insert(base);
+                    }
+                };
+#ifdef _WIN32
+                std::string pattern = SavedLogsDir() + "\\*";
+                WIN32_FIND_DATAA fd;
+                HANDLE hFind = FindFirstFileA(pattern.c_str(), &fd);
+                if (hFind != INVALID_HANDLE_VALUE) {
+                    do {
+                        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+                            considerFile(fd.cFileName);
+                    } while (FindNextFileA(hFind, &fd));
+                    FindClose(hFind);
+                }
+#else
+                DIR* dir = opendir(SavedLogsDir().c_str());
+                if (dir) {
+                    struct dirent* entry;
+                    while ((entry = readdir(dir)) != nullptr) considerFile(entry->d_name);
+                    closedir(dir);
+                }
+#endif
+                json results = json::array();
+                size_t totalBefore = 0, totalAfter = 0;
+                for (const auto& n : legacyNames) {
+                    if (compactNames.count(n)) continue;
+                    size_t before = 0, after = 0;
+                    std::string errMsg;
+                    if (CompressLegacySavedLog(n, before, after, errMsg)) {
+                        totalBefore += before;
+                        totalAfter += after;
+                        results.push_back({{"name", n}, {"ok", true}, {"before", before}, {"after", after}});
+                    } else {
+                        results.push_back({{"name", n}, {"ok", false}, {"error", errMsg}});
+                    }
+                }
+                json resp = {
+                    {"ok", true},
+                    {"results", results},
+                    {"totalBefore", totalBefore},
+                    {"totalAfter", totalAfter}
+                };
+                mg_http_reply(c, 200, "Content-Type: application/json\r\nCache-Control: no-cache\r\n", "%s", resp.dump().c_str());
+                HttpLog(200, method, uri, query, remote);
+            }
         } else if (uri == "/clear") {
             char savedlog_buf[256] = {0};
             struct mg_str q = hm->query;
             if (mg_http_get_var(&q, "savedlog", savedlog_buf, sizeof(savedlog_buf)) > 0) {
-                // Move saved log to cleared_log.txt instead of deleting.
+                // Move saved log to cleared_log.{sslog.gz|txt} instead of deleting.
                 std::string safe_name = SanitiseName(std::string(savedlog_buf));
-                std::string saved_path = SavedLogPath(safe_name);
-                std::ifstream check(saved_path);
-                if (check.good()) {
-                    check.close();
+                bool isCompact = false;
+                std::string saved_path = ResolveSavedLogPath(safe_name, isCompact);
+                if (!saved_path.empty()) {
                     EnsureSavedLogsDir();
-                    std::string cleared_path = SavedLogsDir() + "/cleared_log.txt";
+                    std::string cleared_path = SavedLogsDir() + (isCompact ? "/cleared_log.sslog.gz" : "/cleared_log.txt");
                     std::rename(saved_path.c_str(), cleared_path.c_str());
-                    ServerLog("Saved log moved to cleared_log.txt: %s", cleared_path.c_str());
+                    ServerLog("Saved log moved to %s", cleared_path.c_str());
                     mg_http_reply(c, 200, "Content-Type: application/json\r\nCache-Control: no-cache\r\n", "{\"ok\":true}");
                 } else {
                     mg_http_reply(c, 404, "Content-Type: application/json\r\nCache-Control: no-cache\r\n", "{\"error\":\"file not found\"}");
@@ -1712,7 +2194,7 @@ static void fn(struct mg_connection *c, int ev, void *ev_data) {
             std::string savedLogPath;
             if (mg_http_get_var(&q, "savedlog", savedlog_buf, sizeof(savedlog_buf)) > 0) {
                 std::string safe_name = SanitiseName(std::string(savedlog_buf));
-                std::string saved_path = SavedLogPath(safe_name);
+                std::string saved_path = SavedLogLegacyPath(safe_name);
                 std::ifstream check(saved_path);
                 if (!check.good()) {
                     mg_http_reply(c, 404, "Content-Type: application/json\r\nCache-Control: no-cache\r\n",

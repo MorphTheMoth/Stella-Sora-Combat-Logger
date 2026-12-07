@@ -33,25 +33,6 @@ static std::atomic<int64_t>   g_CombatStartTimeFP{0};
 static std::atomic<int64_t>   g_CombatStartWallMs{0}; // wall-clock fallback baseline (GetTickCount64), 0 = unused
 static std::atomic<int64_t>   g_LastLogicTickWallMs{0};
 
-// Level map: configId → {levelTypeData, levelData, allValueConfigIds}
-// Written once per unique configId to a sidecar file to avoid repeating
-// these deterministic values in every hit event.
-// Hit configs are a second entry kind ("t":"hit") keyed by hitDamageId:
-// {id, t:"hit", lt, ld, sp/sa/tp/ta/ap/pi} — the per-level value ARRAYS
-// (HitDamage has no per-level value ids; levels index into the arrays, see
-// CommonHelper_CalculateNormalDamage, decompiled.c:3612907).
-static std::string                  g_LevelMapPath;
-static std::unordered_set<int32_t>  g_LevelMapKnown;
-static std::unordered_set<int32_t>  g_HitLevelMapKnown;
-// The file is one JSON array, appended once per new id.  Parsing + rewriting it
-// per new id cost ~4.4 ms inside the damage calc (and produced a 155 ms/hit
-// stall in the baseline), so the live array is kept here and flushed by a
-// background thread.  `known` is only touched on the game thread; the JSON
-// array is shared with the flusher under g_LevelMapMutex.
-static std::mutex   g_LevelMapMutex;
-static json         g_LevelMapJson = json::array();
-static bool         g_LevelMapDirty = false;
-
 // =============================================================================
 //  GAME TIME
 // =============================================================================
@@ -166,110 +147,6 @@ void logJson(const json& j) {
     std::lock_guard<std::mutex> lk(g_Mutex);
     fprintf(g_JsonLog, "%s\n", j.dump().c_str());
     fflush(g_JsonLog);
-}
-
-// =============================================================================
-//  LEVEL MAP
-// =============================================================================
-// Read an int RepeatedField into a JSON array (protobuf RepeatedField<int> is
-// { array: System_Int32_array*, count } — il2cpp.h RepeatedField_int__Fields).
-static json ReadRepeatedFieldInt(Google_Protobuf_Collections_RepeatedField_int__o* rf) {
-    json arr = json::array();
-    if (!rf || !rf->fields.array) return arr;
-    int32_t n = rf->fields.count;
-    if (n < 0) n = 0;
-    if ((uint32_t)n > rf->fields.array->max_length) n = (int32_t)rf->fields.array->max_length;
-    for (int32_t i = 0; i < n; ++i) arr.push_back(rf->fields.array->m_Items[i]);
-    return arr;
-}
-
-// Shared append: keep the entry in the in-memory array; the flusher thread
-// rewrites the file from it (same JSON-array format the viewer already reads).
-static void AppendLevelMapEntry(json entry, int32_t id, std::unordered_set<int32_t>& known) {
-    if (id <= 0) return;
-    if (known.count(id)) return;
-    known.insert(id);
-
-    std::lock_guard<std::mutex> lk(g_LevelMapMutex);
-    g_LevelMapJson.push_back(std::move(entry));
-    g_LevelMapDirty = true;
-}
-
-// Called by LevelMapFlushThread every 2 s, and once from DllMain on unload.
-// Dumps under the lock (the in-memory array is small) and writes outside it so
-// the game thread is not blocked by disk latency.
-void FlushLevelMapFile() {
-    {
-        std::lock_guard<std::mutex> lk(g_LevelMapMutex);
-        if (!g_LevelMapDirty) return;
-    }
-
-    std::string out;
-    {
-        std::lock_guard<std::mutex> lk(g_LevelMapMutex);
-        if (!g_LevelMapDirty) return;          // another flusher won the race
-        out = g_LevelMapJson.dump();
-        g_LevelMapDirty = false;
-    }
-    if (g_LevelMapPath.empty()) return;
-    FILE* f = fopen(g_LevelMapPath.c_str(), "w");
-    if (!f) return;
-    fwrite(out.data(), 1, out.size(), f);
-    fclose(f);
-}
-
-static DWORD WINAPI LevelMapFlushThread(LPVOID) {
-    for (;;) {
-        Sleep(2000);
-        FlushLevelMapFile();
-    }
-    return 0;
-}
-
-// Defined with the effect-list builder below; forward-declared for the helper.
-static json EnumerateValueConfigIds(const std::unordered_set<int32_t>& keys, int32_t baseId);
-
-static void WriteLevelMapEntryIfNew(int32_t configId, int32_t levelTypeData, int32_t levelData,
-                                    const std::unordered_set<int32_t>& keys) {
-    if (configId <= 0 || g_LevelMapKnown.count(configId)) return;
-    WriteLevelMapEntry(configId, levelTypeData, levelData,
-                       EnumerateValueConfigIds(keys, configId));
-}
-
-void WriteLevelMapEntry(int32_t configId, int32_t levelTypeData, int32_t levelData, const json& allValueConfigIds) {
-    if (configId <= 0) return;
-
-    json entry;
-    entry["id"]  = configId;
-    entry["lt"]  = levelTypeData;
-    entry["ld"]  = levelData;
-    entry["vc"]  = allValueConfigIds;
-    AppendLevelMapEntry(std::move(entry), configId, g_LevelMapKnown);
-}
-
-// Capture a hit config's per-level value arrays into the level map, once per
-// unique hitDamageId. Levels index the arrays: for levelTypeData 1/2/3 the
-// game does skillLevel-1 before indexing (decompiled.c:3853176), and the hit
-// log's skillLevel field is that raw level + 1 — so for the viewer,
-// sp[loggedSkillLevel - 1] reproduces the game's pick.
-void WriteHitDamageLevelMapEntry(const Nova_Client_HitDamage_o* hitDamageConfig) {
-    if (!hitDamageConfig) return;
-    const auto& f = hitDamageConfig->fields;
-    if (f.id_ <= 0) return;
-    if (g_HitLevelMapKnown.count(f.id_)) return;   // already captured in an earlier hit
-
-    json entry;
-    entry["id"] = f.id_;
-    entry["t"]  = "hit";
-    entry["lt"] = f.levelTypeData_;
-    entry["ld"] = f.levelData_;
-    entry["sp"] = ReadRepeatedFieldInt(f.skillPercentAmend_);
-    entry["sa"] = ReadRepeatedFieldInt(f.skillAbsAmend_);
-    entry["tp"] = ReadRepeatedFieldInt(f.talentPercentAmend_);
-    entry["ta"] = ReadRepeatedFieldInt(f.talentAbsAmend_);
-    entry["ap"] = ReadRepeatedFieldInt(f.additionalPercent_);
-    entry["pi"] = ReadRepeatedFieldInt(f.perkIntensity_);
-    AppendLevelMapEntry(std::move(entry), f.id_, g_HitLevelMapKnown);
 }
 
 // =============================================================================
@@ -709,98 +586,6 @@ json BuildBuffListJson(AdventureActor_o* fromActor) {
     return j;
 }
 
-// Helper: collect all keys from a Dictionary<int, T*> by raw slot iteration.
-// dictPtr points to the Dictionary Il2CppObject (not pointer-to-pointer).
-// NOTE: IL2CPP Dictionary layout: klass(8)+monitor(8)+_syncRoot(8)+_entries(8)
-//       _entries at +0x18, _count at +0x20, _freeList at +0x24, _freeCount at +0x28
-static std::unordered_set<int32_t> CollectDictKeys(void* dictPtr) {
-    std::unordered_set<int32_t> keys;
-    if (!dictPtr) return keys;
-
-    uintptr_t base = reinterpret_cast<uintptr_t>(dictPtr);
-    auto* entriesArr = *reinterpret_cast<void**>(base + 0x18);  // fields._entries
-    int32_t count    = *reinterpret_cast<int32_t*>(base + 0x20); // fields._count
-
-    if (!entriesArr || count <= 0 || count > 65536) return keys;
-
-    constexpr size_t entrySize   = 0x18;  // hashCode(4)+next(4)+key(4)+value(8)
-    constexpr size_t keyOffset   = 0x08;
-    constexpr size_t arrayHeader = 0x20;  // klass(8)+monitor(8)+bounds(8)+max_length(8)
-    uintptr_t items = reinterpret_cast<uintptr_t>(entriesArr) + arrayHeader;
-
-    for (int i = 0; i < count; ++i) {
-        uintptr_t slot = items + i * entrySize;
-        int32_t hashCode = *reinterpret_cast<int32_t*>(slot);
-        if (hashCode < 0) continue;
-        int32_t key = *reinterpret_cast<int32_t*>(slot + keyOffset);
-        if (key > 0) keys.insert(key);
-    }
-    return keys;
-}
-
-// The two GDC tables (EffectValue_Map ~16k entries, OnceAdditionalAttributeValue_Map
-// ~3.7k) are static for the session, but CollectDictKeys costs ~0.5 ms and ran
-// twice per hit (attacker + defender) although only the EnumerateValueConfigIds
-// lookups use the result.  Cache the key set per (map pointer, Dictionary._count)
-// so a repopulated/replaced table rebuilds once.
-struct DictKeyEntry {
-    void* map;
-    int32_t count;
-    std::unordered_set<int32_t> keys;
-};
-
-static std::mutex g_DictKeyMutex;
-static std::vector<std::unique_ptr<DictKeyEntry>> g_DictKeyEntries;
-
-static const std::unordered_set<int32_t>& CachedDictKeys(void* map) {
-    static const std::unordered_set<int32_t> kEmpty;
-    if (!map) return kEmpty;
-
-    // Dictionary._count is at +0x20 (same layout CollectDictKeys reads).
-    const int32_t count = *reinterpret_cast<int32_t*>(
-        reinterpret_cast<uintptr_t>(map) + 0x20);
-    {
-        std::lock_guard<std::mutex> lk(g_DictKeyMutex);
-        for (const auto& e : g_DictKeyEntries)
-            if (e->map == map && e->count == count) return e->keys;
-    }
-
-    std::unordered_set<int32_t> keys = CollectDictKeys(map);   // slow: not under the lock
-
-    std::lock_guard<std::mutex> lk(g_DictKeyMutex);
-    for (const auto& e : g_DictKeyEntries)                     // lost the race
-        if (e->map == map && e->count == count) return e->keys;
-    auto e = std::make_unique<DictKeyEntry>();
-    e->map = map;
-    e->count = count;
-    e->keys = std::move(keys);
-    const std::unordered_set<int32_t>* out = &e->keys;         // unique_ptr: stable
-    g_DictKeyEntries.push_back(std::move(e));
-    return *out;
-}
-
-// Enumerate the EffectValue ids for `baseId` at each level (ids advance by +10
-// per level) as [{"l":level,"v":valueConfigId}, ...]. Stops after the first gap
-// past the first hit. Empty input / baseId yields an empty array.
-static json EnumerateValueConfigIds(const std::unordered_set<int32_t>& keys, int32_t baseId) {
-    json options = json::array();
-    if (keys.empty() || baseId <= 0) return options;
-    bool anyFound = false;
-    for (int lvl = 0; lvl <= 50; ++lvl) {
-        int32_t vid = baseId + lvl * 10;
-        if (keys.count(vid)) {
-            anyFound = true;
-            json ve;
-            ve["l"] = lvl;
-            ve["v"] = vid;
-            options.push_back(std::move(ve));
-        } else if (anyFound) {
-            break;
-        }
-    }
-    return options;
-}
-
 // Emit one JSON row per payload currently pushed on the effect's stack.
 // Returns true when at least one row was emitted.
 static bool AppendEffectRows(json& out, AdventureEffect_o* effect, int32_t baseConfigId) {
@@ -837,11 +622,6 @@ json BuildEffectListJson(ActorEffectManage_o* effectManage,
 
     auto* effectsDict = effectManage->fields.effectsDict;
     if (!effectsDict) return j;
-
-    // Key set of GDC's EffectValue_Map, cached for the session (CachedDictKeys).
-    // The captured object is a HotfixDataController in 2.0.0; resolve the map by
-    // name on its actual class instead of using the 1.15 GameDataController offset.
-    const auto& effectValueKeys = CachedDictKeys(ReadObjectFieldPtr(gdc, "EffectValue_Map"));
 
     auto* entriesArr = effectsDict->fields._entries;
     int   slotCount  = effectsDict->fields._count;
@@ -894,7 +674,6 @@ json BuildEffectListJson(ActorEffectManage_o* effectManage,
                 je["fromOwnerSnapshot"] = true;
                 if (!e.ownerId.empty())
                     je["owner"] = e.ownerId;
-                WriteLevelMapEntryIfNew(e.configId, 0, 0, effectValueKeys);
                 effects.push_back(std::move(je));
             }
         }
@@ -947,9 +726,6 @@ json BuildEffectListJson(ActorEffectManage_o* effectManage,
                         usedLive = true;
                         break;
                     }
-                    int32_t ltd = effectCfg ? effectCfg->fields.levelTypeData_ : 0;
-                    int32_t ld = effectCfg ? effectCfg->fields.levelData_ : 0;
-                    WriteLevelMapEntryIfNew(baseConfigId, ltd, ld, effectValueKeys);
                     if (AppendEffectRows(effects, effect, baseConfigId))
                         usedLive = true;
                     break;
@@ -967,7 +743,6 @@ json BuildEffectListJson(ActorEffectManage_o* effectManage,
                 je["sourceType"] = info.sourceType;
                 je["damage"] = info.damage;
                 if (!info.ownerId.empty()) je["owner"] = info.ownerId;
-                WriteLevelMapEntryIfNew(info.configId, info.levelTypeData, info.levelData, effectValueKeys);
                 effects.push_back(std::move(je));
             }
         }
@@ -996,10 +771,6 @@ json BuildEffectListJson(ActorEffectManage_o* effectManage,
             if (!EffectStackAlive(effect) &&
                 !(appliedHittedAttrFix && appliedHittedAttrFix->count(baseConfigId)))
                 continue; // dormant registered effect
-            int32_t levelTypeData = effectCfg ? effectCfg->fields.levelTypeData_ : 0;
-            int32_t levelData = effectCfg ? effectCfg->fields.levelData_ : 0;
-
-            WriteLevelMapEntryIfNew(baseConfigId, levelTypeData, levelData, effectValueKeys);
             AppendEffectRows(effects, effect, baseConfigId);
         }
     }
@@ -1057,9 +828,6 @@ json BuildAdditionalAttrDictJson(
     int32_t capacity = static_cast<int32_t>(entryArr->max_length);
     if (capacity <= 0 || capacity > 4096) return arr;
 
-    // Key set of GDC's OnceAdditionalAttributeValue_Map (cached, see CachedDictKeys).
-    const auto& attrValueKeys = CachedDictKeys(ReadObjectFieldPtr(gdc, "OnceAdditionalAttributeValue_Map"));
-
     for (int32_t i = 0; i < capacity; ++i) {
         const auto& e = entryArr->m_Items[i].fields;
         if (e.hashCode <= 0) continue; // vacant or deleted slot
@@ -1078,8 +846,6 @@ json BuildAdditionalAttrDictJson(
                 int32_t currentValueConfigId = GetValueConfigId(
                     fromActor, baseId, lt, ld, nullptr);
                 entry["valueConfigId"] = currentValueConfigId;
-
-                WriteLevelMapEntryIfNew(baseId, lt, ld, attrValueKeys);
 
                 // ── Applied check (data-driven, mirrors the game's gating) ──
                 // OnceAdditionalAttributeValue rows are element-keyed: a slot
@@ -1165,11 +931,6 @@ void BuildHitJson(AdventureActor_o* fromActor, AdventureActor_o* toActor, Nova_C
 
     if (hitDamageConfig) {
         const auto& f = hitDamageConfig->fields;
-
-        // Capture the hit's per-level value arrays into the level map (once
-        // per unique hitDamageId) — lets the viewer rescale hits at other
-        // skill/perk levels without needing HitDamage.json.
-        WriteHitDamageLevelMapEntry(hitDamageConfig);
 
         json hitCfg;
         hitCfg["hitDamageId"]   = f.id_;
@@ -2273,41 +2034,4 @@ void InitializeLogger() {
             fflush(g_Log);
         }
     }
-
-    // Level map file — reads existing entries so we don't re-write them
-    g_LevelMapPath = jsonDir + "\\levelMap.txt";
-    // Read existing entries to populate g_LevelMapKnown
-    {
-        FILE* existing = fopen(g_LevelMapPath.c_str(), "r");
-        if (existing) {
-            fseek(existing, 0, SEEK_END);
-            long sz = ftell(existing);
-            if (sz > 0) {
-                rewind(existing);
-                std::string buf(sz, '\0');
-                size_t read = fread(&buf[0], 1, sz, existing);
-                buf.resize(read);
-                try {
-                    json arr = json::parse(buf);
-                    if (arr.is_array()) {
-                        for (const auto& entry : arr) {
-                            if (!entry.contains("id")) continue;
-                            const int32_t id = entry["id"].get<int32_t>();
-                            if (entry.contains("t") && entry["t"] == "hit")
-                                g_HitLevelMapKnown.insert(id);
-                            else
-                                g_LevelMapKnown.insert(id);
-                        }
-                        g_LevelMapJson = std::move(arr);   // live copy the flusher rewrites
-                    }
-                } catch (...) {}
-            }
-            fclose(existing);
-        }
-    }
-
-    // Background level-map writer: new ids are appended in memory on the game
-    // thread (AppendLevelMapEntry) and the file is rewritten here, off-thread.
-    HANDLE lmThread = CreateThread(nullptr, 0, LevelMapFlushThread, nullptr, 0, nullptr);
-    if (lmThread) CloseHandle(lmThread);
 }

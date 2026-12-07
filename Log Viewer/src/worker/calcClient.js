@@ -75,10 +75,6 @@ export const calcClient = {
         return post('INIT_TABLES', exportTablesForWorker());
     },
 
-    setLevelMap(levelMap) {
-        return post('SET_LEVEL_MAP', { levelMap });
-    },
-
     reset() {
         // Bump all compute channels so any in-flight work before reset is ignored
         for (const ch of channelSeq.keys()) channelSeq.set(ch, (channelSeq.get(ch) || 0) + 1);
@@ -87,6 +83,10 @@ export const calcClient = {
 
     ingestRawBatch(text) {
         return post('INGEST_RAW_BATCH', { text });
+    },
+
+    ingestCompactLog(text) {
+        return post('INGEST_COMPACT_LOG', { text });
     },
 
     getEventDetail(origIndex) {

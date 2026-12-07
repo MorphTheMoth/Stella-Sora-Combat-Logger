@@ -1,5 +1,5 @@
 // ─── data/tables.js ───────────────────────────────────────────────────────────
-// Central store for all datamine lookup tables, enum names, levelMap, and pure
+// Central store for all datamine lookup tables, enum names, and pure
 // lookup helpers. Shared identically by the main thread and the calc Web Worker.
 
 export const DATA_ROOT = '/api/stella-data/';
@@ -122,9 +122,6 @@ export const potentialNameById = new Map();
 export const charStatLadder = new Map();
 export const charMeta = new Map();
 
-// Runtime levelMap populated from /api/levelmap (and seeded by legacy logs).
-export const levelMap = new Map();
-
 // Ordered list of persisted datamine tables (IndexedDB snapshot & Worker transfer).
 export const DATA_TABLE_ENTRIES = [
     ['actorNameMap', actorNameMap],
@@ -163,7 +160,6 @@ export function exportTablesForWorker() {
     for (const [name, map] of DATA_TABLE_ENTRIES) {
         out[name] = map;
     }
-    out.levelMap = levelMap;
     return out;
 }
 
@@ -174,44 +170,6 @@ export function hydrateTablesFromWorker(payload) {
         if (!src) continue;
         map.clear();
         for (const [k, v] of src) map.set(k, v);
-    }
-    if (payload.levelMap) {
-        levelMap.clear();
-        for (const [k, v] of payload.levelMap) levelMap.set(k, v);
-    }
-    resetResolveLevelMapCache();
-}
-
-export function replaceLevelMap(entries) {
-    levelMap.clear();
-    if (entries) {
-        for (const [k, v] of entries) levelMap.set(k, v);
-    }
-    resetResolveLevelMapCache();
-}
-
-export function setLevelMapEntries(entries) {
-    levelMap.clear();
-    for (const entry of (entries || [])) {
-        if (entry.t === 'hit') {
-            levelMap.set(entry.id, {
-                t: 'hit',
-                lt: entry.lt || 0,
-                ld: entry.ld || 0,
-                sp: entry.sp || [],
-                sa: entry.sa || [],
-                tp: entry.tp || [],
-                ta: entry.ta || [],
-                ap: entry.ap || [],
-                pi: entry.pi || [],
-            });
-            continue;
-        }
-        levelMap.set(entry.id, {
-            lt: entry.lt || 0,
-            ld: entry.ld || 0,
-            vc: (entry.vc || []).map(v => ({ l: v.l, v: v.v })),
-        });
     }
     resetResolveLevelMapCache();
 }
@@ -235,39 +193,18 @@ export function effectTypeHasAttr(et) {
 const _rlmCache = new Map();
 export function resetResolveLevelMapCache() { _rlmCache.clear(); }
 
-export function seedLevelMapFrom(entry, id) {
-    if (id == null || !entry.allValueConfigIds || levelMap.has(id)) return;
-    levelMap.set(id, {
-        lt: entry.levelTypeData || 0,
-        ld: entry.levelData || 0,
-        vc: entry.allValueConfigIds.map(v => ({ l: v.level, v: v.valueConfigId })),
-    });
-    _rlmCache.delete(id);
-}
-
 export function resolveLevelMap(configId) {
     let r = _rlmCache.get(configId);
     if (r !== undefined) return r;
-    const entry = levelMap.get(configId);
-    if (entry && entry.t !== 'hit') {
-        r = {
-            levelTypeData: entry.lt,
-            levelData: entry.ld,
-            allValueConfigIds: (entry.vc || []).map(v => ({ level: v.l, valueConfigId: v.v })),
-        };
-    } else {
-        const fb = effectLevelMetaFallback.get(configId);
-        r = fb
-            ? { levelTypeData: fb.lt, levelData: fb.ld, allValueConfigIds: [] }
-            : { levelTypeData: 0, levelData: 0, allValueConfigIds: [] };
-    }
+    const fb = effectLevelMetaFallback.get(configId);
+    r = fb
+        ? { levelTypeData: fb.lt, levelData: fb.ld, allValueConfigIds: [] }
+        : { levelTypeData: 0, levelData: 0, allValueConfigIds: [] };
     _rlmCache.set(configId, r);
     return r;
 }
 
 export function resolveHitLevelMap(hitDamageId) {
-    const entry = levelMap.get(Number(hitDamageId));
-    if (entry && entry.t === 'hit') return entry;
     return hitLadderFallback.get(Number(hitDamageId)) || null;
 }
 

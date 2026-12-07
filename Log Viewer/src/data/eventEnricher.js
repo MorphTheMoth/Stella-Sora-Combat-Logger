@@ -12,7 +12,6 @@ import {
     attrEffectLabel,
     resolveActorKey,
     buffIdToName,
-    seedLevelMapFrom,
 } from './tables.js';
 
 import {
@@ -83,14 +82,16 @@ export function padStats(attrList) {
 }
 
 function enrichBuffList(buffList) {
-    if (!buffList?.buffs) return;
+    if (!buffList?.buffs || buffList._enriched) return;
+    buffList._enriched = true;
     for (const b of buffList.buffs) {
         b.name = buffIdToName(b.configId);
     }
 }
 
 function enrichEffectList(effectList) {
-    if (!effectList?.effects) return;
+    if (!effectList?.effects || effectList._enriched) return;
+    effectList._enriched = true;
     const effects = effectList.effects;
     let kept = 0;
     for (let i = 0; i < effects.length; i++) {
@@ -115,7 +116,6 @@ function enrichEffectList(effectList) {
             if (ev.subType != null) e.subType = ev.subType;
             if (ev.value != null) e.value = ev.value;
         }
-        seedLevelMapFrom(e, e.configId);
     }
     effects.length = kept;
 }
@@ -128,7 +128,8 @@ function enrichAttrList(attrs) {
 }
 
 function enrichAttrDictList(attrDictList) {
-    if (!Array.isArray(attrDictList)) return;
+    if (!Array.isArray(attrDictList) || attrDictList._enriched) return;
+    attrDictList._enriched = true;
     const out = [];
     for (const entry of attrDictList) {
         if (entry._dictEnriched) { out.push(entry); continue; }
@@ -161,12 +162,10 @@ function enrichAttrDictList(attrDictList) {
                     extra._dictEnriched = true;
                     out.push(extra);
                 }
-                seedLevelMapFrom(entry, entry.configId ?? entry.attrId);
                 continue;
             }
         }
         entry._dictEnriched = true;
-        seedLevelMapFrom(entry, entry.configId ?? entry.attrId);
         out.push(entry);
     }
     if (out.length !== attrDictList.length) {
@@ -185,14 +184,18 @@ export function enrichHit(ev) {
 
     const hc = ev.HitConfig;
     if (hc) {
-        const h = hitTable.get(hc.hitDamageId);
-        if (h) {
-            hc.charName = h.charName;
-            hc.skillTitle = h.skillTitle;
-            hc.hitNum = h.hitNum;
-            ev.source = h.source;
+        if (!hc._enriched) {
+            hc._enriched = true;
+            const h = hitTable.get(hc.hitDamageId);
+            if (h) {
+                hc.charName = h.charName;
+                hc.skillTitle = h.skillTitle;
+                hc.hitNum = h.hitNum;
+                hc._source = h.source;
+            }
+            if (hc.energyCharge != null) hc.energyCharge /= 10000;
         }
-        if (hc.energyCharge != null) hc.energyCharge /= 10000;
+        if (hc._source) ev.source = hc._source;
     }
 
     enrichBuffList(ev.AttackerBuffs);
@@ -206,12 +209,22 @@ export function enrichHit(ev) {
 
     // Pack stats into flat Float64Arrays (392 floats each) and strip empty slots
     // instead of padding 98 JS objects per side per hit!
-    ev._aPacked = packStatsToFloat64(ev.AttackerStats?.attrs);
-    ev._dPacked = packStatsToFloat64(ev.DefenderStats?.attrs);
-    compactAttrs(ev.AttackerStats?.attrs);
-    compactAttrs(ev.DefenderStats?.attrs);
-    compactAttrs(ev.AttackerSpecial?.specialAttrs);
-    compactAttrs(ev.DefenderSpecial?.specialAttrs);
+    if (!ev._aPacked) {
+        ev._aPacked = packStatsToFloat64(ev.AttackerStats?.attrs);
+        compactAttrs(ev.AttackerStats?.attrs);
+    }
+    if (!ev._dPacked) {
+        ev._dPacked = packStatsToFloat64(ev.DefenderStats?.attrs);
+        compactAttrs(ev.DefenderStats?.attrs);
+    }
+    if (ev.AttackerSpecial && !ev.AttackerSpecial._compacted) {
+        ev.AttackerSpecial._compacted = true;
+        compactAttrs(ev.AttackerSpecial.specialAttrs);
+    }
+    if (ev.DefenderSpecial && !ev.DefenderSpecial._compacted) {
+        ev.DefenderSpecial._compacted = true;
+        compactAttrs(ev.DefenderSpecial.specialAttrs);
+    }
 }
 
 function enrichBuff(ev) {

@@ -14,7 +14,6 @@ import {
     potentialNameById,
     charStatLadder,
     skillRoleOwner,
-    levelMap,
     resolveLevelMap,
     resolveActorKey,
     dcPotLevelable,
@@ -218,11 +217,8 @@ export function dcRebuildSkillLevels(ctx) {
     const prev = new Map(ctx.skillLevels);
     ctx.skillLevels.clear();
     ctx.skillScaled.clear();
-    for (const [id, e] of levelMap) {
-        if (e && e.t !== 'hit' && e.lt === 3) ctx.skillScaled.set(id, e.ld);
-    }
     for (const [id, fb] of effectLevelMetaFallback) {
-        if (fb.lt === 3 && !ctx.skillScaled.has(id)) ctx.skillScaled.set(id, fb.ld);
+        if (fb.lt === 3) ctx.skillScaled.set(id, fb.ld);
     }
     const rec = ctx.originRecord;
     for (const ch of (rec?.chars || [])) {

@@ -6,7 +6,7 @@
 
 import { initQuickSwap } from './core/prefs.js';
 import { getActiveTab, registerTab, setTabLifecycleHooks, switchTab } from './core/tabs.js';
-import { levelMap } from './data/tables.js';
+import { promptCompressLegacyLogs } from './core/compressModal.js';
 import { initTables } from './data/tableBuilders.js';
 import {
     setLoaderHooks,
@@ -19,8 +19,6 @@ import {
     clearLog,
     lastRun,
     startLiveUpdates,
-    startLevelMapPolling,
-    fetchLevelMap,
 } from './data/logLoader.js';
 import {
     filterState,
@@ -361,12 +359,6 @@ setLoaderHooks({
         updateLogStats();
         scheduleStreamingHitTabRefresh();
     },
-    onLevelMapUpdated() {
-        calcClient.setLevelMap([...levelMap.entries()]);
-        if (getActiveTab() !== 'log') {
-            refilterHits({ immediate: true, refreshActiveTab: true });
-        }
-    },
     onStatsChange() {
         if (getActiveTab() === 'log') updateLogStats();
     },
@@ -458,7 +450,6 @@ async function bootstrap() {
 
     try {
         await initTables();
-        await fetchLevelMap(null);
         await calcClient.initTables();
         tablesReady = true;
     } catch (err) {
@@ -466,9 +457,11 @@ async function bootstrap() {
         tablesReady = true;
     }
 
-    await loadSavedLogsList();
+    const savedList = await loadSavedLogsList();
+    if (savedList?.uncompressed?.length > 0) {
+        promptCompressLegacyLogs(savedList.uncompressed, loadSavedLogsList);
+    }
     startLiveUpdates();
-    startLevelMapPolling();
 }
 
 bootstrap();

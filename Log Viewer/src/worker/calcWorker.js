@@ -5,7 +5,7 @@
 // rendering (zero duplicated math, zero chunked-yield boilerplate).
 
 import { parseTimeToMs, isPlayerHit } from '../core/utils.js';
-import { levelMap, hydrateTablesFromWorker, replaceLevelMap } from '../data/tables.js';
+import { hydrateTablesFromWorker } from '../data/tables.js';
 import {
     getOriginRecord,
     setOriginRecord,
@@ -14,7 +14,7 @@ import {
     recomputeRecordEmblemDelta,
     restampRecordEffects,
 } from '../data/recordEffects.js';
-import { enrichEvent, resetRecordIdSeq } from '../data/eventEnricher.js';
+import { enrichEvent, resetRecordIdSeq, packStatsToFloat64 } from '../data/eventEnricher.js';
 import {
     createCalcState,
     resetCalcState,
@@ -178,15 +178,6 @@ function handleMessage(type, payload) {
             return { ok: true };
         }
 
-        case 'SET_LEVEL_MAP': {
-            replaceLevelMap(payload.levelMap || []);
-            hitCache.reset();
-            sharedBase.reset();
-            collectedCache.key = null;
-            ecBase = null;
-            return { ok: true };
-        }
-
         case 'RESET': {
             resetCalcState(ctx);
             setOriginRecord(null);
@@ -222,7 +213,6 @@ function handleMessage(type, payload) {
             }
             const t1 = performance.now();
 
-            const prevLmSize = levelMap.size;
             const prevOrigin = getOriginRecord();
             const startIdx = allEvents.length;
             const summaries = new Array(parsed.length);
@@ -248,11 +238,6 @@ function handleMessage(type, payload) {
             }
             const t2 = performance.now();
 
-            let seededLevelMap = null;
-            if (levelMap.size > prevLmSize) {
-                // Only send newly seeded entries back (rare: legacy logs only)
-                seededLevelMap = [...levelMap.entries()].slice(prevLmSize);
-            }
             const curOrigin = getOriginRecord();
             const originChanged = curOrigin && curOrigin !== prevOrigin;
             let originRecord = null;
@@ -265,7 +250,164 @@ function handleMessage(type, payload) {
                 count,
                 hasReset,
                 originRecord,
-                seededLevelMap,
+                parseMs: t1 - t0,
+                enrichMs: t2 - t1,
+            };
+        }
+
+        case 'INGEST_COMPACT_LOG': {
+            const text = payload.text || '';
+            const t0 = performance.now();
+            const doc = JSON.parse(text);
+            const t1 = performance.now();
+
+            const pools = doc.pools || {};
+            const hcPool = pools.hc || [];
+
+            // Decode sparse stats once per unique pool entry + pre-pack Float64Array
+            const stRaw = pools.st || [];
+            const stObjs = new Array(stRaw.length);
+            const stPacked = new Array(stRaw.length);
+            for (let i = 0; i < stRaw.length; i++) {
+                const rows = stRaw[i];
+                const attrs = new Array(rows.length);
+                for (let j = 0; j < rows.length; j++) {
+                    const r = rows[j];
+                    if (Array.isArray(r)) {
+                        const o = { id: r[0] };
+                        if (r[1]) o.origin = r[1];
+                        if (r[2]) o.base = r[2];
+                        if (r[3]) o.pct = r[3];
+                        if (r[4]) o.abs = r[4];
+                        attrs[j] = o;
+                    } else {
+                        attrs[j] = r;
+                    }
+                }
+                stObjs[i] = { attrs };
+                stPacked[i] = packStatsToFloat64(attrs);
+            }
+
+            const spRaw = pools.sp || [];
+            const spObjs = new Array(spRaw.length);
+            for (let i = 0; i < spRaw.length; i++) {
+                spObjs[i] = { specialAttrs: spRaw[i] };
+            }
+
+            const efItems = pools.ef || [];
+            const efLRaw = pools.efL || [];
+            const efLObjs = new Array(efLRaw.length);
+            for (let i = 0; i < efLRaw.length; i++) {
+                const entry = efLRaw[i];
+                const ids = entry[1] || [];
+                const effects = new Array(ids.length);
+                for (let j = 0; j < ids.length; j++) effects[j] = efItems[ids[j]];
+                const obj = { liveCount: entry[0] || 0, effects };
+                if (entry[2]) obj.timeTriggerEffects = entry[2];
+                efLObjs[i] = obj;
+            }
+
+            const adItems = pools.ad || [];
+            const adLRaw = pools.adL || [];
+            const adLObjs = new Array(adLRaw.length);
+            for (let i = 0; i < adLRaw.length; i++) {
+                const ids = adLRaw[i];
+                const list = new Array(ids.length);
+                // Shallow-clone items per unique list so multi-slot expansion in
+                // enrichAttrDictList runs cleanly for every unique attrDict list.
+                for (let j = 0; j < ids.length; j++) list[j] = { ...adItems[ids[j]] };
+                adLObjs[i] = list;
+            }
+
+            const bfRaw = pools.bf || [];
+            const bfObjs = new Array(bfRaw.length);
+            for (let i = 0; i < bfRaw.length; i++) {
+                const rows = bfRaw[i];
+                const buffs = new Array(rows.length);
+                for (let j = 0; j < rows.length; j++) {
+                    const r = rows[j];
+                    buffs[j] = { configId: r[0], stacks: r[1], totalTime: r[2], leftTime: r[3] };
+                }
+                bfObjs[i] = { buffCount: buffs.length, buffs };
+            }
+
+            const rawEvents = doc.events || [];
+            const prevOrigin = getOriginRecord();
+            const startIdx = allEvents.length;
+            const summaries = new Array(rawEvents.length);
+            let hasReset = false;
+
+            for (let i = 0; i < rawEvents.length; i++) {
+                const ev = rawEvents[i];
+                if (ev.Type === 'Hit') {
+                    if (ev._hc != null)  { ev.HitConfig = hcPool[ev._hc]; delete ev._hc; }
+                    if (ev._as != null)  { ev.AttackerStats = stObjs[ev._as]; ev._aPacked = stPacked[ev._as]; delete ev._as; }
+                    if (ev._ds != null)  { ev.DefenderStats = stObjs[ev._ds]; ev._dPacked = stPacked[ev._ds]; delete ev._ds; }
+                    if (ev._asp != null) { ev.AttackerSpecial = spObjs[ev._asp]; delete ev._asp; }
+                    if (ev._dsp != null) { ev.DefenderSpecial = spObjs[ev._dsp]; delete ev._dsp; }
+                    if (ev._ae != null)  { ev.AttackerEffects = efLObjs[ev._ae]; delete ev._ae; }
+                    if (ev._de != null)  { ev.DefenderEffects = efLObjs[ev._de]; delete ev._de; }
+                    if (ev._aad != null) { ev.AttackerAttrDict = adLObjs[ev._aad]; delete ev._aad; }
+                    if (ev._dad != null) { ev.DefenderAttrDict = adLObjs[ev._dad]; delete ev._dad; }
+                    if (ev._ab != null)  { ev.AttackerBuffs = bfObjs[ev._ab]; delete ev._ab; }
+                    if (ev._db != null)  { ev.DefenderBuffs = bfObjs[ev._db]; delete ev._db; }
+                    if (ev._dp != null) {
+                        const d = ev._dp;
+                        ev.DamageParams = {
+                            skillLevel: d[0],
+                            isCrit: !!d[1],
+                            isDot: !!d[2],
+                            hudColor: d[3],
+                            skillPercentAmend: d[4],
+                            talentGroupPercentAmend: d[5],
+                            skillAbsAmend: d[6],
+                            talentGroupAbsAmend: d[7],
+                            perkIntensityRatio: d[8],
+                            slotDmgRatio: d[9],
+                            fromEE: d[10],
+                            erAmend: d[11],
+                            defAmend: d[12],
+                            rcdSlotDmgRatio: d[13],
+                            toEERCD: d[14],
+                            skillIntensityRatio: d[15],
+                            toughnessBrokenDmgRatio: d[16],
+                            critRatio: d[17],
+                            envAmendRatio: d[18],
+                            finalDamage: d[19],
+                        };
+                        delete ev._dp;
+                    }
+                }
+                ev._origIndex = startIdx + i;
+                enrichEvent(ev);
+                allEvents.push(ev);
+                if (ev.Type === 'Record' || ev.Type === 'Origin') {
+                    if (ev._recordId != null) recordsById.set(ev._recordId, ev);
+                    ctx.originRecord = getOriginRecord();
+                    ecBase = null;
+                    collectedCache.key = null;
+                } else if (ev.Type === 'Hit') {
+                    hitsByOrig.set(ev._origIndex, ev);
+                    allHits.push(ev);
+                } else if (ev.Type === 'Reset') {
+                    hasReset = true;
+                }
+                summaries[i] = summarizeEvent(ev);
+            }
+            const t2 = performance.now();
+
+            const curOrigin = getOriginRecord();
+            const originChanged = curOrigin && curOrigin !== prevOrigin;
+            let originRecord = null;
+            if (originChanged) {
+                originRecord = { ...curOrigin };
+                delete originRecord._emblemRowsCache;
+            }
+            return {
+                summaries,
+                count: rawEvents.length,
+                hasReset,
+                originRecord,
                 parseMs: t1 - t0,
                 enrichMs: t2 - t1,
             };
