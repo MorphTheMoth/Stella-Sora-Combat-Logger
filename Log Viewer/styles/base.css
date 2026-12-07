@@ -1,0 +1,418 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: sans-serif; background: #161616; color: #ddd; overflow: hidden; }
+html, body { height: 100%; }
+
+.app-layout {
+    display: flex; flex-direction: row;
+    height: 100vh; width: 100%;
+}
+
+/* ── Sidebars ── */
+.flex-spacer { flex: 1; min-width: 0; }
+.sidebar {
+    width: 280px; flex-shrink: 0;
+    background: #181818;
+    display: flex; flex-direction: column;
+    overflow-y: auto;
+}
+.sidebar-left { border-right: 1px solid #2c2c2c; }
+.sidebar-right { border-left: 1px solid #2c2c2c; width: 440px; }
+.sidebar-section {
+    padding: 10px 12px;
+    border-bottom: 1px solid #2a2a2a;
+}
+.sidebar-section:last-child { border-bottom: none; }
+.sidebar-section.hidden { display: none; }
+.sidebar-label {
+    font-size: 10px; color: #555; text-transform: uppercase;
+    letter-spacing: 0.06em; margin-bottom: 8px;
+}
+.sidebar button, .sidebar select {
+    width: 100%; margin-bottom: 4px;
+    padding: 5px 12px; border: 1px solid #333; border-radius: 4px;
+    background: #242424; color: #888; cursor: pointer;
+    font-size: 12px; user-select: none;
+    transition: background 0.12s, color 0.12s, border-color 0.12s;
+    appearance: none;
+}
+.sidebar button:last-child, .sidebar select:last-child { margin-bottom: 0; }
+.sidebar button:hover, .sidebar select:hover {
+    background: #2e2e2e; color: #bbb; border-color: #444;
+}
+.sidebar button.active {
+    background: #303030; color: #ddd; border-color: #555;
+}
+.sidebar input[type="text"] {
+    width: 100%; margin-bottom: 4px;
+    padding: 5px 12px; border: 1px solid #333; border-radius: 4px;
+    background: #242424; color: #ddd; font-size: 12px; outline: none;
+}
+.sidebar input[type="text"]:focus { border-color: #555; }
+.sidebar input[type="text"]::placeholder { color: #555; }
+.sidebar button.clear-btn { color: #b07070; border-color: #4a3030; }
+.sidebar button.clear-btn:hover { background: #2e2020; color: #cc8888; border-color: #5a3535; }
+.sidebar .sidebar-btn-row {
+    display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 4px;
+}
+.sidebar .sidebar-btn-row button {
+    flex: 1; min-width: 0; margin-bottom: 0;
+}
+.sidebar .dc-formula-totals {
+    font-size: 11px; color: #999; line-height: 1.6;
+}
+.sidebar .dc-formula-totals strong { color: #ddd; }
+.sidebar .dc-formula-totals .dc-diff-close { color: #555; }
+.sidebar .dc-formula-totals .dc-diff-pos { color: #4a7a55; }
+.sidebar .dc-formula-totals .dc-diff-neg { color: #7a3838; }
+.sidebar .dc-compare-btn {
+    width: auto; margin-bottom: 0; height: auto;
+    padding: 1px 7px; font-size: 9px; cursor: pointer;
+    border: 1px solid #333; border-radius: 3px;
+    background: #242424; color: #777; vertical-align: middle;
+    line-height: 1.5; flex-shrink: 0;
+}
+.sidebar .dc-compare-btn:hover { background: #2e2e2e; color: #bbb; border-color: #444; }
+.sidebar .dc-compare-row {
+    display: flex; align-items: center; gap: 4px;
+}
+.sidebar .dc-compare-name { cursor: pointer; text-decoration: underline dotted #555; }
+.sidebar .dc-compare-name:hover { color: #ddd; }
+.sidebar .dc-compare-name-input {
+    width: 100px; font-size: 11px; padding: 1px 4px;
+    border: 1px solid #555; border-radius: 3px;
+    background: #242424; color: #ddd; outline: none;
+}
+.sidebar .dc-compare-del {
+    width: auto; margin-bottom: 0; height: auto;
+    padding: 0 4px; font-size: 9px; cursor: pointer;
+    border: 1px solid #333; border-radius: 3px;
+    background: #242424; color: #666; vertical-align: middle;
+    line-height: 1.5; flex-shrink: 0;
+}
+.sidebar .dc-compare-del:hover { background: #2e2020; color: #cc8888; border-color: #5a3535; }
+.sidebar .dc-compare-sep {
+    display: block; border-top: 1px solid #333; margin: 4px 0 2px;
+}
+.sidebar .dc-effects-panel {
+    background: transparent; border: none; font-size: 11px;
+}
+/* ── Sidebar cards ──
+   The right sidebar speaks the same language as Record / Emblems /
+   Effect Impact: #1c1c1c cards, hairline borders, 10px/700 tracked
+   heads with the inset grey bar, Arial everywhere a number lives. */
+#sidebarDcStats { padding: 12px 14px; }
+.dc-card {
+    background: #1c1c1c; border: 1px solid var(--rec-line-soft);
+    border-radius: 2px; overflow: hidden; margin-bottom: 10px;
+}
+.dc-card > .dc-head {
+    position: relative; overflow: hidden;
+    font-size: 10px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase;
+    color: var(--rec-fg-3); padding: 6px 8px; margin: 0;
+    background: var(--rec-head); border-bottom: 1px solid var(--rec-line-soft);
+    box-shadow: inset 2px 0 0 #3f3f3f;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.dc-card > .dc-head::after {
+    content: '';
+    position: absolute; left: 0; bottom: 0; width: 45%; height: 2px;
+    background: linear-gradient(90deg, transparent 0%, #6a9fd8 50%, transparent 100%);
+    opacity: 0;
+    pointer-events: none;
+    transform: translateX(-100%);
+    transition: opacity 0.12s;
+}
+.dc-card > .dc-head.dc-busy::after {
+    opacity: 0.85;
+    animation: dc-hairline-sweep 0.95s ease-in-out infinite;
+}
+@keyframes dc-hairline-sweep {
+    0%   { transform: translateX(-100%); }
+    100% { transform: translateX(223%); }
+}
+.dc-head .dc-head-note { font-weight: 400; letter-spacing: 0.5px; text-transform: none; }
+#sidebarDcStats .sidebar-btn-row { padding: 8px; margin: 0; }
+#sidebarDcStats .dc-formula-totals {
+    padding: 8px 8px 0;
+    font-size: 10px; color: var(--rec-fg-3); line-height: 1.7;
+}
+#sidebarDcStats .dc-formula-totals strong { color: var(--rec-fg); font-variant-numeric: tabular-nums; }
+#dcCharsList { margin: 0; padding: 4px 0 6px; }
+
+/* Damage share: ring + ledger */
+.dc-share { display: flex; gap: 14px; padding: 10px 8px; align-items: center; }
+.dc-share-ring { position: relative; width: 92px; height: 92px; flex: 0 0 auto; }
+.dc-share-mid { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.dc-share-mid b { font-size: 13px; font-weight: 700; color: var(--rec-fg); font-variant-numeric: tabular-nums; }
+.dc-share-mid span { font-size: 8px; letter-spacing: 0.5px; text-transform: uppercase; color: var(--rec-fg-3); }
+.dc-share-ledger { flex: 1; min-width: 0; }
+.dc-share-row { display: flex; align-items: center; gap: 7px; padding: 5px 0; }
+.dc-share-row + .dc-share-row { border-top: 1px solid #232323; }
+.dc-share-row .dc-share-dot { width: 6px; height: 6px; flex: 0 0 auto; }
+.dc-share-row .dc-share-nm {
+    flex: 1; min-width: 0; font-size: 11px; color: var(--rec-fg);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.dc-share-row .dc-share-gain {
+    font-size: 10px; color: var(--rec-fg-3); font-variant-numeric: tabular-nums;
+    width: 46px; text-align: right;
+}
+.dc-share-row .dc-share-pct {
+    width: 40px; text-align: right; font-size: 11px; font-weight: 700;
+    color: var(--rec-fg); font-variant-numeric: tabular-nums;
+}
+.dc-share-row.disabled { opacity: 0.55; }
+
+/* Quick toggles: the % gain sits in a fixed column left of the label so
+   every row's number lines up. */
+.dc-quick-num {
+    flex: 0 0 auto; width: 46px; text-align: right;
+    font-size: 10px; color: var(--rec-fg-3); font-variant-numeric: tabular-nums;
+}
+
+/* Per-character disable toggles */
+#dcCharsList {
+    display: flex; flex-direction: column; gap: 2px;
+    margin-bottom: 6px;
+}
+.dc-char-row {
+    display: flex; align-items: center; gap: 6px;
+    padding: 3px 8px; border-radius: 3px; font-size: 11px;
+}
+.dc-char-row:hover { background: rgba(255,255,255,0.05); }
+.dc-char-row.disabled { opacity: 0.55; }
+.dc-char-row.disabled .dc-char-name { color: #777; text-decoration: line-through; }
+.dc-char-name {
+    flex: 0 1 auto; min-width: 0; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap; color: #bbb;
+}
+.dc-char-delta {
+    flex-shrink: 0; white-space: nowrap;
+    font-size: 10px; font-variant-numeric: tabular-nums;
+    color: #7fb069;
+}
+.dc-char-row.disabled .dc-char-delta { color: #555; }
+.dc-char-spacer { flex: 1; }
+.dc-wba-row { gap: 8px; cursor: pointer; }
+.dc-wba-val {
+    margin-left: auto; flex-shrink: 0; white-space: nowrap;
+    font-size: 11px; font-variant-numeric: tabular-nums; color: #ddd;
+}
+.dc-wba-val strong { color: #e8e8e8; font-weight: 600; }
+.dc-wba-cap { color: #d0a24c; }
+.dc-wba-row.disabled .dc-wba-val strong { color: #777; }
+.event.dc-wba-flash { outline: 1px solid #d0a24c; background: rgba(208,162,76,0.10); }
+.sidebar .dc-char-btn {
+    flex-shrink: 0; width: auto; min-width: 60px;
+    padding: 2px 8px; margin: 0;
+    border: 1px solid #3a3a3a; border-radius: 3px;
+    background: #2a2a2a; color: #888; font-size: 10px; cursor: pointer;
+}
+.sidebar .dc-char-btn:hover { background: #353535; color: #ccc; }
+.sidebar .dc-char-btn.on { color: #b07070; border-color: #4a3030; }
+.sidebar .dc-char-btn.on:hover { background: #2e2020; color: #cc8888; border-color: #5a3535; }
+.sidebar .dc-quick-sep {
+    border-top: 1px solid #2c2c2c;
+    margin: 6px 0;
+}
+/* Label of a quick-toggle section inside #dcCharsList (sectionLabel
+   entries; none are used at the moment — Crit Mode's title was
+   dropped): same 10px/.06em label as "Quick Toggles", aligned with
+   the rows. */
+#dcCharsList .dc-quick-head {
+    margin: 0;
+    padding: 0 8px 2px;
+}
+.sidebar .dc-effects-body {
+    padding: 4px 0;
+}
+.sidebar .sidebar-ei-chips {
+    display: flex; flex-direction: column; align-items: stretch; gap: 3px;
+    margin-bottom: 4px;
+}
+.sidebar-ei-chips.hidden { display: none; }
+.sidebar .sidebar-ei-chips .ei-src-chip,
+.sidebar .sidebar-ei-chips .ei-chip-all {
+    width: 100%; text-align: center; box-sizing: border-box;
+    padding: 5px 12px; border-radius: 4px; font-size: 12px;
+    background: #242424; color: #888; border: 1px solid #333;
+    opacity: 1;
+}
+.sidebar .sidebar-ei-chips .ei-src-chip.ei-chip-active,
+.sidebar .sidebar-ei-chips .ei-chip-all.ei-chip-active {
+    background: #303030; color: #ddd; border-color: #555;
+}
+.sidebar .sidebar-ei-chips .ei-src-chip:hover,
+.sidebar .sidebar-ei-chips .ei-chip-all:hover {
+    background: #282828; border-color: #3a3a3a;
+}
+#eiZeroGainBtn { text-align: left; }
+
+/* ── Main content area ── */
+.main-area {
+    width: 1050px; flex-shrink: 0;
+    display: flex; flex-direction: column; overflow: hidden;
+    background: #1a1a1a;
+}
+
+/* ── Top row (tabs + stats) ── */
+.top-row {
+    display: flex; align-items: center;
+    background: #1f1f1f; border-bottom: 1px solid #2c2c2c;
+    flex-shrink: 0;
+}
+.top-row .stats {
+    font-size: 11px; color: #888;
+    padding: 0 16px; white-space: nowrap; margin-left: auto;
+}
+#savedLogFilter { text-align: center; text-align-last: center; }
+#autoClearBtn {
+    padding: 5px 12px; border: 1px solid #3a3a3a; border-radius: 4px;
+    background: #1a1a1a; color: #555; cursor: pointer;
+    font-size: 12px; user-select: none;
+    transition: background 0.12s, color 0.12s, border-color 0.12s;
+    text-decoration: line-through;
+}
+#autoClearBtn:hover {
+    background: #222; color: #777; border-color: #4a4a4a;
+}
+#autoClearBtn.active {
+    background: #2a1515; color: #c06060; border-color: #5a2020;
+    text-decoration: none;
+}
+#lastRunBtn {
+    padding:5px 12px; border:1px solid #334a30; border-radius:4px;
+    background:#242424; color:#70b070; font-size:12px; cursor:pointer;
+}
+#lastRunBtn:hover {
+    background: #203020; color: #88cc88; border-color: #355a35;
+}
+.scroll-container {
+    flex: 1; overflow-y: auto; position: relative;
+    border-top: 1px solid #333; background: #1a1a1a; width: 100%;
+}
+.scroll-spacer { width: 100%; }
+.scroll-content { position: absolute; top: 0; left: 0; right: 0; }
+
+.event {
+    background: #222; position: absolute; left: 0; right: 0;
+    overflow: visible; border-bottom: 1px solid #333;
+}
+.event-header {
+    padding: 5px 12px; cursor: pointer;
+    display: flex; justify-content: space-between; align-items: center;
+    background: #282828; transition: background 0.1s;
+}
+.event-header:hover { background: #333; }
+.event-header h3 { font-size: 12px; font-weight: bold; color: #ccc; display: flex; gap: 10px; align-items: baseline; margin: 0; }
+.event-header h3 .time { color: #999; font-size: 12px; min-width: 70px; }
+/* Fixed type column: 'Buff Add' and 'Buff Remove' are different
+   widths, and without this the description after them shifts
+   row to row. Sized for the longest label ('Effect Remove'). */
+.event-header h3 .type { color: #ccc; display: inline-block; min-width: 96px; text-align: center; }
+.event-header h3 .desc { color: #aaa; font-weight: normal; }
+.event-header .arrow { color: #777; transition: transform 0.15s; }
+.event.open .event-header { background: #303030; }
+.event.open .event-header .arrow { transform: rotate(90deg); }
+.event-body { display: none; padding: 10px 15px; background: #1e1e1e; }
+.event.open .event-body { display: block; }
+.section { margin-bottom: 14px; }
+.section h4 { font-size: 13px; color: #aaa; margin-bottom: 4px; border-bottom: 1px solid #333; padding-bottom: 3px; }
+table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 4px; table-layout: fixed; }
+table.kv th { width: 35%; }
+table.wide-name { table-layout: auto; }
+table.wide-name th:first-child { min-width: 200px; }
+th, td { padding: 3px 8px; text-align: left; border-bottom: 1px solid #2a2a2a; }
+th { color: #999; font-weight: normal; }
+td { color: #ccc; }
+.collapsible-toggle {
+    cursor: pointer; color: #aaa; font-size: 13px; display: block;
+    user-select: none; margin-top: 8px; margin-bottom: 4px;
+}
+.collapsible-toggle:first-child { margin-top: 0; }
+.collapsible-toggle::before { content: '[+] '; }
+.collapsible-toggle.open::before { content: '[-] '; }
+.collapsible-content { display: none; margin-left: 10px; margin-bottom: 6px; }
+.collapsible.open + .collapsible-content { display: block; }
+.no-data { color: #666; font-style: italic; }
+.gap { margin-top: 12px; }
+
+/* ── Spacer trigger (sits between events, invisible until hovered) ── */
+.spacer-trigger {
+    position: absolute; left: 0; right: 0; bottom: -5px; height: 10px;
+    z-index: 6; cursor: pointer; background: transparent;
+}
+.spacer-trigger::after {
+    content: ''; position: absolute; left: 0; right: 0;
+    top: 50%; height: 0; transition: height 0.1s, background 0.1s;
+}
+.spacer-trigger:hover::after {
+    height: 2px; background: rgba(109, 41, 86, 0.55);
+    top: calc(50% - 1px);
+}
+
+/* ── Rendered spacer gap between events ── */
+.event-spacer {
+    position: absolute; left: 0; right: 0;
+    background: #1d1d1d;
+    cursor: pointer; display: flex; align-items: center; justify-content: center; z-index: 1;
+}
+.event-spacer::after { content: '×'; color: #2a2a2a; font-size: 16px; }
+.event-spacer:hover { background: #191919; }
+.event-spacer:hover::after { color: #555; }
+
+/* ── Search bar ── */
+.search-bar {
+    display: none; align-items: center; gap: 8px;
+    padding: 6px 10px; background: #222; border: 1px solid #444;
+    border-radius: 6px;
+    position: absolute; top: 8px; right: 12px; z-index: 10;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.5);
+}
+.search-bar.visible { display: flex; }
+.search-bar input {
+    flex: 1; padding: 5px 10px; border: 1px solid #555; border-radius: 4px;
+    background: #2a2a2a; color: #ddd; font-size: 13px; outline: none;
+}
+.search-bar input:focus { border-color: #888; }
+.search-bar .search-count { font-size: 12px; color: #888; min-width: 80px; white-space: nowrap; }
+.search-bar button {
+    padding: 4px 10px; border: 1px solid #555; border-radius: 4px;
+    background: #2a2a2a; color: #ccc; cursor: pointer; font-size: 13px;
+}
+.search-bar button:hover { background: #444; }
+.search-bar .close-btn { color: #888; font-size: 16px; line-height: 1; padding: 2px 8px; }
+
+/* ── Tab navigation ── */
+.tab-bar {
+    display: flex; flex: 1;
+    padding: 0 12px;
+}
+.tab-btn {
+    padding: 8px 18px; background: transparent; border: none;
+    border-bottom: 2px solid transparent; margin-bottom: -1px;
+    color: #666; cursor: pointer; font-size: 12px; font-weight: 500;
+    letter-spacing: 0.04em; text-transform: uppercase;
+    transition: color 0.12s, border-color 0.12s;
+}
+.tab-btn:hover { color: #aaa; }
+.tab-btn.active { color: #ccc; border-bottom-color: #555; }
+
+/* Subtle dim while background chunked recalculation is in flight */
+.dc-updating { opacity: 0.62; transition: opacity 0.12s; }
+
+/* ── Quick-swap buttons ── */
+#quickSwap {
+    position: fixed; bottom: 12px; left: 12px; z-index: 100;
+    display: flex; flex-direction: column; gap: 6px;
+}
+.qs-btn {
+    padding: 6px 14px; border: 1px solid #333; border-radius: 5px;
+    background: #1a1a1a; color: #555; font-size: 12px; cursor: pointer;
+    user-select: none; transition: background 0.12s, color 0.12s, border-color 0.12s;
+    white-space: nowrap; text-align: center; text-decoration: none;
+}
+.qs-btn:hover { background: #222; color: #888; border-color: #444; }
+/* Both tab buttons off (the default) hides the whole stack; the console
+   helpers enableEmblemsTab() / enableAscensionTab() flip these. */
+.qs-btn.qs-off, #quickSwap.qs-off { display: none; }

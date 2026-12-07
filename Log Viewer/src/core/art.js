@@ -1,0 +1,51 @@
+// ─── core/art.js ──────────────────────────────────────────────────────────────
+// Remote art URLs, element tints, and portrait/disc fallback helpers shared by
+// Record, Effect Impact, and Emblems Comparison.
+
+export const REC_NEBULA = 'https://raw.githubusercontent.com/MorphTheMoth/Nebula-Record-Builder/main/data/';
+export const REC_ASSETS = 'https://raw.githubusercontent.com/AutumnVN/ssassets/main/';
+const REC_HEAD_VARIANT = '02';
+
+export function recHeadUrl(charId) {
+    return `${REC_ASSETS}export/assets/assetbundles/icon/head/head_${charId}${REC_HEAD_VARIANT}_XXL.webp`;
+}
+
+export function recHeadFallbackUrl(charId) {
+    return `${REC_NEBULA}heads/head_${charId}${REC_HEAD_VARIANT}_XL.webp`;
+}
+
+export function recPotUrl(potId) {
+    return `${REC_ASSETS}potential/${potId}.webp`;
+}
+
+export function recNoteUrl(noteId) {
+    return `${REC_NEBULA}notes/note_${noteId}_S.webp`;
+}
+
+export function recDiscUrl(discId) {
+    const s = String(discId);
+    const tid = s.length === 6 && s.startsWith('21') ? s.slice(2) : s;
+    return `${REC_ASSETS}export/assets/assetbundles/icon/outfit/outfit_${tid}_a.webp`;
+}
+
+export function recDiscTag(discId) {
+    const s = String(discId);
+    const tid = s.length === 6 && s.startsWith('21') ? s.slice(2) : s;
+    return tid.slice(-3);
+}
+
+export const REC_ELEM_TINT = {
+    Aqua: 'rgba(0, 255, 255, 0.22)',
+    Ignis: 'rgba(255, 80, 40, 0.22)',
+    Ventus: 'rgba(100, 200, 100, 0.22)',
+    Terra: 'rgba(146, 83, 44, 0.32)',
+    Lux: 'rgba(255, 230, 70, 0.28)',
+    Umbra: 'rgba(120, 80, 160, 0.22)',
+};
+
+export function recInitials(name) {
+    const parts = String(name).replace(/[^\p{L}\p{N} ]+/gu, ' ').trim().split(/\s+/).filter(Boolean);
+    if (!parts.length) return '?';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+}

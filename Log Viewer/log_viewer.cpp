@@ -127,19 +127,34 @@ static int ServeBodyWithETag(struct mg_connection* c, struct mg_http_message* hm
     return 200;
 }
 
-// Populate the set by scanning a directory once at startup.
+// Populate the set by scanning a directory recursively once at startup.
+// Supports subdirectories (e.g. styles/*.css, src/**/*.js) in both -local and
+// remote modes while excluding separate sub-apps, caches, and dotfiles.
 void ScanStaticFolder(const std::string& folder) {
     namespace fs = std::filesystem;
     g_static_files.clear();
+    static const std::set<std::string> kSkipTopDirs = {
+        "mogsData", "playground", "Emblem Tracker", "Star Tower Tracker",
+        "data", "ssassets"
+    };
     try {
-        for (const auto& entry : fs::directory_iterator(folder)) {
-            if (entry.is_regular_file()) {
-                std::string name = entry.path().filename().string();
-                if (name.empty() || name[0] == '.') continue;
-                if (name.find('/') != std::string::npos ||
-                    name.find('\\') != std::string::npos) continue;
-                g_static_files.insert(name);
+        for (auto it = fs::recursive_directory_iterator(folder);
+             it != fs::recursive_directory_iterator(); ++it) {
+            std::string name = it->path().filename().string();
+            if (name.empty() || name[0] == '.') {
+                if (it->is_directory()) it.disable_recursion_pending();
+                continue;
             }
+            if (it->is_directory()) {
+                if (it.depth() == 0 && kSkipTopDirs.count(name) > 0) {
+                    it.disable_recursion_pending();
+                }
+                continue;
+            }
+            if (!it->is_regular_file()) continue;
+            std::string rel = fs::relative(it->path(), folder).generic_string();
+            if (rel.empty() || rel.find("..") != std::string::npos) continue;
+            g_static_files.insert(rel);
         }
         ServerLog("Static file whitelist: %zu files scanned from %s",
                   g_static_files.size(), folder.c_str());
@@ -1943,7 +1958,9 @@ static void fn(struct mg_connection *c, int ev, void *ev_data) {
                     }
                 }
             }
-        } else if (!g_local_mode && !uri.empty() && uri[0] == '/') {
+        } else if (!g_local_mode && !uri.empty() && uri[0] == '/' &&
+                   uri.find("..") == std::string::npos &&
+                   uri.find('\\') == std::string::npos) {
             // Any other file: serve from mogsData, falling back to a cached fetch.
             std::string filepath = g_mogs_data_dir + uri;
             std::ifstream file(filepath);

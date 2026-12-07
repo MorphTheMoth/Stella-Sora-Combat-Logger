@@ -1,0 +1,493 @@
+/* ── Record panel ──
+   Three fixed character columns (the Boss Blitz team is always three
+   units) with a level stepper on every skill and potential, then the
+   record-wide discs and build. Type comes from the app's body font —
+   this page does not override it; only colour, hairlines and 2px
+   corners are local to the panel. */
+/* Palette shared by the tabular tabs (Record, Emblems): one set of
+   greys, hairlines and corner radii so the tabs read as one app. */
+#recordPanel, #ecPanel, #eiPanel {
+    --rec-head: #1f1f1f;
+    --rec-row: #202020;
+    --rec-line: #333333;
+    --rec-line-soft: #2a2a2a;
+    --rec-fg: #dddddd;
+    --rec-fg-2: #b4b4b4;
+    --rec-fg-3: #8f8f8f;
+    /* Edited state: a neutral grey wash over the row (plus a 2px grey
+       edge marker) and a brighter number — deliberately not the amber
+       used elsewhere for "enabled" toggles. */
+    --rec-edit: #e8e8e8;
+    --rec-edit-bg: #383838;
+    --rec-edit-line: #6a6a6a;
+    --rec-edit-edge: #9a9a9a;
+    --rec-focus: #6a9fd8;
+    /* One green and one red for every gain/penalty number in every
+       tab: Record's granted-bonus green is the reference, so Effect
+       Impact and Emblems Comparison paint their percentages with the
+       same two values instead of four near-identical greens. */
+    --rec-pos: #7fbf7f;
+    --rec-neg: #c08484;
+    /* Space a row reserves after its stepper for the reset button:
+       the column header's stepper reserves the same amount so every
+       +/- group in a column lines up on one vertical edge. */
+    --rec-row-gap: 7px;
+    --rec-row-reset: 16px;
+}
+#recordPanel {
+    display: none; flex: 1; flex-direction: column; overflow: hidden;
+    background: #1a1a1a;
+}
+#recordPanel.visible { display: flex; }
+
+/* Shared with the dmg-calc sidebar. */
+.rec-bonus { color: var(--rec-pos); }
+
+/* ── Topbar ──
+   One fixed height for every tab that has one (Record, Emblems,
+   Effect Impact): a bar of .rec-btn controls sets 43px, so a tab whose
+   bar only holds text would shrink and the board below it would jump
+   when switching tabs. min-height pins all three to the same line. */
+.rec-top {
+    display: flex; align-items: center; gap: 8px; flex-shrink: 0;
+    min-height: 43px; box-sizing: border-box;
+    padding: 9px 14px; background: var(--rec-head);
+    border-bottom: 1px solid var(--rec-line);
+    flex-wrap: wrap;
+}
+.rec-top-note { font-size: 10px; color: var(--rec-fg-3); font-style: italic; }
+/* Build totals in the bar: same micro-label as the section heads, the
+   number itself in the row colour so it reads at a glance. */
+.rec-top-count {
+    font-family: Arial, Helvetica, "Liberation Sans", sans-serif;
+    font-size: 10px; color: var(--rec-fg-2); letter-spacing: 0;
+    margin-right: 6px; white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+.rec-top-count strong { color: var(--rec-fg); font-weight: 700; }
+/* The bar's controls sit in the flow next to each other — no group is
+   pushed to the right edge any more (Record's Reset all, Effect
+   Impact's row options, Emblems' column menu all read left to right). */
+.rec-top-actions { display: flex; align-items: center; gap: 6px; }
+/* The bar's buttons and selects keep their own case: they are labels,
+   not the uppercase micro-headings the boards use. */
+/* Every tab's bar speaks the tables' language: 11px mixed case in the
+   app's own sans, no micro-label tracking. Buttons, the rarity select
+   and the totals are all row labels, so they share one line box — a bare
+   <select> otherwise centres its own line and sits a couple of pixels
+   lower than the buttons beside it. */
+.rec-top .rec-btn,
+.rec-top .ec-rarity-sel,
+.rec-top-count {
+    font-family: inherit; font-size: 11px; font-weight: normal;
+    text-transform: none; letter-spacing: 0; color: #cfcfcf;
+}
+.rec-top .rec-btn,
+.rec-top .ec-rarity-sel {
+    height: 22px; line-height: 20px; padding: 0 8px;
+    box-sizing: border-box; vertical-align: middle;
+}
+.rec-top .ec-rarity-sel { padding: 0 6px; }
+
+.rec-btn {
+    height: 24px; padding: 0 10px;
+    background: #222; border: 1px solid var(--rec-line); border-radius: 2px;
+    color: var(--rec-fg-2); font-family: inherit; font-size: 10px;
+    text-transform: uppercase; letter-spacing: 1px; cursor: pointer;
+    transition: background 0.1s, color 0.1s, border-color 0.1s;
+}
+.rec-btn:hover { background: #2a2a2a; border-color: #555; color: var(--rec-fg); }
+.rec-btn.is-on { background: var(--rec-edit-bg); border-color: var(--rec-edit-line); color: var(--rec-edit); }
+.rec-btn.is-empty { opacity: 0.45; cursor: default; }
+.rec-btn:disabled { pointer-events: none; }
+.rec-btn-danger:hover { background: #2e2222; border-color: #6a3333; color: #cc8888; }
+.rec-btn.is-armed {
+    background: #3a2020; border-color: #8a3a3a; color: #e09090;
+}
+.rec-btn:focus-visible,
+.rec-step-btn:focus-visible,
+.rec-row-reset:focus-visible {
+    outline: 2px solid var(--rec-focus); outline-offset: 1px;
+}
+
+/* ── Scroll region ── */
+.rec-scroll { flex: 1; overflow-y: auto; padding: 12px 14px 20px; }
+.rec-board {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px; align-items: start;
+}
+
+/* ── Column ── */
+.rec-col {
+    background: #1c1c1c; border: 1px solid var(--rec-line-soft);
+    border-radius: 2px; overflow: hidden; min-width: 0;
+}
+.rec-col-head {
+    position: relative; display: flex; align-items: center; gap: 9px;
+    padding: 8px; background: var(--rec-head);
+    border-bottom: 1px solid var(--rec-line-soft);
+}
+/* Element tint, same washes Nebula uses on its character cards. */
+.rec-col-head.has-tint::before {
+    content: ''; position: absolute; inset: 0;
+    background: var(--rec-tint); pointer-events: none;
+}
+.rec-col-head > * { position: relative; }
+/* 60px box fed by the 192px _XXL head, so the crop stays sharp at 2×. */
+.rec-portrait {
+    position: relative; flex-shrink: 0; width: 60px; height: 60px;
+    border: 1px solid var(--rec-line); border-radius: 2px;
+    background: #2a2a2a; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+}
+.rec-portrait img {
+    position: relative; z-index: 1; width: 100%; height: 100%;
+    object-fit: cover; display: block;
+}
+.rec-portrait-fb {
+    position: absolute; inset: 0; display: flex; align-items: center;
+    justify-content: center; font-size: 15px; font-weight: bold;
+    color: #7d7d7d; letter-spacing: 1px;
+}
+.rec-portrait img.is-failed { opacity: 0; }
+.rec-col-id { display: flex; align-items: center; min-width: 0; flex: 1; }
+.rec-col-name {
+    display: flex; align-items: center; gap: 5px; min-width: 0;
+    font-size: 13px; color: #e8e8e8; font-weight: bold;
+}
+.rec-col-name-t {
+    min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* The header stepper is laid out exactly like a row's: the same gap and
+   an empty reset slot, so every +/− group in the column shares one edge. */
+.rec-col-lvl {
+    flex-shrink: 0; display: flex; align-items: center;
+    gap: var(--rec-row-gap);
+}
+.rec-col-body { display: flex; flex-direction: column; }
+
+/* ── Sections ── */
+.rec-sec { border-bottom: 1px solid var(--rec-line-soft); }
+.rec-sec:last-child { border-bottom: none; }
+.rec-sec-head {
+    display: flex; align-items: center; gap: 6px; width: 100%;
+    padding: 7px 8px; background: #1e1e1e;
+    border-bottom: 1px solid var(--rec-line-soft);
+    /* The 2px inset edge that marks a subsection title: it started on the
+       Effect Impact cards' sections and every other subsection bar in the
+       app now carries it (Record's column sections, Emblems' table head,
+       Effect Impact's team-wide buckets). */
+    box-shadow: inset 2px 0 0 #3f3f3f;
+    color: var(--rec-fg-3); font-family: inherit;
+    font-size: 10px; font-weight: bold; text-transform: uppercase;
+    /* 0.5px, not 2px: at 10px the wide track reads as spread-out letters.
+       The Effect Impact cards use the same value so every section head
+       in the app tracks identically. */
+    letter-spacing: 0.5px; text-align: left;
+}
+.rec-sec-title { flex-shrink: 0; }
+.rec-sec-empty {
+    font-size: 10px; color: var(--rec-fg-3); font-style: italic;
+    padding: 8px; border-bottom: 1px solid var(--rec-line-soft);
+}
+.rec-sec-body { display: flex; flex-direction: column; }
+/* Section hooks: the fixed four skill rows sit slightly recessed from
+   the potential list, so the two blocks read as separate groups. */
+.rec-sec-skills .rec-sec-body { background: #1f1f1f; }
+
+/* ── Rows ── */
+.rec-row {
+    display: flex; align-items: center; gap: var(--rec-row-gap);
+    padding: 4px 8px; min-height: 30px;
+    border-bottom: 1px solid #262626;
+    background: var(--rec-row);
+}
+/* Potentials carry the page's main interaction — give them more air
+   than the fixed four skill rows. */
+.rec-sec-pots .rec-row { min-height: 36px; padding: 6px 8px; }
+.rec-sec-body .rec-row:last-child { border-bottom: none; }
+.rec-row.is-changed {
+    background: var(--rec-edit-bg);
+    box-shadow: inset 2px 0 0 var(--rec-edit-edge);
+}
+/* Keep the recessed skills block's own shade, only brightened. */
+.rec-sec-skills .rec-row.is-changed { background: #343434; }
+
+/* ── Potentials: the whole row is the off switch ──
+   A potential at level 0 is disabled: its level ladder resolves to 0,
+   so every effect it grants drops out of the calculation. The row dims,
+   the name is struck through, and a click anywhere on it toggles back —
+   the ± buttons, the level field and the ↺ keep their own handlers. */
+.rec-row.is-toggle { cursor: pointer; }
+.rec-row.is-toggle:hover { background: #262626; }
+.rec-row.is-disabled { background: #1b1b1b; }
+.rec-row.is-disabled:hover { background: #222222; }
+.rec-row.is-changed.is-disabled { background: #232323; }
+.rec-row.is-disabled .rec-row-name,
+/* an edited row lifts its name to --rec-fg, so the disabled colour has
+   to out-specify that rule (both are 3 classes) */
+.rec-row.is-changed.is-disabled .rec-row-name {
+    color: #6d6d6d;
+    text-decoration: line-through;
+    text-decoration-color: #7a7a7a;
+    text-decoration-thickness: 1px;
+}
+.rec-row.is-disabled .rec-art-wrap { opacity: 0.4; }
+.rec-row.is-disabled .rec-art { filter: grayscale(1); }
+.rec-row.is-disabled .rec-step { opacity: 0.55; }
+.rec-row.is-disabled .rec-step-val,
+.rec-row.is-disabled .rec-step.is-changed .rec-step-val { color: #8a8a8a; }
+.rec-art-wrap {
+    position: relative; flex-shrink: 0; width: 20px; height: 26px;
+    border-radius: 1px; background: #2a2a2a; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+}
+.rec-art {
+    position: relative; z-index: 1; width: 100%; height: 100%;
+    object-fit: cover; display: block;
+}
+.rec-art.is-failed { opacity: 0; }
+.rec-art-fb {
+    position: absolute; inset: 0; display: flex; align-items: center;
+    justify-content: center; font-size: 10px; font-weight: bold;
+    color: #6f6f6f;
+}
+.rec-row-name {
+    flex: 1; min-width: 0; font-size: 11px; color: var(--rec-fg-2);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.rec-row.is-changed .rec-row-name { color: var(--rec-fg); }
+.rec-row-reset {
+    flex-shrink: 0; width: var(--rec-row-reset); height: var(--rec-row-reset);
+    padding: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: none; border: none; color: var(--rec-edit);
+    font-family: inherit; font-size: 11px; line-height: 1; cursor: pointer;
+}
+.rec-row-reset:hover { color: #ffffff; }
+.rec-row-reset.is-empty { pointer-events: none; }
+
+/* ── Stepper: the one control every editable row uses ── */
+.rec-step { display: inline-flex; align-items: stretch; flex-shrink: 0; height: 22px; }
+.rec-step-btn {
+    width: 19px; padding: 0; display: flex; align-items: center; justify-content: center;
+    background: #282828; border: 1px solid #3a3a3a; color: var(--rec-fg-3);
+    font-family: inherit; font-size: 13px; line-height: 1; cursor: pointer;
+    transition: background 0.1s, color 0.1s;
+}
+.rec-step-btn:first-child { border-radius: 2px 0 0 2px; }
+.rec-step-btn:last-child { border-radius: 0 2px 2px 0; }
+.rec-step-btn:hover { background: #3a3a3a; color: var(--rec-fg); }
+.rec-step-btn.is-limit { opacity: 0.35; cursor: default; }
+.rec-step-btn.is-limit:hover { background: #282828; color: var(--rec-fg-3); }
+
+.rec-step-val {
+    width: 46px; padding: 0; text-align: center;
+    background: #222; border: 1px solid #3a3a3a; border-left: none; border-right: none;
+    color: var(--rec-fg); font-family: inherit; font-size: 11px; font-weight: bold;
+    outline: none; cursor: text; font-variant-numeric: tabular-nums;
+    -moz-appearance: textfield; appearance: textfield;
+}
+.rec-step-val:focus { background: #2c2c2c; color: #fff; }
+.rec-step.is-changed .rec-step-val { color: var(--rec-edit); }
+.rec-step.is-changed .rec-step-btn {
+    border-color: var(--rec-edit-line); background: #2a2a2a; color: var(--rec-fg-2);
+}
+
+/* ── Record-wide blocks ── */
+.rec-block {
+    margin-top: 12px; background: #1c1c1c;
+    border: 1px solid var(--rec-line-soft); border-radius: 2px;
+    padding: 10px 12px 12px;
+}
+.rec-block-title {
+    display: flex; align-items: center; gap: 6px; margin: 0 0 8px;
+    font-size: 10px; font-weight: bold; color: var(--rec-fg-3);
+    text-transform: uppercase; letter-spacing: 0.5px;
+}
+.rec-block-sub {
+    font-size: 9px; color: var(--rec-fg-3); text-transform: uppercase;
+    letter-spacing: 1px; margin: 8px 0 5px;
+}
+.rec-block-sub:first-of-type { margin-top: 0; }
+
+.rec-disc-grid {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
+}
+.rec-disc {
+    display: flex; gap: 8px; align-items: flex-start;
+    background: #202020; border: 1px solid #2a2a2a;
+    border-radius: 2px; padding: 7px; min-width: 0;
+}
+.rec-disc-art {
+    position: relative; flex-shrink: 0; width: 48px; height: 48px;
+    border: 1px solid #333; border-radius: 2px; background: #2a2a2a;
+    overflow: hidden; display: flex; align-items: center; justify-content: center;
+}
+.rec-disc-art img {
+    position: relative; z-index: 1; width: 100%; height: 100%;
+    object-fit: cover; display: block;
+}
+.rec-disc-art img.is-failed { opacity: 0; }
+.rec-disc-art-fb {
+    position: absolute; inset: 0; display: flex; align-items: center;
+    justify-content: center; font-size: 13px; font-weight: bold;
+    color: #777; letter-spacing: 1px;
+}
+.rec-disc-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.rec-disc-name {
+    display: block; flex: 1; min-width: 0;
+    font-size: 11px; color: var(--rec-fg); font-weight: bold;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.rec-disc-stats { display: flex; flex-direction: column; gap: 1px; }
+.rec-disc-stat {
+    display: flex; align-items: baseline; gap: 5px;
+    font-size: 10px; color: var(--rec-fg-3);
+}
+.rec-disc-stat b {
+    margin-left: auto; color: var(--rec-fg-2); font-weight: normal;
+    font-variant-numeric: tabular-nums;
+}
+/* Support-disc note grants sit at the right end of the disc's name row:
+   bare icon + count, no chip chrome. */
+.rec-disc-head {
+    display: flex; align-items: center; gap: 6px; min-width: 0;
+}
+.rec-disc-notes {
+    display: flex; align-items: center; gap: 6px;
+    margin-left: auto; flex-shrink: 0;
+}
+.rec-disc-note {
+    display: inline-flex; align-items: center; gap: 3px;
+    font-size: 10px; color: var(--rec-fg-2); line-height: 1;
+}
+.rec-disc-note img {
+    width: 15px; height: 15px; object-fit: contain; display: block;
+    transform: translateY(0.5px);
+}
+.rec-disc-note img.is-failed { display: none; }
+.rec-disc-note b { font-weight: normal; color: var(--rec-fg-3); }
+
+/* Disc editor: Crescendo copies + the two harmony layers, one compact
+   stepper each. Same stepper the character rows use, with a narrower
+   value box so three of them fit a third-of-the-board card. */
+.rec-disc-levels {
+    display: flex; flex-direction: column; gap: 2px; margin-top: 3px;
+    padding-top: 4px; border-top: 1px solid #262626;
+}
+.rec-disc-lvl {
+    display: flex; align-items: center; gap: 4px;
+    font-size: 10px; color: var(--rec-fg-3);
+}
+.rec-disc-lvl-name {
+    flex: 1; min-width: 0; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap;
+}
+.rec-disc-lvl .rec-step-val { width: 30px; }
+.rec-disc-lvl .rec-step-btn { width: 16px; font-size: 11px; }
+/* Locked part (the record never ran that harmony layer): states "off" in
+   the slot the stepper would occupy, right-aligned like the value. */
+.rec-disc-lvl-off {
+    margin-left: auto; color: var(--rec-fg-3); font-size: 10px;
+    font-variant-numeric: tabular-nums;
+}
+.rec-disc-lvl.is-changed .rec-disc-lvl-name { color: var(--rec-fg-2); }
+.rec-disc-stat.is-changed b { color: var(--rec-edit); }
+
+/* Notes: record-wide rows in a record block. A row per note (icon,
+   name, stepper) packed into columns so the value stays next to the
+   name instead of sitting at the far edge of a full-width block. */
+.rec-notes-body {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 0 14px; margin: 0 -12px -12px;
+}
+
+.rec-build-grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 16px;
+}
+.rec-build-row {
+    display: flex; align-items: baseline; gap: 8px;
+    padding: 3px 0; border-bottom: 1px solid #262626;
+    font-size: 10px; color: var(--rec-fg-3);
+}
+.rec-build-row span {
+    min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.rec-build-row b {
+    margin-left: auto; color: var(--rec-fg-2); font-weight: normal;
+    font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+
+/* ── Emblems (3 character columns × 3 tiers) ── */
+.rec-emb-grid {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px 10px; align-items: start;
+}
+.rec-emb-col-head {
+    font-size: 9px; color: var(--rec-fg-3); text-transform: uppercase;
+    letter-spacing: 1px; padding-bottom: 3px; border-bottom: 1px solid #262626;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    min-width: 0;
+}
+.rec-emb-card {
+    background: #202020; border: 1px solid #2a2a2a; border-radius: 2px;
+    padding: 5px 6px 6px; min-width: 0;
+}
+.rec-emb-card.is-empty { opacity: 0.75; }
+/* Fixed height: the "back to the logged emblem" button (.rec-emb-reset,
+   15px) is injected into this row the moment a card is edited, and a
+   row that sized itself to the label would grow by 5px — shifting the
+   whole board below it. Reserve the 15px up front instead. */
+.rec-emb-card-head {
+    display: flex; align-items: center; gap: 4px; margin-bottom: 4px;
+    min-height: 15px;
+}
+.rec-emb-card-label {
+    font-size: 9px; color: var(--rec-fg-3); text-transform: uppercase;
+    letter-spacing: 1.5px; font-weight: bold;
+}
+.rec-emb-reset {
+    margin-left: auto; width: var(--rec-row-reset); height: 15px;
+    display: flex; align-items: center; justify-content: center;
+    background: none; border: 1px solid #3a3a3a; border-radius: 2px;
+    color: #8f8f8f; font-family: inherit; font-size: 10px;
+    line-height: 1; cursor: pointer; padding: 0;
+}
+.rec-emb-reset:hover { background: #333; border-color: #6a6a6a; color: var(--rec-edit); }
+.rec-emb-rows { display: flex; flex-direction: column; gap: 3px; }
+.rec-emb-row { display: flex; gap: 4px; min-width: 0; }
+/* Only the roll that was moved is marked, and only faintly. */
+.rec-emb-row.is-changed {
+    background: rgba(255, 255, 255, 0.045);
+    box-shadow: inset 2px 0 0 #4d4d4d;
+}
+.rec-emb-stat, .rec-emb-lv {
+    height: 20px; min-width: 0; padding: 0 3px;
+    background: #262626; border: 1px solid #333; border-radius: 2px;
+    color: var(--rec-fg-2); font-family: inherit; font-size: 10px;
+    outline: none; cursor: pointer;
+}
+.rec-emb-stat { flex: 1 1 auto; }
+.rec-emb-lv { flex: 0 0 64px; font-variant-numeric: tabular-nums; }
+.rec-emb-stat:hover, .rec-emb-lv:hover { border-color: #4a4a4a; }
+.rec-emb-stat:focus, .rec-emb-lv:focus { border-color: var(--rec-focus); }
+.rec-emb-row.is-changed .rec-emb-stat,
+.rec-emb-row.is-changed .rec-emb-lv { border-color: #454545; color: #c8c8c8; }
+/* The select popup is drawn by the OS — keep its list dark. */
+.rec-emb-stat option, .rec-emb-lv option { background: #242424; color: #ddd; }
+
+
+/* ── Empty state ── */
+.rec-empty {
+    flex: 1; display: flex; align-items: center; justify-content: center;
+    padding: 24px; text-align: center;
+}
+.rec-empty-inner { max-width: 380px; }
+.rec-empty-title { font-size: 13px; color: var(--rec-fg-2); margin-bottom: 6px; }
+.rec-empty-body { font-size: 11px; color: var(--rec-fg-3); line-height: 1.7; }
+
+@media (prefers-reduced-motion: reduce) {
+    .rec-btn, .rec-step-btn, .rec-row-reset, .rec-step-val { transition: none; }
+}

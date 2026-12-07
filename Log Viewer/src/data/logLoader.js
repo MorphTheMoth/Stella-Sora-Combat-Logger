@@ -1,0 +1,465 @@
+// ─── data/logLoader.js ────────────────────────────────────────────────────────
+// Owns allEvents, SSE live streaming (with working reconnect!), one-shot fetch
+// fallback, levelMap polling, and saved-log management. Decoupled from tabs
+// via explicit lifecycle callbacks.
+
+import { levelMap, setLevelMapEntries } from './tables.js';
+import { setOriginRecord, snapshotRecordGems } from './recordEffects.js';
+import { calcClient } from '../worker/calcClient.js';
+
+export const POLL_MS = 50;
+const LEVELMAP_POLL_INTERVAL = 40;
+const SSE_FALLBACK_MS = 4000;
+const DETAIL_CACHE_MAX = 64;
+
+let allEvents = [];
+let currentSavedLog = null;
+let currentLogName = 'Live';
+let lastFetchCount = 0;
+let pendingAutoClear = false;
+let serverTotal = Infinity;
+let backlogDone = false;
+let autoClearOnRestart = (() => {
+    try { return localStorage.getItem('autoClearOnRestart') === 'true'; } catch { return false; }
+})();
+
+let _fetching = false;
+let _levelMapPollCount = 0;
+let _lastLevelMapText = null;
+let _es = null;
+let _esFallbackTimer = null;
+let _esReconnectTimer = null;
+let _sessionGen = 0;
+let _inFlightBatches = 0;
+
+// Small LRU cache for on-demand expanded Hit details fetched from worker
+const _detailCache = new Map(); // origIndex -> fullEv
+const _detailInFlight = new Map(); // origIndex -> Promise<fullEv>
+
+// Load timing stats
+let _loadT0 = 0, _parseMs = 0, _enrichMs = 0, _loadCount = 0;
+let _loadFrames = 0, _loadBytes = 0, _loadLogged = false;
+
+// Reset storm guard
+let _metaResetCount = 0;
+let _metaResetAt = 0;
+let _metaResetBlockedAt = -1;
+
+// Lifecycle hooks wired by main.js
+const hooks = {
+    onReset: null,
+    onInitialBatch: null,
+    onIncrementalBatch: null,
+    onBacklogDone: null,
+    onLevelMapUpdated: null,
+    onStatsChange: null,
+};
+
+export function setLoaderHooks(h) {
+    Object.assign(hooks, h);
+}
+
+export function getAllEvents() { return allEvents; }
+export function getEventByOrigIndex(oi) { return allEvents[oi]; }
+export function isBacklogDone() { return backlogDone; }
+export function getCurrentLogName() { return currentLogName; }
+export function getCurrentSavedLog() { return currentSavedLog; }
+export function isAutoClearOn() { return autoClearOnRestart; }
+
+export function clearEventDetailCache() {
+    _detailCache.clear();
+    _detailInFlight.clear();
+}
+
+export function getCachedEventDetail(oi) {
+    const ev = _detailCache.get(oi);
+    if (!ev) return null;
+    // Refresh LRU position
+    _detailCache.delete(oi);
+    _detailCache.set(oi, ev);
+    return ev;
+}
+
+export function fetchEventDetail(oi) {
+    const cached = getCachedEventDetail(oi);
+    if (cached) return Promise.resolve(cached);
+    const existing = _detailInFlight.get(oi);
+    if (existing) return existing;
+    const gen = _sessionGen;
+    const p = calcClient.getEventDetail(oi).then(fullEv => {
+        _detailInFlight.delete(oi);
+        if (gen !== _sessionGen || !fullEv) return null;
+        if (_detailCache.size >= DETAIL_CACHE_MAX) {
+            const oldestKey = _detailCache.keys().next().value;
+            _detailCache.delete(oldestKey);
+        }
+        _detailCache.set(oi, fullEv);
+        return fullEv;
+    }).catch(err => {
+        _detailInFlight.delete(oi);
+        console.error('[logLoader] getEventDetail error:', err);
+        return null;
+    });
+    _detailInFlight.set(oi, p);
+    return p;
+}
+
+export function toggleAutoClear() {
+    autoClearOnRestart = !autoClearOnRestart;
+    try { localStorage.setItem('autoClearOnRestart', String(autoClearOnRestart)); } catch {}
+    document.getElementById('autoClearBtn')?.classList.toggle('active', autoClearOnRestart);
+    return autoClearOnRestart;
+}
+
+function resetLoadTiming() {
+    _loadT0 = 0; _parseMs = 0; _enrichMs = 0; _loadCount = 0;
+    _loadFrames = 0; _loadBytes = 0; _loadLogged = false;
+}
+
+function logLoadDone() {
+    if (_loadLogged || !_loadT0 || !_loadCount) return;
+    _loadLogged = true;
+    console.log(`[LOG] initial backlog done: ${_loadCount} events, ${_loadFrames} frames, ${Math.round(_loadBytes / 1024)} KB — fetch+stream ${Math.round(performance.now() - _loadT0)} ms wall, parse ${Math.round(_parseMs)} ms, enrich ${Math.round(_enrichMs)} ms`);
+}
+
+export async function fetchLevelMap(savedLogName) {
+    try {
+        let url = '/api/levelmap';
+        if (savedLogName) url += '?savedlog=' + encodeURIComponent(savedLogName);
+        const res = await fetch(url, { cache: 'no-cache' });
+        const text = await res.text();
+        if (text === _lastLevelMapText) return;
+        _lastLevelMapText = text;
+        const data = JSON.parse(text);
+        setLevelMapEntries(data.entries || []);
+        if (hooks.onLevelMapUpdated) hooks.onLevelMapUpdated();
+    } catch (e) {
+        console.error('Failed to fetch level map', e);
+    }
+}
+
+export async function loadSavedLogsList() {
+    try {
+        const res = await fetch('/savedlogslist');
+        const data = await res.json();
+        const logs = (data.logs || []).sort((a, b) =>
+            String(a).localeCompare(String(b), undefined, { sensitivity: 'base' })
+        );
+        const sel = document.getElementById('savedLogFilter');
+        if (!sel) return;
+        while (sel.options.length > 1) sel.remove(1);
+        logs.forEach(name => {
+            const o = document.createElement('option');
+            o.value = name;
+            o.textContent = name;
+            sel.appendChild(o);
+        });
+    } catch (e) {
+        console.error('Failed to load saved logs list', e);
+    }
+}
+
+export function resetClientState() {
+    _sessionGen++;
+    _inFlightBatches = 0;
+    clearEventDetailCache();
+    setOriginRecord(null);
+    resetLoadTiming();
+    allEvents = [];
+    lastFetchCount = 0;
+    backlogDone = false;
+    _lastLevelMapText = null;
+    if (hooks.onReset) hooks.onReset();
+}
+
+export async function onSavedLogChange() {
+    pendingAutoClear = false;
+    const val = document.getElementById('savedLogFilter')?.value || '';
+    currentSavedLog = val || null;
+    currentLogName = currentSavedLog || 'Live';
+    stopLiveUpdates();
+
+    resetClientState();
+    await fetchLevelMap(currentSavedLog);
+    startLiveUpdates();
+}
+
+export async function saveLog() {
+    pendingAutoClear = false;
+    const name = prompt('Enter a name for this saved log:');
+    if (!name || !name.trim()) return;
+    try {
+        const res = await fetch('/savelog', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: name.trim() }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+            alert('Save failed: ' + (data.error || 'Unknown error'));
+            return;
+        }
+        await loadSavedLogsList();
+        const sel = document.getElementById('savedLogFilter');
+        if (sel) sel.value = name.trim();
+        // Fixed: call onSavedLogChange() once instead of both dispatchEvent('change') and awaiting it.
+        await onSavedLogChange();
+    } catch (err) {
+        console.error('Save log error', err);
+        alert('Error saving log');
+    }
+}
+
+export async function clearLog(skipConfirm = false) {
+    if (!skipConfirm && !confirm('Are you sure you want to clear the log?')) return;
+    try {
+        let url = '/clear';
+        if (currentSavedLog) url += '?savedlog=' + encodeURIComponent(currentSavedLog);
+        const res = await fetch(url, { method: 'POST' });
+        const data = await res.json();
+        if (data.ok) {
+            stopLiveUpdates();
+            resetClientState();
+            if (currentSavedLog) {
+                loadSavedLogsList();
+                currentSavedLog = null;
+                currentLogName = 'Live';
+            }
+            startLiveUpdates();
+        } else {
+            alert('Clear failed');
+        }
+    } catch (e) {
+        console.error(e);
+        alert('Error clearing log');
+    }
+}
+
+export async function lastRun() {
+    const resetIndices = [];
+    for (let i = 0; i < allEvents.length; i++) {
+        if (allEvents[i].Type === 'Reset') resetIndices.push(i);
+    }
+    if (resetIndices.length === 0) { alert('No reset event found'); return; }
+    const lastReset = resetIndices[resetIndices.length - 1];
+    let cutIdx;
+    if (lastReset < allEvents.length - 1) {
+        cutIdx = lastReset;
+    } else {
+        if (resetIndices.length < 2) { alert('No previous reset event to cut at'); return; }
+        cutIdx = resetIndices[resetIndices.length - 2];
+    }
+    const origIndex = allEvents[cutIdx]._origIndex;
+    try {
+        const res = await fetch('/cutlog?offset=' + origIndex, { method: 'POST' });
+        const data = await res.json();
+        if (data.ok) {
+            stopLiveUpdates();
+            resetClientState();
+            startLiveUpdates();
+        } else {
+            alert('Cut failed: ' + (data.error || 'Unknown error'));
+        }
+    } catch (e) {
+        console.error(e);
+        alert('Error cutting log');
+    }
+}
+
+export function stopLiveUpdates() {
+    if (_es) { try { _es.close(); } catch {} _es = null; }
+    if (_esFallbackTimer) { clearTimeout(_esFallbackTimer); _esFallbackTimer = null; }
+    if (_esReconnectTimer) { clearTimeout(_esReconnectTimer); _esReconnectTimer = null; }
+}
+
+export function startLiveUpdates() {
+    if (location.protocol === 'file:') return;
+    stopLiveUpdates();
+
+    backlogDone = lastFetchCount > 0;
+    serverTotal = Infinity;
+    if (lastFetchCount === 0 && !_loadT0) { resetLoadTiming(); _loadT0 = performance.now(); }
+
+    const params = ['after=' + lastFetchCount];
+    if (currentSavedLog) params.push('savedlog=' + encodeURIComponent(currentSavedLog));
+    const newEs = new EventSource('/events?' + params.join('&'));
+    _es = newEs;
+
+    newEs.onopen = () => {
+        if (newEs !== _es) return;
+        if (_esFallbackTimer) { clearTimeout(_esFallbackTimer); _esFallbackTimer = null; }
+    };
+    newEs.addEventListener('log', e => {
+        if (newEs !== _es || !e.data) return;
+        ingestTextInWorker(e.data, false);
+    });
+    newEs.addEventListener('meta', e => {
+        if (newEs !== _es || !e.data) return;
+        try { handleMeta(JSON.parse(e.data)); }
+        catch (err) { console.error('SSE meta parse error', err); }
+    });
+    newEs.onerror = () => {
+        if (newEs !== _es) return;
+        try { newEs.close(); } catch {}
+        _es = null;
+        // Fixed reconnect: previously checked `if (newEs === _es)` after setting `_es = null` (always false!).
+        _esReconnectTimer = setTimeout(() => {
+            _esReconnectTimer = null;
+            if (_es === null) startLiveUpdates();
+        }, 3000);
+    };
+
+    if (lastFetchCount === 0) {
+        _esFallbackTimer = setTimeout(() => {
+            if (allEvents.length === 0) fetchLog(false);
+        }, SSE_FALLBACK_MS);
+    }
+}
+
+function maybeFinishBacklog() {
+    if (backlogDone || _inFlightBatches > 0) return;
+    if (serverTotal !== Infinity && lastFetchCount >= serverTotal) {
+        backlogDone = true;
+        logLoadDone();
+        if (hooks.onStatsChange) hooks.onStatsChange();
+        if (hooks.onBacklogDone) hooks.onBacklogDone();
+    }
+}
+
+async function ingestTextInWorker(text, forceBacklogDone) {
+    if (!text) return;
+    if (lastFetchCount === 0 && !_loadT0) { resetLoadTiming(); _loadT0 = performance.now(); }
+    const gen = _sessionGen;
+    _inFlightBatches++;
+    try {
+        const res = await calcClient.ingestRawBatch(text);
+        if (gen !== _sessionGen || !res) return;
+
+        if (_loadT0) {
+            _parseMs += res.parseMs || 0;
+            _enrichMs += res.enrichMs || 0;
+            _loadCount += res.count || 0;
+            _loadFrames++;
+            _loadBytes += text.length;
+            if (!backlogDone && res.count > 0) {
+                console.log(`[LOG] frame ${_loadFrames}: ${res.count} events, ${Math.round(text.length / 1024)} KB (t=+${((performance.now() - _loadT0) / 1000).toFixed(2)} s)`);
+            }
+        }
+
+        if (res.seededLevelMap && res.seededLevelMap.length) {
+            for (const [k, v] of res.seededLevelMap) {
+                if (!levelMap.has(k)) levelMap.set(k, v);
+            }
+        }
+        if (res.originRecord) {
+            setOriginRecord(res.originRecord);
+            snapshotRecordGems(res.originRecord);
+        }
+
+        const newEvents = res.summaries || [];
+        const count = res.count || 0;
+        const wasEmpty = lastFetchCount === 0;
+        lastFetchCount += count;
+
+        if (wasEmpty) {
+            if (newEvents.length > 0) {
+                for (let i = 0; i < newEvents.length; i++) allEvents.push(newEvents[i]);
+                if (hooks.onInitialBatch) hooks.onInitialBatch(newEvents);
+            }
+        } else if (newEvents.length > 0) {
+            for (let i = 0; i < newEvents.length; i++) allEvents.push(newEvents[i]);
+            if (backlogDone) {
+                if (autoClearOnRestart && !currentSavedLog && res.hasReset) {
+                    pendingAutoClear = true;
+                } else if (pendingAutoClear && newEvents.length > 0) {
+                    pendingAutoClear = false;
+                    clearLog(true);
+                    return;
+                }
+            }
+            if (hooks.onIncrementalBatch) hooks.onIncrementalBatch(newEvents);
+        }
+
+        if (forceBacklogDone && !backlogDone) {
+            backlogDone = true;
+            logLoadDone();
+            if (hooks.onStatsChange) hooks.onStatsChange();
+            if (hooks.onBacklogDone) hooks.onBacklogDone();
+        }
+    } catch (err) {
+        console.error('Worker NDJSON ingest error', err);
+    } finally {
+        if (gen === _sessionGen) {
+            _inFlightBatches = Math.max(0, _inFlightBatches - 1);
+            maybeFinishBacklog();
+        }
+    }
+}
+
+function handleMeta(data) {
+    const t = data && data.total;
+    if (t == null) return;
+    serverTotal = t;
+    if (!backlogDone && _inFlightBatches === 0 && t === lastFetchCount) {
+        backlogDone = true;
+        if (hooks.onStatsChange) hooks.onStatsChange();
+        if (hooks.onBacklogDone) hooks.onBacklogDone();
+    }
+    if (t < lastFetchCount) {
+        const now = performance.now();
+        if (_metaResetBlockedAt >= 0 && t !== _metaResetBlockedAt) {
+            _metaResetBlockedAt = -1;
+            _metaResetCount = 0;
+        }
+        if (now - _metaResetAt > 10000) _metaResetCount = 0;
+        _metaResetAt = now;
+        if (++_metaResetCount > 3) {
+            if (_metaResetBlockedAt < 0) {
+                _metaResetBlockedAt = t;
+                console.warn('[LOG] server total', t, '< parsed', lastFetchCount,
+                    '- resync suppressed after 3 attempts (stale server index?)');
+            }
+            return;
+        }
+        resetClientState();
+        stopLiveUpdates();
+        startLiveUpdates();
+    }
+}
+
+export async function fetchLog(incremental = false) {
+    if (_fetching) return;
+    _fetching = true;
+    try {
+        let url = '/api/log';
+        const params = [];
+        if (currentSavedLog) params.push('savedlog=' + encodeURIComponent(currentSavedLog));
+        if (incremental && lastFetchCount > 0) params.push('after=' + lastFetchCount);
+        params.push('_=' + Date.now());
+        url += '?' + params.join('&');
+
+        if (!incremental && lastFetchCount === 0 && !_loadT0) { resetLoadTiming(); _loadT0 = performance.now(); }
+        const t = allEvents.length;
+        const res = await fetch(url, { cache: 'no-cache' });
+        if (!res.ok) { console.error('fetch error', res.status, url); return; }
+        const text = await res.text();
+        if (allEvents.length !== t) return;
+
+        await ingestTextInWorker(text, !incremental);
+    } catch (err) {
+        console.error('fetch error', err);
+    } finally {
+        _fetching = false;
+    }
+}
+
+export function startLevelMapPolling() {
+    document.getElementById('autoClearBtn')?.classList.toggle('active', autoClearOnRestart);
+    setInterval(() => {
+        _levelMapPollCount++;
+        if (!currentSavedLog && _levelMapPollCount >= LEVELMAP_POLL_INTERVAL) {
+            _levelMapPollCount = 0;
+            fetchLevelMap(null);
+        }
+    }, POLL_MS);
+}

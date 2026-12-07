@@ -1,10 +1,6 @@
-// ─── virtlist.js ─────────────────────────────────────────────────────────────
-// Shared virtual-scroll list over a filtered event array (used by the Log tab
-// and the Dmg Calc tab). A Fenwick tree over per-row heights gives O(log n)
-// offset↔index mapping; only rows near the viewport are in the DOM. Also owns
-// the height bookkeeping around open/close: a closed row costs `est` px, an
-// open row's measured height, plus optional per-row extra height (the Log
-// tab's row spacers).
+// ─── core/virtlist.js ─────────────────────────────────────────────────────────
+// Standalone virtual-scroll list over a filtered event array using a Fenwick
+// tree for O(log n) offset <-> index mapping.
 
 class Fenwick {
     constructor(size) {
@@ -28,7 +24,7 @@ class Fenwick {
     }
 }
 
-class VirtList {
+export class VirtList {
     // cfg:
     //   est          — estimated closed-row height
     //   buffer       — rows rendered beyond the viewport on either side
@@ -36,6 +32,7 @@ class VirtList {
     //   content      — positioned row container inside the container
     //   spacer       — element kept at totalHeight (optional)
     //   spacerHeight — enables the per-row spacer feature (optional)
+    //   getEvent     — (origIndex) => event object
     //   buildBody    — (ev) => innerHTML for an open row's body
     //   createRow    — (ev, filteredIdx) => fresh row element
     //   refreshRow   — (el, ev) => refresh computed values on an existing row (optional)
@@ -62,9 +59,6 @@ class VirtList {
             });
         });
 
-        // Collapsible sub-sections inside open row bodies: open-state lives in
-        // subOpenStates under "<oi>_<targetId>", the row is re-measured and
-        // neighbours are shifted accordingly.
         cfg.content.addEventListener('click', e => {
             const toggle = e.target.closest('.collapsible-toggle');
             if (!toggle) return;
@@ -79,8 +73,8 @@ class VirtList {
 
             const eventDiv = toggle.closest('.event');
             if (!eventDiv) return;
-            const oi = parseInt(eventDiv.dataset.origIndex);
-            const filteredIdx = parseInt(eventDiv.dataset.filteredIndex);
+            const oi = parseInt(eventDiv.dataset.origIndex, 10);
+            const filteredIdx = parseInt(eventDiv.dataset.filteredIndex, 10);
             const key = `${cfg.subKeyPrefix}${oi}_${targetId}`;
             this.subOpenStates[key] = isOpen;
 
@@ -101,11 +95,8 @@ class VirtList {
     }
 
     setFiltered(arr) { this.filtered = arr; }
-
     topOf(fi) { return this.fenwick.prefixSum(fi - 1); }
 
-    // Current height of a row in the event-only domain (closed rows use the
-    // estimate, open rows the last measured height).
     heightFor(oi) {
         const m = this.measuredHeights[oi];
         return (this.openStates[oi] && m) ? m : this.cfg.est;
@@ -116,9 +107,6 @@ class VirtList {
     }
 
     build(minCapacity) {
-        // Capacity grows geometrically (via minCapacity from the fold path) so
-        // appends are amortized O(1); a Fenwick can't be "grown by copy" once it
-        // has pending adds, so growth is always a full rebuild from `heights`.
         const capacity = Math.max(minCapacity || 0, this.filtered.length, 1);
         this.fenwick = new Fenwick(capacity);
         this.heights = new Array(this.filtered.length);
@@ -130,8 +118,6 @@ class VirtList {
             this.fenwick.tree[i + 1] = h;
             sum += h;
         }
-        // O(n) build: propagate children into parents across the full capacity so
-        // that cells beyond `filtered.length` are consistent for later appends.
         for (let i = 1; i <= this.fenwick.size; i++) {
             const p = i + (i & -i);
             if (p <= this.fenwick.size) this.fenwick.tree[p] += this.fenwick.tree[i];
@@ -140,8 +126,6 @@ class VirtList {
         this.syncSpacer();
     }
 
-    // Append one row height (incremental fold path); index = heights.length.
-    // Doesn't touch the spacer element — call syncSpacer() once after a batch.
     appendHeight(h) {
         const idx = this.heights.length;
         this.heights.push(h);
@@ -185,8 +169,6 @@ class VirtList {
         return ans;
     }
 
-    // Index of an event's _origIndex in `filtered`, by binary search. Both
-    // filter paths build `filtered` in _origIndex order, so this is O(log n).
     filteredIndexOfOrig(orig) {
         let lo = 0, hi = this.filtered.length - 1;
         while (lo <= hi) {
@@ -201,7 +183,7 @@ class VirtList {
 
     shiftAfter(startIndex, delta) {
         this.cfg.content.querySelectorAll('.event').forEach(el => {
-            const idx = parseInt(el.dataset.filteredIndex);
+            const idx = parseInt(el.dataset.filteredIndex, 10);
             if (!isNaN(idx) && idx > startIndex) {
                 el.style.top = (parseFloat(el.style.top) + delta) + 'px';
             }
@@ -209,12 +191,33 @@ class VirtList {
         if (this.cfg.spacerHeight) this.renderSpacers();
     }
 
+    remeasureOpenRow(origIndex) {
+        const eventDiv = this.cfg.content.querySelector(`.event[data-orig-index="${origIndex}"]`);
+        if (!eventDiv || !this.openStates[origIndex]) return;
+        const filteredIdx = parseInt(eventDiv.dataset.filteredIndex, 10);
+        if (isNaN(filteredIdx)) return;
+        const savedScroll = this.cfg.container.scrollTop;
+        requestAnimationFrame(() => {
+            if (!eventDiv.isConnected || !this.openStates[origIndex]) return;
+            const actual = eventDiv.getBoundingClientRect().height;
+            if (actual > 0) {
+                this.measuredHeights[origIndex] = actual;
+                const delta = this.updateHeight(filteredIdx, actual);
+                if (Math.abs(delta) > 0.5) {
+                    this.shiftAfter(filteredIdx, delta);
+                    const maxScroll = this.totalHeight - this.cfg.container.clientHeight;
+                    this.cfg.container.scrollTop = Math.min(savedScroll, Math.max(0, maxScroll));
+                    this.render();
+                }
+            }
+        });
+    }
+
     toggleEvent(origIndex) {
         const eventDiv = this.cfg.content.querySelector(`.event[data-orig-index="${origIndex}"]`);
         if (!eventDiv) return;
 
-        const filteredIdx = parseInt(eventDiv.dataset.filteredIndex);
-
+        const filteredIdx = parseInt(eventDiv.dataset.filteredIndex, 10);
         const savedScroll = this.cfg.container.scrollTop;
         const wasOpen = this.openStates[origIndex] || false;
 
@@ -235,7 +238,13 @@ class VirtList {
         } else {
             this.openStates[origIndex] = true;
             const body = eventDiv.querySelector('.event-body');
-            if (body) body.innerHTML = this.cfg.buildBody(allEvents[origIndex]);
+            if (body) {
+                body.innerHTML = this.cfg.buildBody(
+                    this.cfg.getEvent(origIndex),
+                    body,
+                    () => this.remeasureOpenRow(origIndex)
+                );
+            }
             eventDiv.classList.add('open');
 
             requestAnimationFrame(() => {
@@ -270,7 +279,6 @@ class VirtList {
         if (start >= this.filtered.length) start = Math.max(0, this.filtered.length - 1);
 
         const neededOrig = new Set();
-        // Build a fresh orig→filteredIndex map so we never use stale dataset values
         const origToFi = new Map();
         for (let i = start; i < end; i++) {
             neededOrig.add(this.filtered[i]._origIndex);
@@ -279,14 +287,13 @@ class VirtList {
 
         const existing = content.querySelectorAll('.event');
         for (const el of existing) {
-            const oi = parseInt(el.dataset.origIndex);
+            const oi = parseInt(el.dataset.origIndex, 10);
             if (neededOrig.has(oi)) {
                 const fi = origToFi.get(oi);
-                el.dataset.filteredIndex = fi; // keep dataset in sync
+                el.dataset.filteredIndex = fi;
                 const newTop = this.topOf(fi);
-                if (el.style.top !== newTop + 'px') {
-                    el.style.top = newTop + 'px';
-                }
+                if (el.style.top !== newTop + 'px') el.style.top = newTop + 'px';
+
                 const shouldOpen = this.openStates[oi] || false;
                 const isOpen = el.classList.contains('open');
                 if (shouldOpen !== isOpen) {
@@ -294,13 +301,17 @@ class VirtList {
                     const body = el.querySelector('.event-body');
                     if (body) {
                         if (shouldOpen && body.innerHTML.trim() === '') {
-                            body.innerHTML = this.cfg.buildBody(allEvents[oi]);
+                            body.innerHTML = this.cfg.buildBody(
+                                this.cfg.getEvent(oi),
+                                body,
+                                () => this.remeasureOpenRow(oi)
+                            );
                         } else if (!shouldOpen) {
                             body.innerHTML = '';
                         }
                     }
                 }
-                if (this.cfg.refreshRow) this.cfg.refreshRow(el, allEvents[oi]);
+                if (this.cfg.refreshRow) this.cfg.refreshRow(el, this.cfg.getEvent(oi));
                 neededOrig.delete(oi);
             } else {
                 el.remove();
@@ -310,7 +321,7 @@ class VirtList {
         for (const oi of neededOrig) {
             const fi = origToFi.get(oi);
             if (fi === undefined || fi === -1) continue;
-            content.appendChild(this.cfg.createRow(allEvents[oi], fi));
+            content.appendChild(this.cfg.createRow(this.cfg.getEvent(oi), fi));
         }
 
         if (this.cfg.decorate) this.cfg.decorate();
@@ -325,7 +336,6 @@ class VirtList {
         this.cfg.content.innerHTML = '';
     }
 
-    // ─── Row spacers (Log tab) ─────────────────
     toggleSpacer(orig) {
         const fi = this.filteredIndexOfOrig(orig);
         if (fi === -1) return;
@@ -333,11 +343,8 @@ class VirtList {
         const currentSpacerH = this.spacerByOrig.get(orig) || 0;
         const eventOnlyH = this.heights[fi] - currentSpacerH;
 
-        if (this.spacerByOrig.has(orig)) {
-            this.spacerByOrig.delete(orig);
-        } else {
-            this.spacerByOrig.set(orig, this.cfg.spacerHeight);
-        }
+        if (this.spacerByOrig.has(orig)) this.spacerByOrig.delete(orig);
+        else this.spacerByOrig.set(orig, this.cfg.spacerHeight);
 
         const savedScroll = this.cfg.container.scrollTop;
         const delta = this.updateHeight(fi, eventOnlyH);
@@ -353,8 +360,8 @@ class VirtList {
         if (this.spacerByOrig.size === 0) return;
 
         content.querySelectorAll('.event').forEach(el => {
-            const oi = parseInt(el.dataset.origIndex);
-            const fi = parseInt(el.dataset.filteredIndex);
+            const oi = parseInt(el.dataset.origIndex, 10);
+            const fi = parseInt(el.dataset.filteredIndex, 10);
             const sh = this.spacerByOrig.get(oi) || 0;
             if (sh === 0) return;
 

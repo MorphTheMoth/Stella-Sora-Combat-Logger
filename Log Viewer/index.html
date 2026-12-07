@@ -6,1874 +6,11 @@
     <title>Stella Sora Logs</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
     <link rel="icon" type="image/png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAAACXBIWXMAAC4jAAAuIwF4pT92AAAFG0lEQVRoBe1Yv6ucVRDNvrxUWhgttbBImiAIEq0FUwtCtIyVRvEfSCo7EVsL7ewEIX+CppZEwdbEkCK1PxAbjXnrObMzs3Pnzr27axbMk1zYd2fmnDkz9353v/d9e+LE4/E/3oHlcvkxPjYWx26p6Hxh3WN+/zgu4GpYwPLYLEB3/mJsXu29H6PDfe4KG4fe0UST2HQRXKjmHywWC7OHkgdD5F8AWnCqqYvcRv21bUjTYlmAxWcNKCZXAIvhTt/IGvCPTAPzF/h8hY+PwD8f7Ic3UeGCV1kdlU7U8A7QAHC7K9lsKdV8a6Szcxzq16oKg9jwjIMfG38n+Z3czo1uSkCFd7sqfaBcAGjWfHOsEL/VS6wim/rZGYfsuVGxGM/CwKz5axmjD/xmzDe74uZYuVuZZD6FzS5muyHEL7HQkMY6R/rFLlJlEcJJ4MZbqRXlLhxqoaSxcieYNMZbqH5kU8DnsA3iol4vhTVoubpI76vKCbprWMqtLqUVXYOwFM/TiGtHplpMo1s5bFALdfqIv0Csy9METj92IAKIn8fnExIwOuGYQ1xYy+VVxtWe5gzymxzovKpa5QLis8vPUdDsYbIRdAbPFiCF4MtjdaQhdin60Qb2Hj5Nk3A/YEzH7ch321Cd/3JADcNzvPKV+7th8PNumhzn34zHGf4V82FzM77EJ45Gy7h2qSMx78JpBWsBVQLHrsBJF09GU0SdRBEX0PXMrXhGtsJNTkxQ4GKMZRsc6nzNOWP0EY/HFa6Pho/oPUfWRlO7SVDxZtdDA6dwi/s7+EMTtajL43ManweByCtyP/jZ9Ps+NP4A+EQm6G3Ww9X7AM/jU85YGyzcLXgNd9aTiMya7RIswM02e9Nc/cN4epQE3bibHY2FOfhPCeCdjrBFgPkTWtdvF9DirqGX7DsNdHz2y6IclkQbeWfM33bOtZHX1Cvw+kig/vdIfomFdQE0u8E+EZRnnw5EcRbkKLAyVNWK+RV+AMKvkaTK/jYE7O2qGuKz5pnCN68LmJtdrLRGMeQ/H7BGB5g8hvOW5kcAto1nzOAcRNyM+Ab7JpPA+XMDj3Bzk4B/I+RUfXKDRHz6xiWk8AeiLwfhbU02UDWR830RGch+aEkWkXH3GyIcB3Y35IuNtNlC4mPEsELuSfwRO5IHxeXhapRfxOVqmC5w+R4q7wHmz4kVeRbyq2QaPhsDM4vILxEOrkTfChwzD41jgcksxYHbVbhC2/LjrBqCB72S63kg2nPKTx4MBvDq/dVFgVtjoaabn5nUiGd4nMG1X7nlhhCx0vZyxc4Amy6AguB8GDTcjMUQLBcaOarlvIwN/SieScDskdobg3G94EWctl8lcuHzHbwbE50m33hlUAsQK39JYFUTsDn+lwQsuYbp7E+a9CsNhBtO4HVxYhzNf7dVaPWXjwGwns2FtLlIFZs8jI8UiI8Xd2MMHPlxrBMoAhRE+E3tpWCkEBMwTuHDcze8OkwjcTDuI858eXJV+6zOz2Eeje4LCqK/0cGWnjS57k1JyvGpeQOyNTtaGy+mRfLFZrbo7kgqP/6gbJWa5psjpJfqGyaHcQaZTZJiTW7g0/yB1ULsl+QHSMxOS2uezcStjhOS38iJI5+NPcwY6eY4arySY3vzIf5tWEQ8qyHcnGGJ762BfQihIzbOUR03KUFMGBPOrr10Z29XAePHs4kmT2qjcfrUuI/sHLtV247T5YQNr9J/ujg0KQ2PmtiEj/Iexx/lHfgHSeXGJcFC2O4AAAAASUVORK5CYII=">
-    <style>
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-        body { font-family: sans-serif; background: #161616; color: #ddd; overflow: hidden; }
-        html, body { height: 100%; }
-
-        .app-layout {
-            display: flex; flex-direction: row;
-            height: 100vh; width: 100%;
-        }
-
-        /* ── Sidebars ── */
-        .flex-spacer { flex: 1; min-width: 0; }
-        .sidebar {
-            width: 280px; flex-shrink: 0;
-            background: #181818;
-            display: flex; flex-direction: column;
-            overflow-y: auto;
-        }
-        .sidebar-left { border-right: 1px solid #2c2c2c; }
-        .sidebar-right { border-left: 1px solid #2c2c2c; width: 440px; }
-        .sidebar-section {
-            padding: 10px 12px;
-            border-bottom: 1px solid #2a2a2a;
-        }
-        .sidebar-section:last-child { border-bottom: none; }
-        .sidebar-section.hidden { display: none; }
-        .sidebar-label {
-            font-size: 10px; color: #555; text-transform: uppercase;
-            letter-spacing: 0.06em; margin-bottom: 8px;
-        }
-        .sidebar button, .sidebar select {
-            width: 100%; margin-bottom: 4px;
-            padding: 5px 12px; border: 1px solid #333; border-radius: 4px;
-            background: #242424; color: #888; cursor: pointer;
-            font-size: 12px; user-select: none;
-            transition: background 0.12s, color 0.12s, border-color 0.12s;
-            appearance: none;
-        }
-        .sidebar button:last-child, .sidebar select:last-child { margin-bottom: 0; }
-        .sidebar button:hover, .sidebar select:hover {
-            background: #2e2e2e; color: #bbb; border-color: #444;
-        }
-        .sidebar button.active {
-            background: #303030; color: #ddd; border-color: #555;
-        }
-        .sidebar input[type="text"] {
-            width: 100%; margin-bottom: 4px;
-            padding: 5px 12px; border: 1px solid #333; border-radius: 4px;
-            background: #242424; color: #ddd; font-size: 12px; outline: none;
-        }
-        .sidebar input[type="text"]:focus { border-color: #555; }
-        .sidebar input[type="text"]::placeholder { color: #555; }
-        .sidebar button.clear-btn { color: #b07070; border-color: #4a3030; }
-        .sidebar button.clear-btn:hover { background: #2e2020; color: #cc8888; border-color: #5a3535; }
-        .sidebar .sidebar-btn-row {
-            display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 4px;
-        }
-        .sidebar .sidebar-btn-row button {
-            flex: 1; min-width: 0; margin-bottom: 0;
-        }
-        .sidebar .dc-formula-totals {
-            font-size: 11px; color: #999; line-height: 1.6;
-        }
-        .sidebar .dc-formula-totals strong { color: #ddd; }
-        .sidebar .dc-formula-totals .dc-diff-close { color: #555; }
-        .sidebar .dc-formula-totals .dc-diff-pos { color: #4a7a55; }
-        .sidebar .dc-formula-totals .dc-diff-neg { color: #7a3838; }
-        .sidebar .dc-compare-btn {
-            width: auto; margin-bottom: 0; height: auto;
-            padding: 1px 7px; font-size: 9px; cursor: pointer;
-            border: 1px solid #333; border-radius: 3px;
-            background: #242424; color: #777; vertical-align: middle;
-            line-height: 1.5; flex-shrink: 0;
-        }
-        .sidebar .dc-compare-btn:hover { background: #2e2e2e; color: #bbb; border-color: #444; }
-        .sidebar .dc-compare-row {
-            display: flex; align-items: center; gap: 4px;
-        }
-        .sidebar .dc-compare-name { cursor: pointer; text-decoration: underline dotted #555; }
-        .sidebar .dc-compare-name:hover { color: #ddd; }
-        .sidebar .dc-compare-name-input {
-            width: 100px; font-size: 11px; padding: 1px 4px;
-            border: 1px solid #555; border-radius: 3px;
-            background: #242424; color: #ddd; outline: none;
-        }
-        .sidebar .dc-compare-del {
-            width: auto; margin-bottom: 0; height: auto;
-            padding: 0 4px; font-size: 9px; cursor: pointer;
-            border: 1px solid #333; border-radius: 3px;
-            background: #242424; color: #666; vertical-align: middle;
-            line-height: 1.5; flex-shrink: 0;
-        }
-        .sidebar .dc-compare-del:hover { background: #2e2020; color: #cc8888; border-color: #5a3535; }
-        .sidebar .dc-compare-sep {
-            display: block; border-top: 1px solid #333; margin: 4px 0 2px;
-        }
-        .sidebar .dc-effects-panel {
-            background: transparent; border: none; font-size: 11px;
-        }
-        /* ── Sidebar cards ──
-           The right sidebar speaks the same language as Record / Emblems /
-           Effect Impact: #1c1c1c cards, hairline borders, 10px/700 tracked
-           heads with the inset grey bar, Arial everywhere a number lives. */
-        #sidebarDcStats { padding: 12px 14px; }
-        .dc-card {
-            background: #1c1c1c; border: 1px solid var(--rec-line-soft);
-            border-radius: 2px; overflow: hidden; margin-bottom: 10px;
-        }
-        .dc-card > .dc-head {
-            font-size: 10px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase;
-            color: var(--rec-fg-3); padding: 6px 8px; margin: 0;
-            background: var(--rec-head); border-bottom: 1px solid var(--rec-line-soft);
-            box-shadow: inset 2px 0 0 #3f3f3f;
-            display: flex; align-items: center; justify-content: space-between; gap: 8px;
-        }
-        .dc-head .dc-head-note { font-weight: 400; letter-spacing: 0.5px; text-transform: none; }
-        #sidebarDcStats .sidebar-btn-row { padding: 8px; margin: 0; }
-        #sidebarDcStats .dc-formula-totals {
-            padding: 8px 8px 0;
-            font-size: 10px; color: var(--rec-fg-3); line-height: 1.7;
-        }
-        #sidebarDcStats .dc-formula-totals strong { color: var(--rec-fg); font-variant-numeric: tabular-nums; }
-        #dcCharsList { margin: 0; padding: 4px 0 6px; }
-
-        /* Damage share: ring + ledger */
-        .dc-share { display: flex; gap: 14px; padding: 10px 8px; align-items: center; }
-        .dc-share-ring { position: relative; width: 92px; height: 92px; flex: 0 0 auto; }
-        .dc-share-mid { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-        .dc-share-mid b { font-size: 13px; font-weight: 700; color: var(--rec-fg); font-variant-numeric: tabular-nums; }
-        .dc-share-mid span { font-size: 8px; letter-spacing: 0.5px; text-transform: uppercase; color: var(--rec-fg-3); }
-        .dc-share-ledger { flex: 1; min-width: 0; }
-        .dc-share-row { display: flex; align-items: center; gap: 7px; padding: 5px 0; }
-        .dc-share-row + .dc-share-row { border-top: 1px solid #232323; }
-        .dc-share-row .dc-share-dot { width: 6px; height: 6px; flex: 0 0 auto; }
-        .dc-share-row .dc-share-nm {
-            flex: 1; min-width: 0; font-size: 11px; color: var(--rec-fg);
-            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-        }
-        .dc-share-row .dc-share-gain {
-            font-size: 10px; color: var(--rec-fg-3); font-variant-numeric: tabular-nums;
-            width: 46px; text-align: right;
-        }
-        .dc-share-row .dc-share-pct {
-            width: 40px; text-align: right; font-size: 11px; font-weight: 700;
-            color: var(--rec-fg); font-variant-numeric: tabular-nums;
-        }
-        .dc-share-row.disabled { opacity: 0.55; }
-
-        /* Quick toggles: the % gain sits in a fixed column left of the label so
-           every row's number lines up. */
-        .dc-quick-num {
-            flex: 0 0 auto; width: 46px; text-align: right;
-            font-size: 10px; color: var(--rec-fg-3); font-variant-numeric: tabular-nums;
-        }
-
-        /* Per-character disable toggles */
-        #dcCharsList {
-            display: flex; flex-direction: column; gap: 2px;
-            margin-bottom: 6px;
-        }
-        .dc-char-row {
-            display: flex; align-items: center; gap: 6px;
-            padding: 3px 8px; border-radius: 3px; font-size: 11px;
-        }
-        .dc-char-row:hover { background: rgba(255,255,255,0.05); }
-        .dc-char-row.disabled { opacity: 0.55; }
-        .dc-char-row.disabled .dc-char-name { color: #777; text-decoration: line-through; }
-        .dc-char-name {
-            flex: 0 1 auto; min-width: 0; overflow: hidden;
-            text-overflow: ellipsis; white-space: nowrap; color: #bbb;
-        }
-        .dc-char-delta {
-            flex-shrink: 0; white-space: nowrap;
-            font-size: 10px; font-variant-numeric: tabular-nums;
-            color: #7fb069;
-        }
-        .dc-char-row.disabled .dc-char-delta { color: #555; }
-        .dc-char-spacer { flex: 1; }
-        .dc-wba-row { gap: 8px; cursor: pointer; }
-        .dc-wba-val {
-            margin-left: auto; flex-shrink: 0; white-space: nowrap;
-            font-size: 11px; font-variant-numeric: tabular-nums; color: #ddd;
-        }
-        .dc-wba-val strong { color: #e8e8e8; font-weight: 600; }
-        .dc-wba-cap { color: #d0a24c; }
-        .dc-wba-row.disabled .dc-wba-val strong { color: #777; }
-        .event.dc-wba-flash { outline: 1px solid #d0a24c; background: rgba(208,162,76,0.10); }
-        .sidebar .dc-char-btn {
-            flex-shrink: 0; width: auto; min-width: 60px;
-            padding: 2px 8px; margin: 0;
-            border: 1px solid #3a3a3a; border-radius: 3px;
-            background: #2a2a2a; color: #888; font-size: 10px; cursor: pointer;
-        }
-        .sidebar .dc-char-btn:hover { background: #353535; color: #ccc; }
-        .sidebar .dc-char-btn.on { color: #b07070; border-color: #4a3030; }
-        .sidebar .dc-char-btn.on:hover { background: #2e2020; color: #cc8888; border-color: #5a3535; }
-        .sidebar .dc-quick-sep {
-            border-top: 1px solid #2c2c2c;
-            margin: 6px 0;
-        }
-        /* Label of a quick-toggle section inside #dcCharsList (sectionLabel
-           entries; none are used at the moment — Crit Mode's title was
-           dropped): same 10px/.06em label as "Quick Toggles", aligned with
-           the rows. */
-        #dcCharsList .dc-quick-head {
-            margin: 0;
-            padding: 0 8px 2px;
-        }
-        .sidebar .dc-effects-body {
-            padding: 4px 0;
-        }
-        .sidebar .sidebar-ei-chips {
-            display: flex; flex-direction: column; align-items: stretch; gap: 3px;
-            margin-bottom: 4px;
-        }
-        .sidebar-ei-chips.hidden { display: none; }
-        .sidebar .sidebar-ei-chips .ei-src-chip,
-        .sidebar .sidebar-ei-chips .ei-chip-all {
-            width: 100%; text-align: center; box-sizing: border-box;
-            padding: 5px 12px; border-radius: 4px; font-size: 12px;
-            background: #242424; color: #888; border: 1px solid #333;
-            opacity: 1;
-        }
-        .sidebar .sidebar-ei-chips .ei-src-chip.ei-chip-active,
-        .sidebar .sidebar-ei-chips .ei-chip-all.ei-chip-active {
-            background: #303030; color: #ddd; border-color: #555;
-        }
-        .sidebar .sidebar-ei-chips .ei-src-chip:hover,
-        .sidebar .sidebar-ei-chips .ei-chip-all:hover {
-            background: #282828; border-color: #3a3a3a;
-        }
-        #eiZeroGainBtn { text-align: left; }
-
-        /* ── Main content area ── */
-        .main-area {
-            width: 1050px; flex-shrink: 0;
-            display: flex; flex-direction: column; overflow: hidden;
-            background: #1a1a1a;
-        }
-
-        /* ── Top row (tabs + stats) ── */
-        .top-row {
-            display: flex; align-items: center;
-            background: #1f1f1f; border-bottom: 1px solid #2c2c2c;
-            flex-shrink: 0;
-        }
-        .top-row .stats {
-            font-size: 11px; color: #888;
-            padding: 0 16px; white-space: nowrap; margin-left: auto;
-        }
-        #savedLogFilter { text-align: center; text-align-last: center; }
-        #autoClearBtn {
-            padding: 5px 12px; border: 1px solid #3a3a3a; border-radius: 4px;
-            background: #1a1a1a; color: #555; cursor: pointer;
-            font-size: 12px; user-select: none;
-            transition: background 0.12s, color 0.12s, border-color 0.12s;
-            text-decoration: line-through;
-        }
-        #autoClearBtn:hover {
-            background: #222; color: #777; border-color: #4a4a4a;
-        }
-        #autoClearBtn.active {
-            background: #2a1515; color: #c06060; border-color: #5a2020;
-            text-decoration: none;
-        }
-        #lastRunBtn {
-            padding:5px 12px; border:1px solid #334a30; border-radius:4px;
-            background:#242424; color:#70b070; font-size:12px; cursor:pointer;
-        }
-        #lastRunBtn:hover {
-            background: #203020; color: #88cc88; border-color: #355a35;
-        }
-        .scroll-container {
-            flex: 1; overflow-y: auto; position: relative;
-            border-top: 1px solid #333; background: #1a1a1a; width: 100%;
-        }
-        .scroll-spacer { width: 100%; }
-        .scroll-content { position: absolute; top: 0; left: 0; right: 0; }
-
-        .event {
-            background: #222; position: absolute; left: 0; right: 0;
-            overflow: visible; border-bottom: 1px solid #333;
-        }
-        .event-header {
-            padding: 5px 12px; cursor: pointer;
-            display: flex; justify-content: space-between; align-items: center;
-            background: #282828; transition: background 0.1s;
-        }
-        .event-header:hover { background: #333; }
-        .event-header h3 { font-size: 12px; font-weight: bold; color: #ccc; display: flex; gap: 10px; align-items: baseline; margin: 0; }
-        .event-header h3 .time { color: #999; font-size: 12px; min-width: 70px; }
-        /* Fixed type column: 'Buff Add' and 'Buff Remove' are different
-           widths, and without this the description after them shifts
-           row to row. Sized for the longest label ('Effect Remove'). */
-        .event-header h3 .type { color: #ccc; display: inline-block; min-width: 96px; text-align: center; }
-        .event-header h3 .desc { color: #aaa; font-weight: normal; }
-        .event-header .arrow { color: #777; transition: transform 0.15s; }
-        .event.open .event-header { background: #303030; }
-        .event.open .event-header .arrow { transform: rotate(90deg); }
-        .event-body { display: none; padding: 10px 15px; background: #1e1e1e; }
-        .event.open .event-body { display: block; }
-        .section { margin-bottom: 14px; }
-        .section h4 { font-size: 13px; color: #aaa; margin-bottom: 4px; border-bottom: 1px solid #333; padding-bottom: 3px; }
-        table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 4px; table-layout: fixed; }
-        table.kv th { width: 35%; }
-        table.wide-name { table-layout: auto; }
-        table.wide-name th:first-child { min-width: 200px; }
-        th, td { padding: 3px 8px; text-align: left; border-bottom: 1px solid #2a2a2a; }
-        th { color: #999; font-weight: normal; }
-        td { color: #ccc; }
-        .collapsible-toggle {
-            cursor: pointer; color: #aaa; font-size: 13px; display: block;
-            user-select: none; margin-top: 8px; margin-bottom: 4px;
-        }
-        .collapsible-toggle:first-child { margin-top: 0; }
-        .collapsible-toggle::before { content: '[+] '; }
-        .collapsible-toggle.open::before { content: '[-] '; }
-        .collapsible-content { display: none; margin-left: 10px; margin-bottom: 6px; }
-        .collapsible.open + .collapsible-content { display: block; }
-        .no-data { color: #666; font-style: italic; }
-        .gap { margin-top: 12px; }
-
-        /* ── Spacer trigger (sits between events, invisible until hovered) ── */
-        .spacer-trigger {
-            position: absolute; left: 0; right: 0; bottom: -5px; height: 10px;
-            z-index: 6; cursor: pointer; background: transparent;
-        }
-        .spacer-trigger::after {
-            content: ''; position: absolute; left: 0; right: 0;
-            top: 50%; height: 0; transition: height 0.1s, background 0.1s;
-        }
-        .spacer-trigger:hover::after {
-            height: 2px; background: rgba(109, 41, 86, 0.55);
-            top: calc(50% - 1px);
-        }
-
-        /* ── Rendered spacer gap between events ── */
-        .event-spacer {
-            position: absolute; left: 0; right: 0;
-            background: #1d1d1d;
-            cursor: pointer; display: flex; align-items: center; justify-content: center; z-index: 1;
-        }
-        .event-spacer::after { content: '×'; color: #2a2a2a; font-size: 16px; }
-        .event-spacer:hover { background: #191919; }
-        .event-spacer:hover::after { color: #555; }
-
-        /* ── Search bar ── */
-        .search-bar {
-            display: none; align-items: center; gap: 8px;
-            padding: 6px 10px; background: #222; border: 1px solid #444;
-            border-radius: 6px;
-            position: absolute; top: 8px; right: 12px; z-index: 10;
-            box-shadow: 0 2px 12px rgba(0,0,0,0.5);
-        }
-        .search-bar.visible { display: flex; }
-        .search-bar input {
-            flex: 1; padding: 5px 10px; border: 1px solid #555; border-radius: 4px;
-            background: #2a2a2a; color: #ddd; font-size: 13px; outline: none;
-        }
-        .search-bar input:focus { border-color: #888; }
-        .search-bar .search-count { font-size: 12px; color: #888; min-width: 80px; white-space: nowrap; }
-        .search-bar button {
-            padding: 4px 10px; border: 1px solid #555; border-radius: 4px;
-            background: #2a2a2a; color: #ccc; cursor: pointer; font-size: 13px;
-        }
-        .search-bar button:hover { background: #444; }
-        .search-bar .close-btn { color: #888; font-size: 16px; line-height: 1; padding: 2px 8px; }
-
-        /* ── Tab navigation ── */
-        .tab-bar {
-            display: flex; flex: 1;
-            padding: 0 12px;
-        }
-        .tab-btn {
-            padding: 8px 18px; background: transparent; border: none;
-            border-bottom: 2px solid transparent; margin-bottom: -1px;
-            color: #666; cursor: pointer; font-size: 12px; font-weight: 500;
-            letter-spacing: 0.04em; text-transform: uppercase;
-            transition: color 0.12s, border-color 0.12s;
-        }
-        .tab-btn:hover { color: #aaa; }
-        .tab-btn.active { color: #ccc; border-bottom-color: #555; }
-
-
-
-
-
-        /* ── Analytics panel ── */
-        #analyticsPanel {
-            display: none; flex: 1; overflow-y: auto; padding: 20px;
-            background: #1a1a1a;
-        }
-        #analyticsPanel.visible { display: block; }
-
-        .chart-grid {
-            display: grid; grid-template-columns: 1fr;
-            gap: 20px; max-width: 900px; margin: 0 auto; width: 100%;
-        }
-        .chart-grid-single { grid-template-columns: 1fr; }
-        .chart-card {
-            background: #222; border: 1px solid #333; border-radius: 8px;
-            padding: 16px 20px;
-        }
-        .chart-card h3 {
-            font-size: 13px; color: #aaa; margin-bottom: 12px;
-            text-transform: uppercase; letter-spacing: 0.06em;
-            border-bottom: 1px solid #333; padding-bottom: 8px;
-        }
-        .chart-card .chart-controls {
-            display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap;
-        }
-        .chart-card .chart-controls label { font-size: 12px; color: #888; }
-        .chart-card .chart-controls select {
-            padding: 4px 10px; border: 1px solid #444; border-radius: 4px;
-            background: #2a2a2a; color: #ccc; font-size: 12px; cursor: pointer;
-            max-width: 220px; overflow: hidden; text-overflow: ellipsis;
-        }
-
-        /* Buff / Effect pick: searchable combobox */
-        .bp-pick { position: relative; }
-        .bp-pick-btn {
-            display: flex; align-items: center; gap: 8px;
-            width: 300px; max-width: 60vw;
-            padding: 4px 10px; border: 1px solid #444; border-radius: 4px;
-            background: #2a2a2a; color: #ccc; font-size: 12px; cursor: pointer;
-            text-align: left;
-        }
-        .bp-pick-btn:hover { border-color: #555; }
-        .bp-pick-btn.open { border-color: #5a7fa8; }
-        .bp-pick-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .bp-pick-label.bp-pick-placeholder { color: #777; }
-        .bp-pick-caret { color: #777; font-size: 10px; }
-        .bp-pick-panel {
-            display: none; position: absolute; z-index: 50; top: calc(100% + 4px); left: 0;
-            width: 380px; max-width: 85vw;
-            background: #232323; border: 1px solid #444; border-radius: 6px;
-            box-shadow: 0 8px 24px rgba(0,0,0,.55); padding: 6px;
-        }
-        .bp-pick-search {
-            width: 100%; box-sizing: border-box; margin-bottom: 6px;
-            padding: 5px 8px; border: 1px solid #444; border-radius: 4px;
-            background: #1a1a1a; color: #ddd; font-size: 12px; outline: none;
-        }
-        .bp-pick-search:focus { border-color: #5a7fa8; }
-        .bp-pick-list { max-height: 300px; overflow-y: auto; }
-        .bp-pick-item {
-            display: flex; align-items: center; gap: 6px;
-            padding: 4px 8px; border-radius: 4px; cursor: pointer;
-            font-size: 12px; color: #ccc;
-        }
-        .bp-pick-item:hover { background: #2e2e2e; }
-        .bp-pick-item-sel { background: #263445; }
-        .bp-pick-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .bp-pick-tag { color: #8fb8dd; font-size: 11px; white-space: nowrap; }
-        .bp-pick-count { color: #888; font-size: 11px; white-space: nowrap; }
-        .bp-pick-empty { padding: 8px; color: #666; font-style: italic; font-size: 12px; }
-        .chart-canvas-wrap { position: relative; height: 260px; }
-        .chart-empty {
-            display: flex; align-items: center; justify-content: center;
-            height: 260px; color: #555; font-size: 13px; font-style: italic;
-        }
-        .legend-table { width: 100%; margin-top: 12px; font-size: 12px; border-collapse: collapse; }
-        .legend-table td { padding: 3px 6px; border-bottom: 1px solid #2a2a2a; }
-        .legend-table .leg-color { width: 14px; height: 14px; border-radius: 3px; display: inline-block; vertical-align: middle; }
-        .legend-table .leg-name { color: #ccc; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .legend-table .leg-val { color: #aaa; text-align: right; }
-        .legend-table .leg-pct { color: #777; text-align: right; width: 50px; }
-        .mt-check-row { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
-        .mt-cb-btn {
-            display: inline-flex; align-items: center; gap: 6px;
-            padding: 5px 12px; border: 1px solid #3a3a3a; border-radius: 4px;
-            background: #1a1a1a; color: #666; cursor: pointer;
-            font-size: 12px; user-select: none;
-            transition: background 0.12s, color 0.12s, border-color 0.12s;
-        }
-        .mt-cb-btn:hover { background: #222; color: #888; border-color: #4a4a4a; }
-        .mt-cb-btn:has(input:checked) { background: #2a2a2a; color: #ccc; border-color: #4a4a4a; }
-        .mt-cb-btn:has(input:checked):hover { background: #333; color: #ddd; border-color: #555; }
-        .mt-cb-btn input { display: none; }
-        .mt-table th, .mt-table td { padding: 4px 8px; border-bottom: 1px solid #2a2a2a; font-size: 12px; }
-        .mt-table th { color: #888; font-weight: normal; text-align: right; white-space: nowrap; }
-        .mt-table th.mt-th-label, .mt-table td.mt-td-label { text-align: left; width: 40%; }
-        .mt-table td.mt-td-val { color: #ccc; text-align: right; font-variant-numeric: tabular-nums; }
-        .mt-table th.mt-th-sortable { cursor: pointer; user-select: none; }
-        .mt-table th.mt-th-sortable:hover { color: #ccc; background: #1f1f1f; }
-
-        /* keep log panel filling remaining space */
-        #logPanel { display: flex; flex-direction: column; flex: 1; overflow: hidden; position: relative; }
-        #logPanel.hidden { display: none; }
-
-        .event.event-reset .event-header { background: #1a1010; border-left: 3px solid #5a2020; }
-        .event.event-reset .event-header h3 .type { color: #8a4040; }
-        .event.event-reset .event-header h3 .desc { color: #6a3030; }
-        .event.event-reset .event-header:hover { background: #221515; }
-        .event.event-reset.open .event-header { background: #1e1212; }
-        .event.search-match .event-header { background: #2a2a1a !important; border-left: 3px solid #a08020; }
-        .event.search-match .event-header:hover { background: #333322 !important; }
-        .event.search-current .event-header { background: #3a3010 !important; border-left: 3px solid #e0b030; }
-        .event.search-current .event-header .time,
-        .event.search-current .event-header .type,
-        .event.search-current .event-header .desc { color: #f0d060 !important; }
-
-
-        /* ── DmgCalc panel ──────────────────────────────────────────────────────── */
-        #dmgCalcPanel {
-            display: none; flex: 1; flex-direction: column; overflow: hidden;
-            background: #1a1a1a;
-        }
-        #dmgCalcPanel.visible { display: flex; }
-
-        /* Formula bar */
-        .dc-formula-bar {
-            flex-shrink: 0;
-            background: #1f1f1f;
-            border-bottom: 1px solid #2c2c2c;
-            padding: 8px 12px;
-            font-size: 12px;
-        }
-        .dc-formula-totals {
-            color: #999; font-size: 12px; margin-bottom: 6px;
-        }
-        .dc-formula-totals strong { color: #ddd; }
-
-        .dc-formula-row {
-            display: flex; align-items: flex-end; gap: 0; flex-wrap: nowrap;
-            overflow-x: auto; padding-bottom: 2px;
-        }
-
-        .dc-field-wrap {
-            display: flex; flex-direction: column; align-items: center; gap: 2px;
-            width: 60px; flex: 0 0 auto;
-        }
-        .dc-bonus-input {
-            width: 100%; max-width: 72px;
-            padding: 2px 4px; border: 1px solid #333; border-radius: 3px;
-            background: #2a2a2a; color: #aaa; font-size: 11px;
-            text-align: center; outline: none;
-            -moz-appearance: textfield; appearance: textfield;
-        }
-        .dc-bonus-input::-webkit-outer-spin-button,
-        .dc-bonus-input::-webkit-inner-spin-button { -webkit-appearance: none; }
-        .dc-bonus-input:focus { border-color: #555; }
-
-        .dc-field {
-            display: inline-block; padding: 3px 6px;
-            background: #2a2a2a; border: 1px solid #333; border-radius: 3px;
-            color: #ccc; cursor: pointer; user-select: none;
-            transition: background 0.1s, color 0.1s;
-            white-space: nowrap; text-align: center; width: 100%; max-width: 72px;
-            box-sizing: border-box;
-        }
-        .dc-field:hover { background: #333; color: #eee; }
-        .dc-field.dc-disabled {
-            text-decoration: line-through; color: #555; background: #222;
-            border-color: #2a2a2a;
-        }
-        .dc-field.dc-display-only {
-            cursor: default; border-style: dashed; color: #777; background: #232323;
-        }
-        .dc-field.dc-display-only:hover { background: #232323; color: #777; }
-        .dc-field.dc-result-label {
-            cursor: default; background: #1a1a1a; border: none; color: #aaa;
-            font-weight: bold;
-        }
-        .dc-sep {
-            color: #555; padding: 0 2px; align-self: flex-end;
-            padding-bottom: 5px; flex-shrink: 0;
-        }
-
-        /* DC scroll area */
-        .dc-scroll-wrap {
-            flex: 1; display: flex; flex-direction: column; overflow: hidden;
-        }
-
-        /* DC event rows */
-        .dc-event {
-            background: #222; position: absolute; left: 0; right: 0;
-            border-bottom: 1px solid #2c2c2c;
-        }
-        .dc-event-header {
-            padding: 6px 8px 6px 12px; cursor: pointer;
-            display: flex; flex-direction: column; gap: 4px;
-            background: #282828; transition: background 0.1s;
-            position: relative;
-        }
-        .dc-event-header:hover { background: #303030; }
-        .dc-event.open .dc-event-header { background: #2e2e2e; }
-        .dc-event.open .dc-event-header .arrow { transform: rotate(90deg); }
-
-        /* Top row: info text + arrow */
-        .dc-header-top {
-            display: flex; align-items: center; justify-content: space-between;
-            width: 100%;
-        }
-        .dc-header-left {
-            display: flex; flex-direction: column; gap: 1px;
-        }
-        .dc-att-name { font-size: 11px; color: #777; font-weight: normal; }
-
-        /* Fields row — full width, below the top row */
-        .dc-fields-row {
-            display: flex; align-items: center; gap: 0;
-            width: 100%; overflow-x: auto;
-        }
-        .dc-field-cell {
-            min-width: 73px; flex: 0 0 73px;
-            text-align: center; font-size: 11px; color: #bbb; padding: 1px 2px;
-        }
-        .dc-field-cell.dc-disabled { color: #444; text-decoration: line-through; }
-        .dc-field-cell.dc-display-only { color: #666; }
-
-        .dc-result-stack {
-            position: absolute;
-            right: 28px; /* leave room for arrow */
-            top: 0; bottom: 0;
-            display: flex; flex-direction: column-reverse;
-            justify-content: flex-end;
-            align-items: flex-end;
-            gap: 0; line-height: 1.2;
-            pointer-events: none;
-        }
-        .dc-result-cell, .dc-game-cell, .dc-diff-cell {
-            text-align: right;
-            padding: 1px 4px 0; font-size: 11px;
-            flex: none; line-height: 1.3; white-space: nowrap;
-        }
-        .dc-calc { color: #e1e1e1; font-weight: bold; }
-        .dc-game { color: #9c9c9c; font-weight: bold; }
-        .dc-diff-close { color: #555;    }
-        .dc-diff-pos   { color: #4a7a55; }
-        .dc-diff-neg   { color: #7a3838; }
-        .dc-bonus-label { color: #6a9f6a; font-size: 10px; }
-
-        /* PenRes compound widget in formula bar */
-        .dc-penres-wrap { min-width: 60px; }
-        .dc-penres-inputs {
-            display: grid; grid-template-columns: auto 1fr;
-            gap: 2px 4px; align-items: center; margin-bottom: 2px;
-        }
-        .dc-penres-label {
-            font-size: 10px; color: #666; text-align: right;
-            white-space: nowrap; user-select: none;
-        }
-
-        /* Arrow reuse */
-        .dc-event-header .arrow { color: #777; transition: transform 0.15s; flex-shrink: 0; }
-
-        /* ── Effects panel ── */
-        .dc-effects-panel {
-            flex-shrink: 0;
-            background: #1c1c1c;
-            border-bottom: 1px solid #2c2c2c;
-            font-size: 12px;
-        }
-        .dc-effects-header {
-            display: flex; align-items: center; gap: 8px;
-            padding: 6px 12px; cursor: pointer; user-select: none;
-            background: #1f1f1f;
-            transition: background 0.1s;
-        }
-        .dc-effects-header:hover { background: #252525; }
-        .dc-effects-arrow {
-            color: #555; font-size: 10px; transition: transform 0.15s;
-            display: inline-block; flex-shrink: 0;
-        }
-        .dc-effects-arrow.open { transform: rotate(90deg); }
-        .dc-effects-title { color: #888; font-size: 11px; font-weight: 500; letter-spacing: 0.03em; text-transform: uppercase; }
-        .dc-effects-count { color: #555; font-size: 11px; margin-left: auto; }
-        .dc-effects-body {
-            padding: 6px 10px 8px;
-        }
-        .dc-effects-empty { color: #555; font-style: italic; font-size: 11px; }
-        .dc-source-toggle {
-            display: flex; align-items: center; gap: 5px;
-            cursor: pointer; padding: 4px 8px; border-radius: 3px;
-            user-select: none; transition: background 0.1s;
-            font-size: 10px; color: #777;
-        }
-        .dc-source-toggle:hover { background: rgba(255,255,255,0.06); color: #aaa; }
-        .dc-source-arrow { font-size: 9px; color: #555; flex-shrink: 0; }
-        .dc-source-count {
-            margin-left: auto; background: #252525; border: 1px solid #2e2e2e;
-            border-radius: 3px; padding: 0 5px; font-size: 10px; color: #555;
-        }
-        .dc-effects-side-header {
-            width: 100%; color: #888; font-size: 10px; font-weight: 600;
-            text-transform: uppercase; letter-spacing: 0.08em;
-            padding: 4px 0 2px; margin-top: 6px;
-            border-top: 1px solid #2c2c2c;
-        }
-        .dc-effects-side-header:first-child { margin-top: 0; border-top: none; }
-
-        /* ── Stat Effects rows ── */
-        .dc-effects-rows {
-            display: flex; flex-direction: column; gap: 1px;
-            padding: 2px 0;
-        }
-        .dc-effect-row {
-            display: flex; align-items: center; gap: 6px;
-            padding: 5px 8px; cursor: pointer; border-radius: 3px;
-            font-size: 11px; user-select: none;
-            transition: background 0.08s;
-            min-height: 24px;
-        }
-        .dc-effect-row:nth-child(even) { background: rgba(255,255,255,0.015); }
-        .dc-effect-row:hover { background: rgba(255,255,255,0.06); }
-        .dc-effect-row.disabled { opacity: 0.35; }
-        .dc-effect-row-name {
-            flex: 1; overflow: hidden; text-overflow: ellipsis;
-            white-space: nowrap; color: #bbb; min-width: 0;
-        }
-        .dc-effect-row:hover .dc-effect-row-name { color: #ddd; }
-        .dc-effect-row.disabled .dc-effect-row-name { color: #555; }
-        .dc-effect-row-val {
-            width: 120px; text-align: left;
-            color: #6a9f6a; white-space: nowrap; flex-shrink: 0;
-            font-size: 10px;
-        }
-        .dc-effect-row.disabled .dc-effect-row-val { color: #4a6a4a; }
-        /* Disc rows carry a "<Disc>: <part>" name plus a level control, so they
-           stack: the full name on its own line, the value and the ± below it.
-           One line truncated the disc name to two characters. */
-        .dc-effect-row.has-disc {
-            display: grid; grid-template-columns: minmax(0, 1fr) auto;
-            grid-template-areas: "name name" "val lvl"; row-gap: 2px;
-        }
-        .dc-effect-row.has-disc .dc-effect-row-name {
-            grid-area: name; white-space: normal; line-height: 1.25;
-        }
-        .dc-effect-row.has-disc .dc-effect-row-val {
-            grid-area: val; width: auto; align-self: center;
-        }
-        .dc-effect-row.has-disc .dc-effect-row-lvl { grid-area: lvl; align-self: center; }
-        /* One talent's block inside a "<unit> Talents" source group: the header
-           is the talent's on/off switch (it carries the group key the Record tab
-           toggles too), its rows sit indented under it. Off reads like every
-           other disabled row in this sidebar. */
-        .dc-talent-head {
-            display: flex; align-items: center; gap: 6px;
-            padding: 4px 8px; margin-top: 3px;
-            background: rgba(255,255,255,0.03);
-            border-left: 2px solid #3f3f3f;
-            border-radius: 2px;
-            font-size: 10px; font-weight: bold;
-            text-transform: uppercase; letter-spacing: 0.5px;
-            color: #7a7a7a; cursor: pointer; user-select: none;
-        }
-        .dc-talent-head:first-child { margin-top: 0; }
-        .dc-talent-head:hover { background: rgba(255,255,255,0.07); color: #aaa; }
-        .dc-talent-head.disabled {
-            opacity: 0.5; color: #555; text-decoration: line-through;
-            border-left-color: #2a2a2a;
-        }
-        .dc-talent-name {
-            flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
-            white-space: nowrap;
-        }
-        .dc-talent-count {
-            flex-shrink: 0; font-size: 9px; font-weight: normal;
-            letter-spacing: 0; color: #555; font-variant-numeric: tabular-nums;
-        }
-        .dc-effect-row.is-nested { padding-left: 18px; }
-        .dc-effect-row-lvl {
-            display: flex; align-items: center; justify-content: center; gap: 1px;
-            width: 64px; flex-shrink: 0; white-space: nowrap;
-        }
-
-        /* ── Level up/down buttons ── */
-        .sidebar .dc-lvl-btn, .dc-lvl-btn {
-            display: inline-flex; align-items: center; justify-content: center;
-            width: 13px; min-width: 13px; height: 13px; min-height: 13px;
-            border: 1px solid #444; border-radius: 2px;
-            background: #2a2a2a; color: #888; cursor: pointer; font-size: 10px;
-            line-height: 1; padding: 0; margin: 0;
-            transition: background 0.1s, color 0.1s, border-color 0.1s;
-        }
-        .dc-lvl-btn:hover { background: #3a3a3a; color: #ddd; border-color: #666; }
-        .dc-lvl-btn.dc-lvl-disabled {
-            opacity: 0.25; cursor: default; background: #1e1e1e; border-color: #2a2a2a;
-            pointer-events: none;
-        }
-        .dc-lvl-indicator {
-            color: #777; font-size: 11px; margin: 0 1px; vertical-align: middle;
-        }
-        /* Disc rows: the level is a readout between the ± (typing lives in the
-           Record tab), so it stays narrow next to the long "<disc>: <part>" name. */
-        .dc-lvl-indicator.is-disc {
-            min-width: 24px; text-align: center; font-size: 10px;
-            font-variant-numeric: tabular-nums;
-        }
-        /* A part the record never ran is a readout, not a control: no ±, no
-           field, just the state word (the Record tab prints the same). */
-        .dc-lvl-indicator.is-disc.is-static { color: var(--rec-fg-3, #666); }
-        /* Level number fields: identical text to the "/n" next to them, so the
-           pair reads as one unit; only an underline marks the field. */
-        .dc-lvl-input {
-            width: 3ch; box-sizing: border-box;
-            font: inherit; font-size: inherit; line-height: inherit;
-            padding: 0; margin: 0;
-            border: none; border-bottom: 1px dotted transparent; border-radius: 0;
-            background: transparent; color: inherit; outline: none; text-align: center;
-            vertical-align: baseline;
-        }
-        .dc-lvl-input:hover { border-bottom-color: #555; color: #ddd; }
-        .dc-lvl-input:focus { border-bottom-color: #888; color: #ddd; }
-        .dc-lvl-input::-webkit-outer-spin-button,
-        .dc-lvl-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-        .dc-lvl-input[type=number] { -moz-appearance: textfield; appearance: textfield; }
-
-        /* ── Effect Impact panel ── */
-        #eiPanel {
-            display: none; flex: 1; flex-direction: column; overflow: hidden;
-            background: #1a1a1a;
-        }
-        #eiPanel.visible { display: flex; }
-        /* ── Record panel ──
-           Three fixed character columns (the Boss Blitz team is always three
-           units) with a level stepper on every skill and potential, then the
-           record-wide discs and build. Type comes from the app's body font —
-           this page does not override it; only colour, hairlines and 2px
-           corners are local to the panel. */
-        /* Palette shared by the tabular tabs (Record, Emblems): one set of
-           greys, hairlines and corner radii so the tabs read as one app. */
-        #recordPanel, #ecPanel, #eiPanel {
-            --rec-head: #1f1f1f;
-            --rec-row: #202020;
-            --rec-line: #333333;
-            --rec-line-soft: #2a2a2a;
-            --rec-fg: #dddddd;
-            --rec-fg-2: #b4b4b4;
-            --rec-fg-3: #8f8f8f;
-            /* Edited state: a neutral grey wash over the row (plus a 2px grey
-               edge marker) and a brighter number — deliberately not the amber
-               used elsewhere for "enabled" toggles. */
-            --rec-edit: #e8e8e8;
-            --rec-edit-bg: #383838;
-            --rec-edit-line: #6a6a6a;
-            --rec-edit-edge: #9a9a9a;
-            --rec-focus: #6a9fd8;
-            /* One green and one red for every gain/penalty number in every
-               tab: Record's granted-bonus green is the reference, so Effect
-               Impact and Emblems Comparison paint their percentages with the
-               same two values instead of four near-identical greens. */
-            --rec-pos: #7fbf7f;
-            --rec-neg: #c08484;
-            /* Space a row reserves after its stepper for the reset button:
-               the column header's stepper reserves the same amount so every
-               +/- group in a column lines up on one vertical edge. */
-            --rec-row-gap: 7px;
-            --rec-row-reset: 16px;
-        }
-        #recordPanel {
-            display: none; flex: 1; flex-direction: column; overflow: hidden;
-            background: #1a1a1a;
-        }
-        #recordPanel.visible { display: flex; }
-
-        /* Shared with the dmg-calc sidebar. */
-        .rec-bonus { color: var(--rec-pos); }
-
-        /* ── Topbar ──
-           One fixed height for every tab that has one (Record, Emblems,
-           Effect Impact): a bar of .rec-btn controls sets 43px, so a tab whose
-           bar only holds text would shrink and the board below it would jump
-           when switching tabs. min-height pins all three to the same line. */
-        .rec-top {
-            display: flex; align-items: center; gap: 8px; flex-shrink: 0;
-            min-height: 43px; box-sizing: border-box;
-            padding: 9px 14px; background: var(--rec-head);
-            border-bottom: 1px solid var(--rec-line);
-            flex-wrap: wrap;
-        }
-        .rec-top-note { font-size: 10px; color: var(--rec-fg-3); font-style: italic; }
-        /* Build totals in the bar: same micro-label as the section heads, the
-           number itself in the row colour so it reads at a glance. */
-        .rec-top-count {
-            font-family: Arial, Helvetica, "Liberation Sans", sans-serif;
-            font-size: 10px; color: var(--rec-fg-2); letter-spacing: 0;
-            margin-right: 6px; white-space: nowrap;
-            font-variant-numeric: tabular-nums;
-        }
-        .rec-top-count strong { color: var(--rec-fg); font-weight: 700; }
-        /* The bar's controls sit in the flow next to each other — no group is
-           pushed to the right edge any more (Record's Reset all, Effect
-           Impact's row options, Emblems' column menu all read left to right). */
-        .rec-top-actions { display: flex; align-items: center; gap: 6px; }
-        /* The bar's buttons and selects keep their own case: they are labels,
-           not the uppercase micro-headings the boards use. */
-        /* Every tab's bar speaks the tables' language: 11px mixed case in the
-           app's own sans, no micro-label tracking. Buttons, the rarity select
-           and the totals are all row labels, so they share one line box — a bare
-           <select> otherwise centres its own line and sits a couple of pixels
-           lower than the buttons beside it. */
-        .rec-top .rec-btn,
-        .rec-top .ec-rarity-sel,
-        .rec-top-count {
-            font-family: inherit; font-size: 11px; font-weight: normal;
-            text-transform: none; letter-spacing: 0; color: #cfcfcf;
-        }
-        .rec-top .rec-btn,
-        .rec-top .ec-rarity-sel {
-            height: 22px; line-height: 20px; padding: 0 8px;
-            box-sizing: border-box; vertical-align: middle;
-        }
-        .rec-top .ec-rarity-sel { padding: 0 6px; }
-
-        .rec-btn {
-            height: 24px; padding: 0 10px;
-            background: #222; border: 1px solid var(--rec-line); border-radius: 2px;
-            color: var(--rec-fg-2); font-family: inherit; font-size: 10px;
-            text-transform: uppercase; letter-spacing: 1px; cursor: pointer;
-            transition: background 0.1s, color 0.1s, border-color 0.1s;
-        }
-        .rec-btn:hover { background: #2a2a2a; border-color: #555; color: var(--rec-fg); }
-        .rec-btn.is-on { background: var(--rec-edit-bg); border-color: var(--rec-edit-line); color: var(--rec-edit); }
-        .rec-btn.is-empty { opacity: 0.45; cursor: default; }
-        .rec-btn:disabled { pointer-events: none; }
-        .rec-btn-danger:hover { background: #2e2222; border-color: #6a3333; color: #cc8888; }
-        .rec-btn.is-armed {
-            background: #3a2020; border-color: #8a3a3a; color: #e09090;
-        }
-        .rec-btn:focus-visible,
-        .rec-step-btn:focus-visible,
-        .rec-row-reset:focus-visible {
-            outline: 2px solid var(--rec-focus); outline-offset: 1px;
-        }
-
-        /* ── Scroll region ── */
-        .rec-scroll { flex: 1; overflow-y: auto; padding: 12px 14px 20px; }
-        .rec-board {
-            display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-            gap: 10px; align-items: start;
-        }
-
-        /* ── Column ── */
-        .rec-col {
-            background: #1c1c1c; border: 1px solid var(--rec-line-soft);
-            border-radius: 2px; overflow: hidden; min-width: 0;
-        }
-        .rec-col-head {
-            position: relative; display: flex; align-items: center; gap: 9px;
-            padding: 8px; background: var(--rec-head);
-            border-bottom: 1px solid var(--rec-line-soft);
-        }
-        /* Element tint, same washes Nebula uses on its character cards. */
-        .rec-col-head.has-tint::before {
-            content: ''; position: absolute; inset: 0;
-            background: var(--rec-tint); pointer-events: none;
-        }
-        .rec-col-head > * { position: relative; }
-        /* 60px box fed by the 192px _XXL head, so the crop stays sharp at 2×. */
-        .rec-portrait {
-            position: relative; flex-shrink: 0; width: 60px; height: 60px;
-            border: 1px solid var(--rec-line); border-radius: 2px;
-            background: #2a2a2a; overflow: hidden;
-            display: flex; align-items: center; justify-content: center;
-        }
-        .rec-portrait img {
-            position: relative; z-index: 1; width: 100%; height: 100%;
-            object-fit: cover; display: block;
-        }
-        .rec-portrait-fb {
-            position: absolute; inset: 0; display: flex; align-items: center;
-            justify-content: center; font-size: 15px; font-weight: bold;
-            color: #7d7d7d; letter-spacing: 1px;
-        }
-        .rec-portrait img.is-failed { opacity: 0; }
-        .rec-col-id { display: flex; align-items: center; min-width: 0; flex: 1; }
-        .rec-col-name {
-            display: flex; align-items: center; gap: 5px; min-width: 0;
-            font-size: 13px; color: #e8e8e8; font-weight: bold;
-        }
-        .rec-col-name-t {
-            min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-        }
-        /* The header stepper is laid out exactly like a row's: the same gap and
-           an empty reset slot, so every +/− group in the column shares one edge. */
-        .rec-col-lvl {
-            flex-shrink: 0; display: flex; align-items: center;
-            gap: var(--rec-row-gap);
-        }
-        .rec-col-body { display: flex; flex-direction: column; }
-
-        /* ── Sections ── */
-        .rec-sec { border-bottom: 1px solid var(--rec-line-soft); }
-        .rec-sec:last-child { border-bottom: none; }
-        .rec-sec-head {
-            display: flex; align-items: center; gap: 6px; width: 100%;
-            padding: 7px 8px; background: #1e1e1e;
-            border-bottom: 1px solid var(--rec-line-soft);
-            /* The 2px inset edge that marks a subsection title: it started on the
-               Effect Impact cards' sections and every other subsection bar in the
-               app now carries it (Record's column sections, Emblems' table head,
-               Effect Impact's team-wide buckets). */
-            box-shadow: inset 2px 0 0 #3f3f3f;
-            color: var(--rec-fg-3); font-family: inherit;
-            font-size: 10px; font-weight: bold; text-transform: uppercase;
-            /* 0.5px, not 2px: at 10px the wide track reads as spread-out letters.
-               The Effect Impact cards use the same value so every section head
-               in the app tracks identically. */
-            letter-spacing: 0.5px; text-align: left;
-        }
-        .rec-sec-title { flex-shrink: 0; }
-        .rec-sec-empty {
-            font-size: 10px; color: var(--rec-fg-3); font-style: italic;
-            padding: 8px; border-bottom: 1px solid var(--rec-line-soft);
-        }
-        .rec-sec-body { display: flex; flex-direction: column; }
-        /* Section hooks: the fixed four skill rows sit slightly recessed from
-           the potential list, so the two blocks read as separate groups. */
-        .rec-sec-skills .rec-sec-body { background: #1f1f1f; }
-
-        /* ── Rows ── */
-        .rec-row {
-            display: flex; align-items: center; gap: var(--rec-row-gap);
-            padding: 4px 8px; min-height: 30px;
-            border-bottom: 1px solid #262626;
-            background: var(--rec-row);
-        }
-        /* Potentials carry the page's main interaction — give them more air
-           than the fixed four skill rows. */
-        .rec-sec-pots .rec-row { min-height: 36px; padding: 6px 8px; }
-        .rec-sec-body .rec-row:last-child { border-bottom: none; }
-        .rec-row.is-changed {
-            background: var(--rec-edit-bg);
-            box-shadow: inset 2px 0 0 var(--rec-edit-edge);
-        }
-        /* Keep the recessed skills block's own shade, only brightened. */
-        .rec-sec-skills .rec-row.is-changed { background: #343434; }
-
-        /* ── Potentials: the whole row is the off switch ──
-           A potential at level 0 is disabled: its level ladder resolves to 0,
-           so every effect it grants drops out of the calculation. The row dims,
-           the name is struck through, and a click anywhere on it toggles back —
-           the ± buttons, the level field and the ↺ keep their own handlers. */
-        .rec-row.is-toggle { cursor: pointer; }
-        .rec-row.is-toggle:hover { background: #262626; }
-        .rec-row.is-disabled { background: #1b1b1b; }
-        .rec-row.is-disabled:hover { background: #222222; }
-        .rec-row.is-changed.is-disabled { background: #232323; }
-        .rec-row.is-disabled .rec-row-name,
-        /* an edited row lifts its name to --rec-fg, so the disabled colour has
-           to out-specify that rule (both are 3 classes) */
-        .rec-row.is-changed.is-disabled .rec-row-name {
-            color: #6d6d6d;
-            text-decoration: line-through;
-            text-decoration-color: #7a7a7a;
-            text-decoration-thickness: 1px;
-        }
-        .rec-row.is-disabled .rec-art-wrap { opacity: 0.4; }
-        .rec-row.is-disabled .rec-art { filter: grayscale(1); }
-        .rec-row.is-disabled .rec-step { opacity: 0.55; }
-        .rec-row.is-disabled .rec-step-val,
-        .rec-row.is-disabled .rec-step.is-changed .rec-step-val { color: #8a8a8a; }
-        .rec-art-wrap {
-            position: relative; flex-shrink: 0; width: 20px; height: 26px;
-            border-radius: 1px; background: #2a2a2a; overflow: hidden;
-            display: flex; align-items: center; justify-content: center;
-        }
-        .rec-art {
-            position: relative; z-index: 1; width: 100%; height: 100%;
-            object-fit: cover; display: block;
-        }
-        .rec-art.is-failed { opacity: 0; }
-        .rec-art-fb {
-            position: absolute; inset: 0; display: flex; align-items: center;
-            justify-content: center; font-size: 10px; font-weight: bold;
-            color: #6f6f6f;
-        }
-        .rec-row-name {
-            flex: 1; min-width: 0; font-size: 11px; color: var(--rec-fg-2);
-            overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-        }
-        .rec-row.is-changed .rec-row-name { color: var(--rec-fg); }
-        .rec-row-reset {
-            flex-shrink: 0; width: var(--rec-row-reset); height: var(--rec-row-reset);
-            padding: 0;
-            display: flex; align-items: center; justify-content: center;
-            background: none; border: none; color: var(--rec-edit);
-            font-family: inherit; font-size: 11px; line-height: 1; cursor: pointer;
-        }
-        .rec-row-reset:hover { color: #ffffff; }
-        .rec-row-reset.is-empty { pointer-events: none; }
-
-        /* ── Stepper: the one control every editable row uses ── */
-        .rec-step { display: inline-flex; align-items: stretch; flex-shrink: 0; height: 22px; }
-        .rec-step-btn {
-            width: 19px; padding: 0; display: flex; align-items: center; justify-content: center;
-            background: #282828; border: 1px solid #3a3a3a; color: var(--rec-fg-3);
-            font-family: inherit; font-size: 13px; line-height: 1; cursor: pointer;
-            transition: background 0.1s, color 0.1s;
-        }
-        .rec-step-btn:first-child { border-radius: 2px 0 0 2px; }
-        .rec-step-btn:last-child { border-radius: 0 2px 2px 0; }
-        .rec-step-btn:hover { background: #3a3a3a; color: var(--rec-fg); }
-        .rec-step-btn.is-limit { opacity: 0.35; cursor: default; }
-        .rec-step-btn.is-limit:hover { background: #282828; color: var(--rec-fg-3); }
-
-        .rec-step-val {
-            width: 46px; padding: 0; text-align: center;
-            background: #222; border: 1px solid #3a3a3a; border-left: none; border-right: none;
-            color: var(--rec-fg); font-family: inherit; font-size: 11px; font-weight: bold;
-            outline: none; cursor: text; font-variant-numeric: tabular-nums;
-            -moz-appearance: textfield; appearance: textfield;
-        }
-        .rec-step-val:focus { background: #2c2c2c; color: #fff; }
-        .rec-step.is-changed .rec-step-val { color: var(--rec-edit); }
-        .rec-step.is-changed .rec-step-btn {
-            border-color: var(--rec-edit-line); background: #2a2a2a; color: var(--rec-fg-2);
-        }
-
-        /* ── Record-wide blocks ── */
-        .rec-block {
-            margin-top: 12px; background: #1c1c1c;
-            border: 1px solid var(--rec-line-soft); border-radius: 2px;
-            padding: 10px 12px 12px;
-        }
-        .rec-block-title {
-            display: flex; align-items: center; gap: 6px; margin: 0 0 8px;
-            font-size: 10px; font-weight: bold; color: var(--rec-fg-3);
-            text-transform: uppercase; letter-spacing: 0.5px;
-        }
-        .rec-block-sub {
-            font-size: 9px; color: var(--rec-fg-3); text-transform: uppercase;
-            letter-spacing: 1px; margin: 8px 0 5px;
-        }
-        .rec-block-sub:first-of-type { margin-top: 0; }
-
-        .rec-disc-grid {
-            display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
-        }
-        .rec-disc {
-            display: flex; gap: 8px; align-items: flex-start;
-            background: #202020; border: 1px solid #2a2a2a;
-            border-radius: 2px; padding: 7px; min-width: 0;
-        }
-        .rec-disc-art {
-            position: relative; flex-shrink: 0; width: 48px; height: 48px;
-            border: 1px solid #333; border-radius: 2px; background: #2a2a2a;
-            overflow: hidden; display: flex; align-items: center; justify-content: center;
-        }
-        .rec-disc-art img {
-            position: relative; z-index: 1; width: 100%; height: 100%;
-            object-fit: cover; display: block;
-        }
-        .rec-disc-art img.is-failed { opacity: 0; }
-        .rec-disc-art-fb {
-            position: absolute; inset: 0; display: flex; align-items: center;
-            justify-content: center; font-size: 13px; font-weight: bold;
-            color: #777; letter-spacing: 1px;
-        }
-        .rec-disc-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
-        .rec-disc-name {
-            display: block; flex: 1; min-width: 0;
-            font-size: 11px; color: var(--rec-fg); font-weight: bold;
-            overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-        }
-        .rec-disc-stats { display: flex; flex-direction: column; gap: 1px; }
-        .rec-disc-stat {
-            display: flex; align-items: baseline; gap: 5px;
-            font-size: 10px; color: var(--rec-fg-3);
-        }
-        .rec-disc-stat b {
-            margin-left: auto; color: var(--rec-fg-2); font-weight: normal;
-            font-variant-numeric: tabular-nums;
-        }
-        /* Support-disc note grants sit at the right end of the disc's name row:
-           bare icon + count, no chip chrome. */
-        .rec-disc-head {
-            display: flex; align-items: center; gap: 6px; min-width: 0;
-        }
-        .rec-disc-notes {
-            display: flex; align-items: center; gap: 6px;
-            margin-left: auto; flex-shrink: 0;
-        }
-        .rec-disc-note {
-            display: inline-flex; align-items: center; gap: 3px;
-            font-size: 10px; color: var(--rec-fg-2); line-height: 1;
-        }
-        .rec-disc-note img {
-            width: 15px; height: 15px; object-fit: contain; display: block;
-            transform: translateY(0.5px);
-        }
-        .rec-disc-note img.is-failed { display: none; }
-        .rec-disc-note b { font-weight: normal; color: var(--rec-fg-3); }
-
-        /* Disc editor: Crescendo copies + the two harmony layers, one compact
-           stepper each. Same stepper the character rows use, with a narrower
-           value box so three of them fit a third-of-the-board card. */
-        .rec-disc-levels {
-            display: flex; flex-direction: column; gap: 2px; margin-top: 3px;
-            padding-top: 4px; border-top: 1px solid #262626;
-        }
-        .rec-disc-lvl {
-            display: flex; align-items: center; gap: 4px;
-            font-size: 10px; color: var(--rec-fg-3);
-        }
-        .rec-disc-lvl-name {
-            flex: 1; min-width: 0; overflow: hidden;
-            text-overflow: ellipsis; white-space: nowrap;
-        }
-        .rec-disc-lvl .rec-step-val { width: 30px; }
-        .rec-disc-lvl .rec-step-btn { width: 16px; font-size: 11px; }
-        /* Locked part (the record never ran that harmony layer): states "off" in
-           the slot the stepper would occupy, right-aligned like the value. */
-        .rec-disc-lvl-off {
-            margin-left: auto; color: var(--rec-fg-3); font-size: 10px;
-            font-variant-numeric: tabular-nums;
-        }
-        .rec-disc-lvl.is-changed .rec-disc-lvl-name { color: var(--rec-fg-2); }
-        .rec-disc-stat.is-changed b { color: var(--rec-edit); }
-
-        /* Notes: record-wide rows in a record block. A row per note (icon,
-           name, stepper) packed into columns so the value stays next to the
-           name instead of sitting at the far edge of a full-width block. */
-        .rec-notes-body {
-            display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-            gap: 0 14px; margin: 0 -12px -12px;
-        }
-
-        .rec-build-grid {
-            display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 0 16px;
-        }
-        .rec-build-row {
-            display: flex; align-items: baseline; gap: 8px;
-            padding: 3px 0; border-bottom: 1px solid #262626;
-            font-size: 10px; color: var(--rec-fg-3);
-        }
-        .rec-build-row span {
-            min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-        }
-        .rec-build-row b {
-            margin-left: auto; color: var(--rec-fg-2); font-weight: normal;
-            font-variant-numeric: tabular-nums; white-space: nowrap;
-        }
-
-        /* ── Emblems (3 character columns × 3 tiers) ── */
-        .rec-emb-grid {
-            display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-            gap: 6px 10px; align-items: start;
-        }
-        .rec-emb-col-head {
-            font-size: 9px; color: var(--rec-fg-3); text-transform: uppercase;
-            letter-spacing: 1px; padding-bottom: 3px; border-bottom: 1px solid #262626;
-            overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-            min-width: 0;
-        }
-        .rec-emb-card {
-            background: #202020; border: 1px solid #2a2a2a; border-radius: 2px;
-            padding: 5px 6px 6px; min-width: 0;
-        }
-        .rec-emb-card.is-empty { opacity: 0.75; }
-        /* Fixed height: the "back to the logged emblem" button (.rec-emb-reset,
-           15px) is injected into this row the moment a card is edited, and a
-           row that sized itself to the label would grow by 5px — shifting the
-           whole board below it. Reserve the 15px up front instead. */
-        .rec-emb-card-head {
-            display: flex; align-items: center; gap: 4px; margin-bottom: 4px;
-            min-height: 15px;
-        }
-        .rec-emb-card-label {
-            font-size: 9px; color: var(--rec-fg-3); text-transform: uppercase;
-            letter-spacing: 1.5px; font-weight: bold;
-        }
-        .rec-emb-reset {
-            margin-left: auto; width: var(--rec-row-reset); height: 15px;
-            display: flex; align-items: center; justify-content: center;
-            background: none; border: 1px solid #3a3a3a; border-radius: 2px;
-            color: #8f8f8f; font-family: inherit; font-size: 10px;
-            line-height: 1; cursor: pointer; padding: 0;
-        }
-        .rec-emb-reset:hover { background: #333; border-color: #6a6a6a; color: var(--rec-edit); }
-        .rec-emb-rows { display: flex; flex-direction: column; gap: 3px; }
-        .rec-emb-row { display: flex; gap: 4px; min-width: 0; }
-        /* Only the roll that was moved is marked, and only faintly. */
-        .rec-emb-row.is-changed {
-            background: rgba(255, 255, 255, 0.045);
-            box-shadow: inset 2px 0 0 #4d4d4d;
-        }
-        .rec-emb-stat, .rec-emb-lv {
-            height: 20px; min-width: 0; padding: 0 3px;
-            background: #262626; border: 1px solid #333; border-radius: 2px;
-            color: var(--rec-fg-2); font-family: inherit; font-size: 10px;
-            outline: none; cursor: pointer;
-        }
-        .rec-emb-stat { flex: 1 1 auto; }
-        .rec-emb-lv { flex: 0 0 64px; font-variant-numeric: tabular-nums; }
-        .rec-emb-stat:hover, .rec-emb-lv:hover { border-color: #4a4a4a; }
-        .rec-emb-stat:focus, .rec-emb-lv:focus { border-color: var(--rec-focus); }
-        .rec-emb-row.is-changed .rec-emb-stat,
-        .rec-emb-row.is-changed .rec-emb-lv { border-color: #454545; color: #c8c8c8; }
-        /* The select popup is drawn by the OS — keep its list dark. */
-        .rec-emb-stat option, .rec-emb-lv option { background: #242424; color: #ddd; }
-
-
-        /* ── Empty state ── */
-        .rec-empty {
-            flex: 1; display: flex; align-items: center; justify-content: center;
-            padding: 24px; text-align: center;
-        }
-        .rec-empty-inner { max-width: 380px; }
-        .rec-empty-title { font-size: 13px; color: var(--rec-fg-2); margin-bottom: 6px; }
-        .rec-empty-body { font-size: 11px; color: var(--rec-fg-3); line-height: 1.7; }
-
-        @media (prefers-reduced-motion: reduce) {
-            .rec-btn, .rec-step-btn, .rec-row-reset, .rec-step-val { transition: none; }
-        }
-        .ei-empty, .ei-loading {
-            flex: 1; display: flex; align-items: center; justify-content: center;
-            color: #555; font-size: 13px; font-style: italic;
-        }
-        .ei-header-bar {
-            display: flex; align-items: center; gap: 12px; flex-shrink: 0;
-            padding: 8px 16px; background: #1f1f1f;
-            border-bottom: 1px solid #2c2c2c;
-        }
-        .ei-title { font-size: 12px; font-weight: 600; color: #bbb; letter-spacing: 0.04em; text-transform: uppercase; }
-
-        /* Filter chip bar */
-        .ei-filter-bar {
-            display: flex; align-items: center; gap: 6px; flex-shrink: 0; flex-wrap: wrap;
-            padding: 6px 16px; background: #1c1c1c;
-            border-bottom: 1px solid #2a2a2a;
-        }
-        .ei-filter-label { font-size: 11px; color: #555; margin-right: 2px; flex-shrink: 0; }
-        .ei-src-chip {
-            padding: 3px 10px; border-radius: 3px; font-size: 11px; cursor: pointer;
-            border: 1px solid transparent; user-select: none;
-            transition: opacity 0.12s, border-color 0.12s, background 0.12s;
-            opacity: 0.35;
-        }
-        .ei-src-chip.ei-chip-active { opacity: 1; }
-        .ei-src-chip.ei-chip-atk {
-            background: #1b2633; color: #6a9fd8; border-color: #253345;
-        }
-        .ei-src-chip.ei-chip-atk.ei-chip-active { border-color: #3a5a7a; }
-        .ei-src-chip.ei-chip-def {
-            background: #261b26; color: #c06a8a; border-color: #3a253a;
-        }
-        .ei-src-chip.ei-chip-def.ei-chip-active { border-color: #6a3a5a; }
-        .ei-src-chip:hover { opacity: 1; }
-        .ei-chip-all {
-            padding: 3px 10px; border-radius: 3px; font-size: 11px; cursor: pointer;
-            border: 1px solid #333; background: #242424; color: #666;
-            transition: color 0.12s, border-color 0.12s;
-        }
-        .ei-chip-all:hover { color: #aaa; border-color: #555; }
-
-        .ei-scroll-wrap { flex: 1; overflow-y: auto; overflow-x: auto; }
-        .ei-table {
-            width: 100%; border-collapse: collapse; font-size: 12px;
-            min-width: 700px;
-        }
-        .ei-table thead { position: sticky; top: 0; z-index: 2; }
-        .ei-th {
-            padding: 7px 10px; text-align: left;
-            background: #222; color: #777; font-weight: 500;
-            border-bottom: 1px solid #333;
-            white-space: nowrap; user-select: none;
-        }
-        .ei-th[onclick] { cursor: pointer; }
-        .ei-th[onclick]:hover { color: #aaa; background: #282828; }
-        .ei-th-num { text-align: right; }
-        .ei-th-side { width: 38px; }
-        .ei-th-source { width: 9%; }
-        .ei-th-name { width: 32%; }
-        .ei-th-stat { width: 18%; }
-        .ei-sort-arrow { margin-left: 4px; color: #888; font-size: 10px; }
-        .ei-sort-inactive { color: #3a3a3a; }
-
-        .ei-row { border-bottom: 1px solid #252525; transition: background 0.08s; }
-        .ei-row:hover { background: #262626; }
-        .ei-td { padding: 6px 10px; vertical-align: middle; color: #bbb; }
-        .ei-td-num { text-align: right; }
-        .ei-td-side { padding: 6px 6px; }
-        .ei-td-stat { white-space: nowrap; }
-
-        /* Source column cell — spans all rows of group */
-        .ei-td-source {
-            vertical-align: top; padding: 8px 8px 8px 10px;
-            border-right: 1px solid #252525;
-            background: #1d1d1d;
-        }
-        .ei-td-source[onclick] { cursor: pointer; }
-        .ei-td-source[onclick]:hover { background: #222; }
-        .ei-source-name {
-            display: block; font-size: 10px; font-weight: 600;
-            text-transform: uppercase; letter-spacing: 0.06em;
-            line-height: 1.4; word-break: break-word;
-        }
-        .ei-src-atk { color: #4a7aaa; }
-        .ei-src-def { color: #aa4a6a; }
-        .ei-src-chip.ei-chip-src {
-            background: #202428; color: #8a9aaa; border-color: #2e3540;
-        }
-        .ei-src-chip.ei-chip-src.ei-chip-active { border-color: #4a5a70; }
-        .ei-added-badge {
-            display: inline-block; font-size: 9px; font-weight: 700;
-            background: #1a3020; color: var(--rec-pos); border: 1px solid #2a5a3a;
-            border-radius: 3px; padding: 0 4px; margin-left: 5px;
-            vertical-align: middle; letter-spacing: 0.04em;
-        }
-        .ei-lvl-badge {
-            display: inline-block; font-size: 9px; font-weight: 700;
-            border-radius: 3px; padding: 0 4px; margin-left: 5px;
-            vertical-align: middle; letter-spacing: 0.04em;
-        }
-        .ei-lvl-badge.ei-lvl-up {
-            background: #1a2a30; color: #4a9fbf; border: 1px solid #2a4a5a;
-        }
-        .ei-lvl-badge.ei-lvl-down {
-            background: #301a1a; color: #bf5a4a; border: 1px solid #5a2a2a;
-        }
-
-        .ei-attr { color: #aaa; margin-right: 4px; }
-        .ei-val { color: var(--rec-pos); font-size: 11px; }
-        /* A disc part's live level ("Copies 4/6", "Harmony 1 2/5") rides after the
-           stat line as plain dim text, the same reading the Record tab's stepper
-           shows — a reading, not a control (the steppers live in Record and the
-           Dmg Calc sidebar). */
-        .ei-lvl-chip {
-            display: inline-block; margin-left: 5px; padding: 0 4px;
-            font-size: 9px; line-height: 13px; letter-spacing: 0.04em;
-            color: var(--rec-fg-3); background: #242424;
-            border: 1px solid #2f2f2f; border-radius: 3px;
-            font-variant-numeric: tabular-nums;
-        }
-        #eiPanel .ei-disc-lvls {
-            display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px;
-        }
-        #eiPanel .ei-disc-lvls .ei-lvl-chip { margin-left: 0; }
-        /* The disc head stacks its name over the level chips (the shared column
-           head is a row; on a disc card the chips would eat the name). */
-        #eiPanel .ei-disc-card .rec-col-id {
-            display: flex; flex-direction: column; align-items: flex-start;
-            justify-content: center; gap: 2px;
-        }
-        /* Stack count: plain dim text after the value ("Atk +60 base ×3"), no
-           chip — it is a reading, not a control. */
-        .ei-stacks {
-            color: var(--rec-fg-3); font-size: 9px;
-            margin-left: 3px; font-variant-numeric: tabular-nums;
-        }
-        /* Gain colours: one pair for the whole app (Record's bonus green). */
-        .ei-pos  { color: var(--rec-pos); }
-        .ei-neg  { color: var(--rec-neg); }
-        .ei-neutral { color: var(--rec-fg-3); }
-        .ei-bold { font-weight: 600; }
-        .ei-muted { color: var(--rec-fg-3); font-size: 10px; }
-        .ei-cov-wrap { display: flex; flex-direction: column; gap: 2px; align-items: flex-end; }
-        .ei-cov-hits { color: #555; font-size: 10px; }
-        .ei-cov-bar-bg {
-            width: 60px; height: 3px; background: #2a2a2a; border-radius: 2px; overflow: hidden;
-        }
-        .ei-cov-bar-fill { height: 100%; background: #4a7a5a; border-radius: 2px; }
-        .ei-empty-row { text-align: center; color: #555; padding: 20px; font-style: italic; }
-
-
-        /* ── Effect Impact: unit cards ──
-           One card per unit (character, or a team-wide bucket), the same
-           .rec-col-head header the Record tab uses, and one block per granting
-           section (Potentials / Skills / Talents / Emblems) inside it. */
-        #eiPanel .ei-cards { flex: 1; overflow-y: auto; padding: 12px 14px 20px;
-            /* Width of every row's gain column (left of the name) and the
-               potential icon slot between them — the icon fills the row's
-               content height (33px row − 2 × 4px padding). */
-            --ei-gain-w: 54px;
-            --ei-icon-w: 24px;
-            --ei-icon-h: 24px; }
-        /* The row-options bar is part of the board, not a header above it: it
-           lives inside .ei-cards and bleeds out to the panel's edges with a
-           negative margin (the scroller's own 12px/14px padding), so it scrolls
-           up with the cards instead of hovering over them. At scrollTop 0 it
-           still lands on the shared 43px bar line every tab uses (top 32). */
-        #eiPanel .ei-cards > .rec-top { margin: -12px -14px 12px; }
-        #eiPanel .ei-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-            gap: 10px; align-items: start; }
-        #eiPanel .ei-card { background: #1c1c1c; border: 1px solid var(--rec-line-soft);
-            border-radius: 2px; overflow: hidden; }
-        #eiPanel .ei-fam + .ei-fam { border-top: 6px solid #151515; }
-        /* Disc card head: the disc's whole share, on the head's right edge where
-           Record puts its level stepper, in the row-value size and weight. */
-        #eiPanel .ei-disc-sum {
-            margin-left: auto; flex-shrink: 0;
-            font-size: 11px; font-weight: bold; letter-spacing: 0;
-            text-transform: none; font-variant-numeric: tabular-nums;
-        }
-        /* Rows are Record's rows: 30px minimum, 4px/8px, laid out as a grid —
-           gain over coverage, the potential's icon, then name over the stat
-           line — so the numbers keep one column down the card. Rows with no
-           potential (skills, discs, talents) drop the icon column entirely
-           (.is-flat), so their names start right after the gain. */
-        #eiPanel .ei-urow {
-            padding: 4px 8px; min-height: 30px; border-bottom: 1px solid #262626; background: var(--rec-row);
-            display: grid;
-            grid-template-columns: var(--ei-gain-w) var(--ei-icon-w) minmax(0, 1fr);
-            column-gap: var(--rec-row-gap); row-gap: 1px; align-items: baseline;
-        }
-        #eiPanel .ei-urow.is-flat { grid-template-columns: var(--ei-gain-w) minmax(0, 1fr); }
-        #eiPanel .ei-urow.is-flat .ei-uname,
-        #eiPanel .ei-urow.is-flat .ei-ustat { grid-column: 2; }
-        /* "Show Coverage" off: the gain has no second line beside it any more,
-           so it centres across the whole row instead of riding the name's line. */
-        #eiPanel .ei-urow.no-cov .ei-ugain { grid-row: 1 / span 2; align-self: center; }
-        #eiPanel .ei-urow:last-child { border-bottom: none; }
-        #eiPanel .ei-urow:hover { background: #262626; }
-        /* Gain (line 1, left) and its coverage (line 2, left) share the column;
-           the name and the stat line share the wide one. */
-        #eiPanel .ei-ugain { grid-column: 1; text-align: right;
-            font-size: 11px; font-weight: bold; font-variant-numeric: tabular-nums; }
-        #eiPanel .ei-ucov { grid-column: 1; text-align: right;
-            font-size: 9px; color: var(--rec-fg-3); opacity: 0.55;
-            font-variant-numeric: tabular-nums; }
-        /* Potential icon slot: centred across both lines and sized to the row's
-           own content height. The art is portrait (180×230), so the image is
-           scaled to FIT the slot (max-width/max-height, no object-fit: cover) —
-           never cropped, letterboxed inside the slot instead. */
-        #eiPanel .ei-icon {
-            grid-column: 2; grid-row: 1 / span 2; align-self: center;
-            width: var(--ei-icon-w); height: var(--ei-icon-h);
-            display: flex; align-items: center; justify-content: center;
-        }
-        #eiPanel .ei-icon img {
-            display: block; max-width: 100%; max-height: 100%; width: auto; height: auto;
-            border-radius: 1px; background: #2a2a2a;
-        }
-        #eiPanel .ei-icon img.is-failed { opacity: 0; }
-        #eiPanel .ei-uname { grid-column: 3; min-width: 0; font-size: 11px; color: var(--rec-fg-2);
-            overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        #eiPanel .ei-ustat { grid-column: 3; min-width: 0; overflow: hidden; text-overflow: ellipsis;
-            white-space: nowrap; font-size: 10px; color: var(--rec-fg-3);
-            /* Support text, not a second row: one dimmer step than the name so
-               the eye lands on gain and name. */
-            opacity: 0.75; }
-        #eiPanel .ei-ustat b { color: var(--rec-fg-2); font-weight: normal; font-variant-numeric: tabular-nums; }
-        #eiPanel .ei-unit { font-size: 9px; color: var(--rec-fg-3); }
-        #eiPanel .ei-uempty { padding: 14px 10px; text-align: center; font-size: 10px;
-            font-style: italic; color: var(--rec-fg-3); }
-        /* Sub-header bars are 26px in all three tabs: Record's .rec-sec-head,
-           the Emblems table's .ei-th and both of Effect Impact's levels. The
-           team divider carried its own 14px+6px padding and ran 32px — the one
-           sub-header that broke the line — so the gap above it is a margin now
-           and the bar itself is the usual 26px. */
-        #eiPanel .ei-team-h { display: flex; align-items: center; gap: 8px; margin: 14px 0 10px;
-            padding: 7px 8px; min-height: 26px; box-sizing: border-box;
-            font-size: 10px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;
-            color: var(--rec-fg-3); border-bottom: 1px solid var(--rec-line-soft); }
-        /* Packed grids (disc cards, team-wide buckets): three columns packed
-           shortest-first by eiPackColumns(), so a tall card does not leave a
-           hole beside it the way a row-bound grid does. The grid here only lays
-           the columns out; the cards themselves live inside .ei-pack-col. */
-        #eiPanel .ei-pack {
-            display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-            gap: 10px; align-items: start;
-        }
-        #eiPanel .ei-pack-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-        #eiPanel .ei-disc-card .rec-col-head { gap: 10px; }
-        /* Talent fold (Effect Impact): the talent's header is one more row of
-           the card's list, not a section bar — same 30px row, same 11px name
-           and right-aligned gain, same second line — so a character's talents
-           read like the effects around them. Only the caret (leading) and the
-           body's one-level step mark the fold. */
-        #eiPanel .ei-talent-head {
-            position: relative;
-            width: 100%; margin: 0; padding: 4px 8px;
-            text-align: left; font: inherit; color: inherit;
-            -webkit-appearance: none; appearance: none;
-            border: 0; border-bottom: 1px solid #262626;
-            cursor: pointer;
-        }
-        #eiPanel .ei-talent-head:hover { background: #262626; }
-        #eiPanel .ei-talent-head:focus-visible { outline: 1px solid #555; outline-offset: -1px; }
-        #eiPanel .ei-talent.is-open > .ei-talent-head { background: #232323; }
-        /* Open fold: the header's own percentage steps aside — the rows it
-           unfolds carry the per-effect numbers, and the talent's whole share is
-           what the closed header summarises. Its coverage goes with it for the
-           same reason. Both hidden by visibility, not display, so the columns
-           keep their width and the open header stays in line with every row.
-           Pure CSS, so the click handler needs no extra bookkeeping. */
-        #eiPanel .ei-talent.is-open > .ei-talent-head .ei-ugain,
-        #eiPanel .ei-talent.is-open > .ei-talent-head .ei-ucov { visibility: hidden; }
-        /* The caret sits in the row's left gutter, so the header's gain and name
-           keep exactly the columns every other row uses. */
-        #eiPanel .ei-talent-chev {
-            position: absolute; left: 0; top: 10px;
-            width: 7px; text-align: center;
-            font-size: 8px; line-height: 1; color: var(--rec-fg-3);
-        }
-        #eiPanel .ei-talent-body { display: none; }
-        #eiPanel .ei-talent.is-open .ei-talent-body { display: block; }
-        /* The talent's own rows step in one level under their header — a step
-           past the header's name (8px row padding + 8px caret + the 7px gap),
-           so the child list reads as nested. */
-        #eiPanel .ei-talent-body .ei-urow { padding-left: 26px; }
-        #eiPanel .ei-talent-body .ei-urow:last-child { border-bottom: 1px solid #262626; }
-        /* A fold body row whose title became its reading is ONE line (the fold's
-           header already names the group), so the value keeps the stat line's
-           non-bold tabular treatment in the name slot and the row is not padded
-           out to the two-line height — a nested list of readings sits tighter
-           than the rows above it. */
-        #eiPanel .ei-fold-child { min-height: 24px; }
-        /* With coverage on the row grows to two lines (counter under the gain);
-           the reading stays on the gain's line instead of being pushed below
-           it by the auto-placement cursor. */
-        #eiPanel .ei-fold-child .ei-uname { grid-row: 1; }
-        #eiPanel .ei-fold-child .ei-uname b { font-weight: normal; font-variant-numeric: tabular-nums; }
-
-        /* ── Emblems Comparison panel ──
-           Same board language as the Record tab: three character columns on
-           #1c1c1c with 2px corners, a single 24px control bar, 9-10px uppercase
-           micro-labels and hairline rows. The comparison stays a table (so the
-           ×1/×2/×3 gain columns keep one right edge) and keeps every row it had
-           — only the chrome changed. */
-        #ecPanel {
-            display: none; flex: 1; flex-direction: column; overflow: hidden;
-            background: #1a1a1a;
-        }
-        #ecPanel.visible { display: flex; }
-        .ec-note { font-size: 10px; color: var(--rec-fg-3); font-style: italic; }
-
-        /* Tier picker: a segmented group of the topbar's own buttons. */
-        .ec-seg { display: inline-flex; flex-shrink: 0; }
-        .ec-seg .rec-btn { border-radius: 0; margin-left: -1px; padding: 0 9px; }
-        .ec-seg .rec-btn:first-child { border-radius: 2px 0 0 2px; margin-left: 0; }
-        .ec-seg .rec-btn:last-child { border-radius: 0 2px 2px 0; }
-        .ec-seg .rec-btn.is-on { position: relative; z-index: 1; }
-
-        /* ── Pinned base stats (Emblems Comparison) ──────────────────────────
-           Base column: the droplist that decides how many copies of a line sit
-           in the comparison's baseline; a pinned row is tinted so the table
-           reads "measured against these". */
-        .ec-base-th { width: 40px; }
-        .ec-base-td { width: 40px; }
-        .ec-base-td { padding-top: 0; padding-bottom: 0; }
-        /* Plain text, not a chip: the count reads like the number beside it and
-           clicking it opens the ×1/×2/×3 droplist. */
-        .ec-base-sel {
-            appearance: none; -webkit-appearance: none;
-            background: transparent; border: 0; border-radius: 0;
-            color: #cfcfcf; font-family: inherit; font-size: 11px;
-            height: 18px; min-width: 28px; padding: 0 2px; margin: 0;
-            text-align: center; text-align-last: center; cursor: pointer;
-            overflow: visible;
-        }
-        .ec-base-sel:hover { color: #ffffff; }
-        .ec-base-sel option { background: #242424; color: #cfcfcf; }
-        /* Dry status text, pushed to the right of the bar. */
-        .ec-loading { margin-left: auto; font-size: 11px; color: #8f8f8f; display: none; }
-        .ec-loading.is-on { display: inline; }
-        .ec-table td, .ec-table th { font-variant-numeric: tabular-nums; }
-
-        /* Rarity dropdown, sized to match .rec-btn. */
-        .ec-rarity-sel {
-            height: 24px; padding: 0 6px; flex-shrink: 0;
-            background: #222; color: var(--rec-fg-2);
-            border: 1px solid var(--rec-line); border-radius: 2px;
-            font-family: inherit; font-size: 10px; text-transform: uppercase;
-            letter-spacing: 1px; outline: none; cursor: pointer;
-        }
-        .ec-rarity-sel:hover { background: #2a2a2a; border-color: #555; color: var(--rec-fg); }
-        .ec-rarity-sel option { background: #242424; color: #ddd; }
-
-        /* Row options follow the tier/rarity controls in the flow; the menu is
-           anchored to this group, not to the bar's right edge. */
-        .ec-cols-wrap { position: relative; display: flex; align-items: center; gap: 8px; }
-        .ec-cols-menu {
-            position: absolute; right: 0; top: calc(100% + 4px); z-index: 50;
-            background: #242424; border: 1px solid var(--rec-line); border-radius: 2px;
-            padding: 6px 10px; display: none; min-width: 92px;
-            box-shadow: 0 6px 18px rgba(0,0,0,.55);
-        }
-        .ec-cols-menu label {
-            display: flex; align-items: center; gap: 6px;
-            font-size: 10px; color: var(--rec-fg-2); padding: 3px 0;
-            cursor: pointer; white-space: nowrap; letter-spacing: 0.5px;
-        }
-        .ec-cols-menu input[type=checkbox] { accent-color: #6a9fd8; }
-
-        .ec-tables {
-            display: flex; gap: 10px; align-items: flex-start;
-            padding: 12px 14px 20px;
-        }
-        .ec-table-col {
-            flex: 1 1 0; min-width: 280px;
-            display: flex; flex-direction: column;
-            background: #1c1c1c; border: 1px solid var(--rec-line-soft);
-            border-radius: 2px; overflow: hidden;
-        }
-
-        /* Column head is the Record tab's own .rec-col-head (portrait 60px,
-           13px bold name, element tint) so every tab shows an identical header.
-           The scope control takes the slot Record's header stepper fills — the
-           column's right edge inside the head padding — so both tabs' controls
-           end on the same vertical line. Its label is body text, not a
-           micro-label: mixed case, no tracking, the EFFECTS rows' size. */
-        .ec-scope-btn {
-
-            margin-left: auto; flex-shrink: 0; height: 20px; padding: 0 6px;
-            background: #222; border: 1px solid var(--rec-line); border-radius: 2px;
-            /* Reads as a row label, not a chip: the EFFECTS list's own 11px
-               regular text (.ei-uname), just lifted enough to sit on the tint. */
-            color: #cfcfcf; font-family: inherit; font-size: 11px;
-            font-weight: normal;
-            text-transform: none; letter-spacing: 0;
-            outline: none; cursor: pointer; white-space: nowrap;
-            transition: background 0.1s, color 0.1s, border-color 0.1s;
-        }
-        .ec-scope-btn:hover { background: #2a2a2a; border-color: #555; color: var(--rec-fg); }
-        .ec-scope-btn:focus-visible { outline: 2px solid var(--rec-focus); outline-offset: 1px; }
-
-        /* Table: micro-label header bar, hairline rows, numbers on one edge. */
-        .ec-table-col .ei-table {
-            width: 100%; font-size: 11px; min-width: 0;
-            table-layout: fixed; border-spacing: 0;
-            /* Separate borders, not collapsed: with border-collapse the shared
-               hairline is halved, so the header bar painted 25.5px and every row
-               under it sat half a pixel above Record's. Here the header's own
-               1px border is inside its box and the bar is exactly Record's 26px,
-               rows start at the same y. The row hairlines move to the cells
-               (a `tr` border does not paint in separate mode). */
-            border-collapse: separate;
-            /* The global `table { margin-top: 4px }` (index.html:256, for the
-               analytics tables) put a 4px strip of column background between the
-               character head and this table's header, so Emblems' sub-header and
-               every row under it sat 4px lower than Record's. */
-            margin-top: 0;
-        }
-        .ec-table-col thead { position: sticky; top: 0; z-index: 2; }
-        /* Header bar is Record's section head: 10px/700, 0.5px tracking, 7px 8px
-           padding. No line-height or height override — inside a collapsed table
-           border the cell then paints 25px of background plus the shared 1px
-           hairline, which is exactly Record's 26px bar (an 11.5px line box made
-           it paint 26px + border and pushed every row down 1px). */
-        .ec-table-col .ei-th {
-            padding: 7px 8px; text-align: right;
-            background: #1e1e1e; border-bottom: 1px solid var(--rec-line-soft);
-            color: var(--rec-fg-3); font-size: 10px; font-weight: bold;
-            text-transform: uppercase; letter-spacing: 0.5px;
-        }
-        .ec-table-col .ei-th-name { text-align: left; width: 100%; }
-        /* The subsection title edge, same as .rec-sec-head's: only on the first
-           cell, so it reads as one bar rather than a line before each column. */
-        .ec-table-col .ei-th:first-child { box-shadow: inset 2px 0 0 #3f3f3f; }
-        /* Fixed widths: a gain column never resizes as its numbers change, so
-           the table stops jumping while it recomputes. */
-        .ec-table-col .ei-th-num, .ec-table-col .ei-td-num { white-space: nowrap; width: 64px; }
-        .ec-table-col .ec-base-th, .ec-table-col .ec-base-td { width: 40px; }
-        /* A pinned row shows a droplist where an unpinned one has nothing —
-           strip the cell padding so the row keeps the same height either way. */
-        .ec-table-col .ei-row .ec-base-td,
-        .ec-table-col .ei-row .ec-base-td select { padding-top: 0; padding-bottom: 0; }
-        .ec-table-col .ei-row {
-            background: var(--rec-row);
-            transition: background 0.08s;
-        }
-        .ec-table-col .ei-row:hover { background: #262626; }
-        /* Rows are tight: one 11px line with 5px of air above and below (24px
-           with the hairline) against the header's 26px block. The header is
-           left alone — it is the label row, not a data row. */
-        .ec-table-col .ei-td {
-            padding: 5px 8px; vertical-align: middle;
-            color: var(--rec-fg-2); overflow-wrap: break-word;
-            border-bottom: 1px solid #262626;
-        }
-        .ec-table-col .ei-row:last-child .ei-td { border-bottom: none; }
-        .ec-table-col .ei-td-name { white-space: normal; }
-        .ec-table-col .ei-td-num {
-            text-align: right; white-space: nowrap; color: var(--rec-fg);
-            font-weight: bold; font-variant-numeric: tabular-nums;
-        }
-        /* Value after the effect name: Record's granted-bonus green. */
-        .ec-table-col .ei-val {
-            color: var(--rec-pos); font-size: 10px;
-            font-variant-numeric: tabular-nums;
-        }
-        .ec-table-col .ei-empty-row {
-            padding: 14px 10px; text-align: center; color: var(--rec-fg-3);
-            font-size: 10px; font-style: italic;
-        }
-        /* Faint bg tint by the line's lowest emblem tier (90 closest to base) */
-        /* Tier wash (Show colors): the tint is keyed off the *lowest* tier a
-           line can roll on, so a 70/80/90 line is untinted, an 80+90 line
-           reads as 80, and only 90-exclusive lines get the 90 tint. Give the
-           two tiers different weight — a cool wash plus a 2px left edge marker
-           for 80 (the same edge idiom the Record tab uses), a faint neutral
-           lift for 90 — so the two are actually tellable apart at a glance. */
-        .ec-table-col tr.ec-tier-80 {
-            background: #222c2d; box-shadow: inset 2px 0 0 #4d7d7d;
-        }
-        .ec-table-col tr.ec-tier-90 {
-            background: #262626; box-shadow: inset 2px 0 0 #3d3d3d;
-        }
-        .ec-table-col tr.ec-tier-80:hover { background: #2a3637; }
-        .ec-table-col tr.ec-tier-90:hover { background: #2c2c2c; }
-        .ec-table-col .ei-td-stat { text-align: center; }
-
-        /* ── Crit Distribution card ── */
-        .cd-summary {
-            display: flex; gap: 20px; padding: 8px 4px 10px;
-            border-bottom: 1px solid #2c2c2c; margin-bottom: 8px;
-            font-size: 12px; color: #aaa; flex-wrap: wrap;
-        }
-        .cd-summary-item strong { font-weight: 600; }
-        .cd-table {
-            width: 100%; border-collapse: collapse; font-size: 12px;
-        }
-        .cd-th {
-            padding: 5px 8px; text-align: left; color: #777;
-            font-weight: normal; border-bottom: 1px solid #333;
-            font-size: 11px;
-        }
-        .cd-th-pct { width: 90px; }
-        .cd-th-dmg { text-align: right; }
-        .cd-th-vs  { text-align: right; width: 90px; }
-        .cd-td {
-            padding: 4px 8px; border-bottom: 1px solid #252525;
-            color: #bbb;
-        }
-        .cd-td-dmg { text-align: right; font-variant-numeric: tabular-nums; }
-        .cd-td-vs  { text-align: right; font-size: 11px; }
-        .cd-td-expected { color: #ddd; font-weight: 600; }
-        .cd-row-expected td { color: #ddd; background: #222; }
-        .cd-bar-wrap {
-            display: flex; align-items: center; gap: 6px;
-            padding: 10px 4px 4px; margin-top: 6px;
-        }
-        .cd-bar-label { font-size: 9px; color: #555; white-space: nowrap; }
-        .cd-bar-track {
-            flex: 1; height: 6px; position: relative;
-            background: #2a2a2a; border-radius: 3px; overflow: visible;
-        }
-        .cd-bar-fill {
-            height: 100%; border-radius: 3px;
-            transition: width 0.2s;
-        }
-        .cd-bar-marker {
-            position: absolute; top: -3px; width: 2px; height: 12px;
-            background: #fff; border-radius: 1px;
-            transform: translateX(-1px);
-        }
-        .cd-bar-label-marker {
-            position: absolute; top: -16px;
-            transform: translateX(-50%);
-            font-size: 9px; font-weight: 600; white-space: nowrap;
-        }
-        .cd-row-actual td { border-bottom: 1px solid #3a3a3a; background: #1e1e1e; }
-        .cd-bar-tick {
-            position: absolute; top: -1px; width: 1px; height: 8px;
-            background: #444; transform: translateX(-0.5px);
-        }
-
-        /* ── Quick-swap buttons ── */
-        #quickSwap {
-            position: fixed; bottom: 12px; left: 12px; z-index: 100;
-            display: flex; flex-direction: column; gap: 6px;
-        }
-        .qs-btn {
-            padding: 6px 14px; border: 1px solid #333; border-radius: 5px;
-            background: #1a1a1a; color: #555; font-size: 12px; cursor: pointer;
-            user-select: none; transition: background 0.12s, color 0.12s, border-color 0.12s;
-            white-space: nowrap; text-align: center; text-decoration: none;
-        }
-        .qs-btn:hover { background: #222; color: #888; border-color: #444; }
-        /* Both tab buttons off (the default) hides the whole stack; the console
-           helpers enableEmblemsTab() / enableAscensionTab() flip these. */
-        .qs-btn.qs-off, #quickSwap.qs-off { display: none; }
-    </style>
+    <link rel="stylesheet" href="styles/base.css">
+    <link rel="stylesheet" href="styles/analytics.css">
+    <link rel="stylesheet" href="styles/dmgcalc.css">
+    <link rel="stylesheet" href="styles/record.css">
+    <link rel="stylesheet" href="styles/impact.css">
 </head>
 <body>
 <div class="app-layout">
@@ -1882,48 +19,44 @@
     <div class="sidebar sidebar-left" id="sidebar">
         <div class="sidebar-section">
             <div class="sidebar-label">Controls</div>
-            <button id="autoClearBtn" onclick="toggleAutoClear()">Auto Clear</button>
-            <select id="savedLogFilter" onchange="onSavedLogChange()">
+            <button id="autoClearBtn">Auto Clear</button>
+            <select id="savedLogFilter">
                 <option value="">Live</option>
             </select>
-            <button id="saveLogBtn" onclick="saveLog()">Save Log</button>
-            <button class="clear-btn" id="clearLogBtn" onclick="clearLog()">Clear Log</button>
-            <button id="lastRunBtn" onclick="lastRun()">Last Run</button>
+            <button id="saveLogBtn">Save Log</button>
+            <button class="clear-btn" id="clearLogBtn">Clear Log</button>
+            <button id="lastRunBtn">Last Run</button>
         </div>
         <div class="sidebar-section" id="sidebarFilters">
             <div class="sidebar-label">Filters</div>
             <div class="sidebar-btn-row" id="logTypeRow">
-                <button class="type-filter-btn active" data-type="Hit" onclick="toggleTypeFilter(this)">Hits</button>
-                <button class="type-filter-btn" data-type="Buff" onclick="toggleTypeFilter(this)">Buffs</button>
-                <button class="type-filter-btn" data-type="Effect" onclick="toggleTypeFilter(this)">Effects</button>
-                <button class="type-filter-btn active" data-type="Skill Cast" onclick="toggleTypeFilter(this)">Skill Casts</button>
+                <button class="type-filter-btn active" data-type="Hit">Hits</button>
+                <button class="type-filter-btn" data-type="Buff">Buffs</button>
+                <button class="type-filter-btn" data-type="Effect">Effects</button>
+                <button class="type-filter-btn active" data-type="Skill Cast">Skill Casts</button>
             </div>
             <div id="eiSearchBlock" class="hidden">
-                <input type="text" id="eiSearchInput" placeholder="Search" oninput="eiOnSearchInput()" autocomplete="off" spellcheck="false">
+                <input type="text" id="eiSearchInput" placeholder="Search" autocomplete="off" spellcheck="false">
                 <div class="sidebar-ei-chips hidden" id="eiZeroGainWrap">
-                    <button class="ei-src-chip ei-chip-src" id="eiZeroGainBtn" onclick="eiToggleZeroGain()" title="Show/hide effects that contribute 0% damage gain">Show 0% gain effects</button>
+                    <button class="ei-src-chip ei-chip-src" id="eiZeroGainBtn" title="Show/hide effects that contribute 0% damage gain">Show 0% gain effects</button>
                 </div>
             </div>
-            <!-- Shared by the Log tab and the Dmg Calc / Effect Impact / Analytics
-                 tabs — one filter state (filterCore.js) drives both domains. -->
-            <select id="charFilter" onchange="onCharFilterChange()">
+            <select id="charFilter">
                 <option value="">All Characters</option>
             </select>
-            <select id="skillFilter" onchange="onSkillFilterChange()">
+            <select id="skillFilter">
                 <option value="">All Skills</option>
             </select>
-            <select id="damageTypeFilter" onchange="onDamageTypeFilterChange()">
+            <select id="damageTypeFilter">
                 <option value="">All Damage Types</option>
             </select>
-            <select id="defenderFilter" onchange="onDefenderFilterChange()">
+            <select id="defenderFilter">
                 <option value="">All Defenders</option>
             </select>
         </div>
         <div class="sidebar-section hidden" id="sidebarEiFilters">
             <div class="sidebar-label">Sources</div>
-            <div class="sidebar-ei-chips" id="eiFilterChips">
-                <!-- rendered by effectImpact.js -->
-            </div>
+            <div class="sidebar-ei-chips" id="eiFilterChips"></div>
         </div>
     </div>
     <div class="flex-spacer"></div>
@@ -1933,12 +66,12 @@
 
         <div class="top-row">
             <div class="tab-bar">
-                <button class="tab-btn active" id="tabLog" onclick="switchTab('log')">Log</button>
-                <button class="tab-btn" id="tabAnalytics" onclick="switchTab('analytics')">Analytics</button>
-                <button class="tab-btn" id="tabDmgCalc" onclick="switchTab('dmgcalc')">Dmg Calc</button>
-                <button class="tab-btn" id="tabEffectImpact" onclick="switchTab('effectimpact')">Effect Impact</button>
-                <button class="tab-btn" id="tabEmblemsComp" onclick="switchTab('emblemscomp')">Emblems</button>
-                <button class="tab-btn" id="tabRecord" onclick="switchTab('record')">Record</button>
+                <button class="tab-btn active" id="tabLog" data-tab="log">Log</button>
+                <button class="tab-btn" id="tabAnalytics" data-tab="analytics">Analytics</button>
+                <button class="tab-btn" id="tabDmgCalc" data-tab="dmgcalc">Dmg Calc</button>
+                <button class="tab-btn" id="tabEffectImpact" data-tab="effectimpact">Effect Impact</button>
+                <button class="tab-btn" id="tabEmblemsComp" data-tab="emblemscomp">Emblems</button>
+                <button class="tab-btn" id="tabRecord" data-tab="record">Record</button>
             </div>
             <div class="stats" id="stats"></div>
         </div>
@@ -1947,9 +80,9 @@
             <div class="search-bar" id="searchBar">
                 <input type="text" id="searchInput" placeholder="Search events… (Ctrl+F)" autocomplete="off" spellcheck="false">
                 <span class="search-count" id="searchCount"></span>
-                <button onclick="navigateSearch(-1)" title="Previous (Shift+Enter)">▲</button>
-                <button onclick="navigateSearch(1)" title="Next (Enter)">▼</button>
-                <button class="close-btn" onclick="closeSearch()" title="Close (Esc)">✕</button>
+                <button id="searchPrevBtn" title="Previous (Shift+Enter)">▲</button>
+                <button id="searchNextBtn" title="Next (Enter)">▼</button>
+                <button class="close-btn" id="searchCloseBtn" title="Close (Esc)">✕</button>
             </div>
             <div class="scroll-container" id="scrollContainer">
                 <div class="scroll-spacer" id="scrollSpacer"></div>
@@ -1965,20 +98,20 @@
                     <h3>Damage Share</h3>
                     <div class="chart-controls" style="flex-wrap:wrap; row-gap:6px;">
                         <label>Group by:</label>
-                        <select id="dsGroupBy" onchange="Analytics.refreshDmgShareChart()">
+                        <select id="dsGroupBy">
                             <option value="char">Character</option>
                             <option value="dmgtype">Damage Type</option>
                         </select>
 
                         <label style="margin-left:8px">Granularity:</label>
-                        <select id="dsGranularity" onchange="Analytics.refreshDmgShareChart()">
+                        <select id="dsGranularity">
                             <option value="none">—</option>
                             <option value="skill">› Skill</option>
                             <option value="hit">› Skill › Hit #</option>
                         </select>
 
                         <label style="margin-left:8px">Metric:</label>
-                        <select id="dsMetric" onchange="Analytics.refreshDmgShareChart()">
+                        <select id="dsMetric">
                             <option value="dmg">Damage</option>
                             <option value="multiplier">Total MV</option>
                             <option value="singlemv">Base MV</option>
@@ -1989,22 +122,22 @@
 
                         <div style="width:100%; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
                             <label>Filter char:</label>
-                            <select id="dsFilterChar" onchange="Analytics.refreshDmgShareChart()">
+                            <select id="dsFilterChar">
                                 <option value="">All</option>
                             </select>
 
                             <label style="margin-left:8px">Filter type:</label>
-                            <select id="dsFilterType" onchange="Analytics.refreshDmgShareChart()">
+                            <select id="dsFilterType">
                                 <option value="">All</option>
                             </select>
 
                             <label style="margin-left:8px">Filter defender:</label>
-                            <select id="dsFilterDefender" onchange="Analytics.refreshDmgShareChart()">
+                            <select id="dsFilterDefender">
                                 <option value="">All</option>
                             </select>
 
                             <label style="margin-left:8px">Sort by:</label>
-                            <select id="dsSort" onchange="Analytics.refreshDmgShareChart()">
+                            <select id="dsSort">
                                 <option value="value">Metric</option>
                                 <option value="char">Character</option>
                                 <option value="dmgtype">Damage Type</option>
@@ -2023,48 +156,48 @@
                     <h3>Metrics Table</h3>
                     <div class="chart-controls" style="flex-wrap:wrap; row-gap:6px;">
                         <label>Group by:</label>
-                        <select id="mtGroupBy" onchange="Analytics.refreshMetricsTable()">
+                        <select id="mtGroupBy">
                             <option value="char">Character</option>
                             <option value="dmgtype">Damage Type</option>
                         </select>
 
                         <label style="margin-left:8px">Granularity:</label>
-                        <select id="mtGranularity" onchange="Analytics.refreshMetricsTable()">
+                        <select id="mtGranularity">
                             <option value="none">—</option>
                             <option value="skill">› Skill</option>
                             <option value="hit">› Skill › Hit #</option>
                         </select>
 
                         <label style="margin-left:8px">Filter char:</label>
-                        <select id="mtFilterChar" onchange="Analytics.refreshMetricsTable()">
+                        <select id="mtFilterChar">
                             <option value="">All</option>
                         </select>
 
                         <label style="margin-left:8px">Filter type:</label>
-                        <select id="mtFilterType" onchange="Analytics.refreshMetricsTable()">
+                        <select id="mtFilterType">
                             <option value="">All</option>
                         </select>
 
                         <label style="margin-left:8px">Filter defender:</label>
-                        <select id="mtFilterDefender" onchange="Analytics.refreshMetricsTable()">
+                        <select id="mtFilterDefender">
                             <option value="">All</option>
                         </select>
 
                         <label style="margin-left:8px">Sort name by:</label>
-                        <select id="mtSort" onchange="Analytics.refreshMetricsTable()">
+                        <select id="mtSort">
                             <option value="char">Character</option>
                             <option value="dmgtype">Damage Type</option>
                             <option value="skill">Skill Name</option>
                         </select>
 
                         <div class="mt-check-row">
-                            <label class="mt-cb-btn"><input type="checkbox" class="mt-cb" value="dmg" checked onchange="Analytics.refreshMetricsTable()"> Damage</label>
-                            <label class="mt-cb-btn"><input type="checkbox" class="mt-cb" value="multiplier" checked onchange="Analytics.refreshMetricsTable()"> Total MV</label>
-                            <label class="mt-cb-btn"><input type="checkbox" class="mt-cb" value="singlemv" onchange="Analytics.refreshMetricsTable()"> Base MV</label>
-                            <label class="mt-cb-btn"><input type="checkbox" class="mt-cb" value="hits" checked onchange="Analytics.refreshMetricsTable()"> Hit Count</label>
-                            <label class="mt-cb-btn"><input type="checkbox" class="mt-cb" value="energyCharge" onchange="Analytics.refreshMetricsTable()"> Total Energy</label>
-                            <label class="mt-cb-btn"><input type="checkbox" class="mt-cb" value="singleec" onchange="Analytics.refreshMetricsTable()"> Hit Energy</label>
-                            <label class="mt-cb-btn"><input type="checkbox" class="mt-cb" value="mvTypePerSec" checked onchange="Analytics.refreshMetricsTable()"> MV * type / s</label>
+                            <label class="mt-cb-btn"><input type="checkbox" class="mt-cb" value="dmg" checked> Damage</label>
+                            <label class="mt-cb-btn"><input type="checkbox" class="mt-cb" value="multiplier" checked> Total MV</label>
+                            <label class="mt-cb-btn"><input type="checkbox" class="mt-cb" value="singlemv"> Base MV</label>
+                            <label class="mt-cb-btn"><input type="checkbox" class="mt-cb" value="hits" checked> Hit Count</label>
+                            <label class="mt-cb-btn"><input type="checkbox" class="mt-cb" value="energyCharge"> Total Energy</label>
+                            <label class="mt-cb-btn"><input type="checkbox" class="mt-cb" value="singleec"> Hit Energy</label>
+                            <label class="mt-cb-btn"><input type="checkbox" class="mt-cb" value="mvTypePerSec" checked> MV * type / s</label>
                         </div>
                     </div>
                     <table class="mt-table" id="metricsTable"></table>
@@ -2075,39 +208,38 @@
                     <h3>Buff / Effect Presence on Hits</h3>
                     <div class="chart-controls" style="flex-wrap:wrap; row-gap:6px;">
                         <label>View by:</label>
-                        <select id="bpViewBy" onchange="Analytics.onBpViewByChange()">
+                        <select id="bpViewBy">
                             <option value="buff" selected>Buff / Effect</option>
                             <option value="skill">Skill Hit</option>
                         </select>
 
                         <label style="margin-left:8px">Pick:</label>
                         <div class="bp-pick" id="bpPick">
-                            <button type="button" class="bp-pick-btn" id="bpPickBtn" onclick="Analytics.onBpPickToggle(event)">
+                            <button type="button" class="bp-pick-btn" id="bpPickBtn">
                                 <span class="bp-pick-label bp-pick-placeholder" id="bpPickLabel">— pick one —</span>
                                 <span class="bp-pick-caret">▾</span>
                             </button>
                             <div class="bp-pick-panel" id="bpPickPanel">
-                                <input type="text" class="bp-pick-search" id="bpPickSearch" placeholder="Search…"
-                                       autocomplete="off" oninput="Analytics.onBpPickSearch()" onkeydown="Analytics.onBpPickKey(event)">
+                                <input type="text" class="bp-pick-search" id="bpPickSearch" placeholder="Search…" autocomplete="off">
                                 <div class="bp-pick-list" id="bpPickList"></div>
                             </div>
                         </div>
 
                         <label style="margin-left:8px">Show:</label>
-                        <button id="bpToggleAB" class="bp-src-btn" data-src="attackerBuffs" onclick="Analytics.onBpSrcToggle(this)" style="padding:4px 10px;border:1px solid #444;border-radius:4px;background:#2a2a2a;color:#6a9fd8;font-size:12px;cursor:pointer;opacity:0.45;transition:opacity .15s">Att. Buffs</button>
-                        <button id="bpToggleAE" class="bp-src-btn" data-src="attackerEffects" onclick="Analytics.onBpSrcToggle(this)" style="padding:4px 10px;border:1px solid #444;border-radius:4px;background:#2a2a2a;color:#d4a84b;font-size:12px;cursor:pointer;opacity:1;transition:opacity .15s">Att. Effects</button>
-                        <button id="bpToggleDB" class="bp-src-btn" data-src="defenderBuffs" onclick="Analytics.onBpSrcToggle(this)" style="padding:4px 10px;border:1px solid #444;border-radius:4px;background:#2a2a2a;color:#c0605a;font-size:12px;cursor:pointer;opacity:0.45;transition:opacity .15s">Def. Buffs</button>
-                        <button id="bpToggleDE" class="bp-src-btn" data-src="defenderEffects" onclick="Analytics.onBpSrcToggle(this)" style="padding:4px 10px;border:1px solid #444;border-radius:4px;background:#2a2a2a;color:#8c4ba0;font-size:12px;cursor:pointer;opacity:1;transition:opacity .15s">Def. Effects</button>
-                        <button id="bpToggleAA" class="bp-src-btn" data-src="attackerAttrDict" onclick="Analytics.onBpSrcToggle(this)" style="padding:4px 10px;border:1px solid #444;border-radius:4px;background:#2a2a2a;color:#5abf8a;font-size:12px;cursor:pointer;opacity:1;transition:opacity .15s">Att. Attrs</button>
-                        <button id="bpToggleDA" class="bp-src-btn" data-src="defenderAttrDict" onclick="Analytics.onBpSrcToggle(this)" style="padding:4px 10px;border:1px solid #444;border-radius:4px;background:#2a2a2a;color:#bf855a;font-size:12px;cursor:pointer;opacity:1;transition:opacity .15s">Def. Attrs</button>
+                        <button id="bpToggleAB" class="bp-src-btn" data-src="attackerBuffs" style="padding:4px 10px;border:1px solid #444;border-radius:4px;background:#2a2a2a;color:#6a9fd8;font-size:12px;cursor:pointer;opacity:0.45;transition:opacity .15s">Att. Buffs</button>
+                        <button id="bpToggleAE" class="bp-src-btn" data-src="attackerEffects" style="padding:4px 10px;border:1px solid #444;border-radius:4px;background:#2a2a2a;color:#d4a84b;font-size:12px;cursor:pointer;opacity:1;transition:opacity .15s">Att. Effects</button>
+                        <button id="bpToggleDB" class="bp-src-btn" data-src="defenderBuffs" style="padding:4px 10px;border:1px solid #444;border-radius:4px;background:#2a2a2a;color:#c0605a;font-size:12px;cursor:pointer;opacity:0.45;transition:opacity .15s">Def. Buffs</button>
+                        <button id="bpToggleDE" class="bp-src-btn" data-src="defenderEffects" style="padding:4px 10px;border:1px solid #444;border-radius:4px;background:#2a2a2a;color:#8c4ba0;font-size:12px;cursor:pointer;opacity:1;transition:opacity .15s">Def. Effects</button>
+                        <button id="bpToggleAA" class="bp-src-btn" data-src="attackerAttrDict" style="padding:4px 10px;border:1px solid #444;border-radius:4px;background:#2a2a2a;color:#5abf8a;font-size:12px;cursor:pointer;opacity:1;transition:opacity .15s">Att. Attrs</button>
+                        <button id="bpToggleDA" class="bp-src-btn" data-src="defenderAttrDict" style="padding:4px 10px;border:1px solid #444;border-radius:4px;background:#2a2a2a;color:#bf855a;font-size:12px;cursor:pointer;opacity:1;transition:opacity .15s">Def. Attrs</button>
 
                         <label style="margin-left:8px">Character:</label>
-                        <select id="bpFilterChar" onchange="Analytics.onBpViewByChange()">
+                        <select id="bpFilterChar">
                             <option value="">All</option>
                         </select>
 
                         <label style="margin-left:8px">Filter defender:</label>
-                        <select id="bpFilterDefender" onchange="Analytics.onBpViewByChange()">
+                        <select id="bpFilterDefender">
                             <option value="">All</option>
                         </select>
                     </div>
@@ -2121,7 +253,7 @@
                     <h3>Crit Distribution</h3>
                     <div class="chart-controls" style="flex-wrap:wrap; row-gap:6px;">
                         <label>Character:</label>
-                        <select id="cdFilterChar" onchange="Analytics.refreshCritDist()">
+                        <select id="cdFilterChar">
                             <option value="">All</option>
                         </select>
                     </div>
@@ -2134,9 +266,7 @@
         </div>
 
         <div id="dmgCalcPanel">
-            <div class="dc-formula-bar" id="dcFormulaBar">
-                <!-- rendered by renderFormulaBar() -->
-            </div>
+            <div class="dc-formula-bar" id="dcFormulaBar"></div>
             <div class="dc-scroll-wrap">
                 <div class="scroll-container" id="dcScrollContainer">
                     <div class="scroll-spacer" id="dcScrollSpacer"></div>
@@ -2145,26 +275,18 @@
             </div>
         </div>
 
-        <div id="eiPanel">
-            <!-- rendered by effectImpact.js -->
-        </div>
-
-        <div id="ecPanel">
-            <!-- rendered by emblemsComparison.js -->
-        </div>
-
-        <div id="recordPanel">
-            <!-- rendered by record.js -->
-        </div>
+        <div id="eiPanel"></div>
+        <div id="ecPanel"></div>
+        <div id="recordPanel"></div>
 
     </div>
     <div class="flex-spacer"></div>
 
-    <!-- ── Right Sidebar (dmgcalc only) ── -->
+    <!-- ── Right Sidebar (hit-based & record tabs) ── -->
     <div class="sidebar sidebar-right">
         <div class="sidebar-section" id="sidebarDcStats">
             <div class="dc-card">
-                <div class="dc-head">Totals</div>
+                <div class="dc-head" id="dcTotalsHead">Totals</div>
                 <div class="dc-formula-totals" id="dcSidebarTotals">
                     <span>Total Calc: <strong>0</strong></span>
                     <span style="display:block">Total In-Game: <strong>0</strong></span>
@@ -2172,42 +294,26 @@
                     <span style="display:block">DPS: <strong>0</strong></span>
                 </div>
                 <div class="sidebar-btn-row">
-                    <button id="dcDisableAllBtn" onclick="dcDisableAllEffects()">Disable All</button>
-                    <button id="dcEnableAllBtn" onclick="dcEnableAllEffects()">Enable All</button>
+                    <button id="dcDisableAllBtn">Disable All</button>
+                    <button id="dcEnableAllBtn">Enable All</button>
                 </div>
             </div>
             <div class="dc-card">
                 <div class="dc-head">Damage share</div>
-                <div id="dcDamageShare">
-                    <!-- rendered by dcRenderDamageShare(): ring + per-unit ledger -->
-                </div>
+                <div id="dcDamageShare"></div>
             </div>
             <div class="dc-card">
                 <div class="dc-head">Quick toggles</div>
-                <div id="dcCharsList">
-                    <!-- rendered by dcRenderCharList(): wide blade readout, then toggles -->
-                </div>
+                <div id="dcCharsList"></div>
             </div>
             <div class="dc-card">
                 <div class="dc-head">Effects</div>
-                <div class="dc-effects-panel" id="dcEffectsPanel">
-                    <!-- rendered by renderEffectsPanel() -->
-                </div>
+                <div class="dc-effects-panel" id="dcEffectsPanel"></div>
             </div>
         </div>
     </div>
 
-    <script src="tableResolver.js"></script>
-    <script src="dataLoader.js"></script>
-    <script src="filterCore.js"></script>
-    <script src="virtlist.js"></script>
-    <script src="log.js"></script>
-    <script src="analytics.js"></script>
-    <script src="dmgCalc.calc.js"></script>
-    <script src="dmgCalc.ui.js"></script>
-    <script src="effectImpact.js"></script>
-    <script src="emblemsComparison.js"></script>
-    <script src="record.js"></script>
+    <script type="module" src="src/main.js"></script>
 </div>
 <div id="quickSwap">
     <a class="qs-btn emblems" href="/emblems/">Emblems</a>
