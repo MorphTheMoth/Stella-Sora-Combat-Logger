@@ -29,7 +29,8 @@ import {
 } from '../data/recordEffects.js';
 import {
     dcPotLevelInfo, dcSkillLevelInfo, dcCharLevelInfo,
-    dcNoteLevelInfo, dcEnsureNoteLevel, dcDiscLevelInfo, dcSyntheticRecord,
+    dcNoteLevelInfo, dcEnsureNoteLevel, dcDiscLevelInfo,
+    dcDiscEffectiveStatValue, dcRecordBuildLevelInfo, dcSyntheticRecord,
 } from '../engine/levelTables.js';
 import { dcTalentGroupsOf } from '../engine/simulations.js';
 import { EC_UNROLLABLE_IDS } from '../engine/emblems.js';
@@ -50,6 +51,10 @@ import {
     resetCharLevelChange,
     setNoteLevel,
     resetNoteLevelChange,
+    setDiscLevel,
+    resetDiscLevel,
+    setRecordBuildLevel,
+    resetRecordBuildLevel,
     setDiscCopies,
     setDiscHarmony,
     resetDiscCopies,
@@ -76,7 +81,7 @@ const recEmblemOrig = new WeakMap();
 
 // ─── Row model helpers ────────────────────────────────────────────────────────
 function recRowMin(row) {
-    return (row.kind === 'char' || row.kind === 'copies') ? 1 : 0;
+    return (row.kind === 'char' || row.kind === 'copies' || row.kind === 'discLevel' || row.kind === 'buildLevel') ? 1 : 0;
 }
 
 function recRowStep(row) {
@@ -210,6 +215,22 @@ function recDiscLevelRows(index) {
     const info = dcDiscLevelInfo(ctx, index);
     if (!info) return [];
     const rows = [];
+    rows.push({
+        key: `disc-${index}-level`,
+        kind: 'discLevel',
+        discIdx: index,
+        name: 'Level',
+        label: 'Level',
+        edit: info.level ?? 1,
+        base: info.level ?? 1,
+        bonus: 0,
+        change: info.levelChange || 0,
+        max: info.levelMax || 90,
+        editable: !!info.editable,
+        title: info.editable
+            ? `Disc level ${info.level}/${info.levelMax || 90} (logged ${info.levelRec})`
+            : 'Disc level could not be matched to datamine',
+    });
     const starAtk = dcDiscStarAtk(info.discId, info.copies - 1);
     const melodyName = info.melody?.levels?.[Math.max(0, Math.min(info.copies, info.melody.levels.length) - 1)]?.name
         || info.melody?.levels?.[0]?.name || 'Melody';
@@ -257,6 +278,27 @@ function recDiscLevelRows(index) {
         });
     });
     return rows;
+}
+
+function recBuildLevelRow() {
+    const info = dcRecordBuildLevelInfo(ctx);
+    if (!info) return null;
+    const lv = info.level ?? 1;
+    return {
+        key: 'build-level',
+        kind: 'buildLevel',
+        name: 'Record Level',
+        label: 'Record Level',
+        edit: lv,
+        base: lv,
+        bonus: 0,
+        change: info.change || 0,
+        max: info.max || 40,
+        editable: !!info.editable,
+        title: info.editable
+            ? `Record level ${lv}/${info.max} (logged ${info.recordLv})`
+            : 'Record level could not be matched to build stats',
+    };
 }
 
 function recNoteRows(rec) {
@@ -312,6 +354,8 @@ function recBuildRowMap(rec) {
         for (const r of recDiscLevelRows(i)) map.set(r.key, r);
     }
     for (const r of recNoteRows(rec)) map.set(r.key, r);
+    const buildLvl = recBuildLevelRow();
+    if (buildLvl) map.set(buildLvl.key, buildLvl);
     return { map, potLevelSum };
 }
 
@@ -655,23 +699,12 @@ function recFmtStatValue(rec, k, v) {
     return typeof n === 'number' && !Number.isInteger(n) ? +n.toPrecision(8) : n;
 }
 
-function recDiscAtkAt(d, index, copies) {
-    const logged = Number((d?.attrs || {}).Atk);
-    const info = dcDiscLevelInfo(ctx, index);
-    if (!Number.isFinite(logged) || !info) return null;
-    const atk = c => dcDiscStarAtk(info.discId, Math.max(0, (c || 1) - 1)) || 0;
-    return logged + (atk(copies ?? info.copies) - atk(info.copiesRec));
-}
-
 function recDiscStatsHtml(d, index) {
     const rec = recView.rec || getOriginRecord();
-    const atk = recDiscAtkAt(d, index);
-    const loggedAtk = Number((d?.attrs || {}).Atk);
     return Object.entries(d?.attrs || {}).map(([k, v]) => {
-        const isAtk = k === 'Atk';
-        const val = (isAtk && atk != null) ? atk : fmtDiscStat(recFmtStatValue(rec, k, v));
-        const changed = isAtk && atk != null && atk !== loggedAtk;
-        return `<span class="rec-disc-stat${changed ? ' is-changed' : ''}"><span>${esc(recStatLabel(k))}</span><b>${esc(val)}</b></span>`;
+        const eff = dcDiscEffectiveStatValue(ctx, index, k, v);
+        const val = fmtDiscStat(recFmtStatValue(rec, k, eff.value));
+        return `<span class="rec-disc-stat${eff.changed ? ' is-changed' : ''}"><span>${esc(recStatLabel(k))}</span><b>${esc(val)}</b></span>`;
     }).join('');
 }
 
@@ -717,16 +750,41 @@ function recNotesBlock(rec) {
     return `<section class="rec-block"><h3 class="rec-block-title">Notes</h3><div class="rec-sec-body rec-notes-body">${rows.map(recRow).join('')}</div></section>`;
 }
 
-function recBuildBlock(builds) {
+function recBuildItemsHtml(rec, items) {
+    const info = dcRecordBuildLevelInfo(ctx);
+    const deltaAtk = (info && info.editable && info.change !== 0 && info.recStats && info.effStats)
+        ? (info.effStats.atk - info.recStats.atk) : 0;
+    const deltaHp = (info && info.editable && info.change !== 0 && info.recStats && info.effStats)
+        ? (info.effStats.hp - info.recStats.hp) : 0;
+    return items.map(([k, label, raw]) => {
+        const delta = k === 'Atk' ? deltaAtk : (k === 'Hp' ? deltaHp : 0);
+        const val = recFmtStatValue(rec, k, Number(raw) + delta);
+        const changed = delta !== 0;
+        return `<div class="rec-build-row${changed ? ' is-changed' : ''}"><span>${esc(label)}</span><b>${esc(val)}</b></div>`;
+    }).join('');
+}
+
+function recBuildLevelLine(row) {
+    if (!row) return '';
+    const reset = row.change !== 0
+        ? `<button type="button" class="rec-row-reset" data-act="reset" data-row="${row.key}" title="Back to the logged level" aria-label="Reset ${esc(row.name)}">↺</button>`
+        : '<span class="rec-row-reset is-empty" aria-hidden="true"></span>';
+    const body = row.editable === false ? `<span class="rec-disc-lvl-off">off</span>` : reset + recStepper(row);
+    return `<div class="rec-build-lvl${row.change !== 0 ? ' is-changed' : ''}" data-row="${row.key}" title="${esc(recRowTitle(row))}"><span class="rec-build-lvl-name">${esc(row.label)}</span>${body}</div>`;
+}
+
+function recBuildBlock(builds, rec) {
     const uniq = [];
     for (const [nm, items] of builds) {
-        const sig = items.map(([k, v]) => `${k}=${v}`).join('|');
+        const sig = items.map(([k, , v]) => `${k}=${v}`).join('|');
         if (!uniq.some(x => x.sig === sig)) uniq.push({ nm, sig, items });
     }
     if (!uniq.length) return '';
-    return `<section class="rec-block"><h3 class="rec-block-title">Build</h3>`
-        + uniq.map(b => (uniq.length > 1 ? `<div class="rec-block-sub">${esc(b.nm)}</div>` : '')
-            + `<div class="rec-build-grid">${b.items.map(([k, v]) => `<div class="rec-build-row"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>`
+    const lvlLine = recBuildLevelLine(recBuildLevelRow());
+    return `<section class="rec-block rec-build-block"><h3 class="rec-block-title">Build</h3>`
+        + lvlLine
+        + uniq.map((b, idx) => (uniq.length > 1 ? `<div class="rec-block-sub">${esc(b.nm)}</div>` : '')
+            + `<div class="rec-build-grid" data-build-idx="${idx}">${recBuildItemsHtml(rec, b.items)}</div>`
         ).join('') + `</section>`;
 }
 
@@ -929,6 +987,25 @@ function recPatchDiscCards(panel) {
     });
 }
 
+function recPatchBuildBlock(panel) {
+    const rec = recView.rec || getOriginRecord();
+    if (!rec) return;
+    const grids = panel.querySelectorAll('.rec-build-block .rec-build-grid');
+    if (!grids.length) return;
+    const uniq = [];
+    for (const ch of (rec.chars || [])) {
+        const items = Object.entries(ch.build || {}).map(([k, v]) => [k, recStatLabel(k), v]);
+        if (!items.length) continue;
+        const sig = items.map(([k, , v]) => `${k}=${v}`).join('|');
+        if (!uniq.some(x => x.sig === sig)) uniq.push(items);
+    }
+    grids.forEach((grid, i) => {
+        if (!uniq[i]) return;
+        const html = recBuildItemsHtml(rec, uniq[i]);
+        if (grid.innerHTML !== html) grid.innerHTML = html;
+    });
+}
+
 function recPatchAll(panel) {
     const rec = recView.rec || getOriginRecord();
     const { map: rowMap, potLevelSum } = recBuildRowMap(rec);
@@ -953,7 +1030,7 @@ function recPatchAll(panel) {
             step.querySelector('[data-act="dec"]')?.classList.toggle('is-limit', row.edit <= min);
             step.querySelector('[data-act="inc"]')?.classList.toggle('is-limit', row.edit >= row.max);
         }
-        const holder = inp.closest('.rec-row, .rec-disc-lvl');
+        const holder = inp.closest('.rec-row, .rec-disc-lvl, .rec-build-lvl');
         if (holder) recPatchRowEl(holder, row);
     }
     // Fixed bug: also count fixed-level potentials with change !== 0
@@ -980,6 +1057,7 @@ function recPatchAll(panel) {
     }
     recPatchEmblems(panel);
     recPatchDiscCards(panel);
+    recPatchBuildBlock(panel);
 }
 
 // ─── Render & Refresh ─────────────────────────────────────────────────────────
@@ -1011,13 +1089,15 @@ function renderBoard(panel, rec, synthetic) {
     }
     for (let i = 0; i < (rec.discStats || []).length; i++) edited += recDiscLevelRows(i).filter(r => r.change !== 0).length;
     edited += recNoteRows(rec).filter(r => r.change !== 0).length;
+    const buildLvlRow = recBuildLevelRow();
+    if (buildLvlRow && buildLvlRow.change !== 0) edited++;
     if ([...uiState.groupEffectKeys.keys()].some(k => k === 'talents' || k.startsWith('talent:'))) edited++;
 
     const builds = [];
     for (const ch of seq) {
         const cid = String(ch.charId);
         const nm = cid === '0' ? 'Unknown' : resolveActorKey('p:' + cid);
-        const items = Object.entries(ch.build || {}).map(([k, v]) => [recStatLabel(k), recFmtStatValue(rec, k, v)]);
+        const items = Object.entries(ch.build || {}).map(([k, v]) => [k, recStatLabel(k), v]);
         if (items.length) builds.push([nm, items]);
     }
 
@@ -1042,7 +1122,7 @@ function renderBoard(panel, rec, synthetic) {
     if (discs) html.push(discs);
     const notesBlock = recNotesBlock(rec);
     if (notesBlock) html.push(notesBlock);
-    const build = recBuildBlock(builds);
+    const build = recBuildBlock(builds, rec);
     if (build) html.push(build);
     html.push('</div>');
 
@@ -1141,9 +1221,11 @@ export function resetRecordTab() {
 
 // ─── Interaction ──────────────────────────────────────────────────────────────
 function recFindRow(key) {
-    const dm = /^disc-(\d+)-(copies|h1|h2)$/.exec(String(key));
+    if (key === 'build-level') return recBuildLevelRow();
+    const dm = /^disc-(\d+)-(level|copies|h1|h2)$/.exec(String(key));
     if (dm) {
         const rows = recDiscLevelRows(Number(dm[1]));
+        if (dm[2] === 'level') return rows.find(r => r.kind === 'discLevel') || null;
         if (dm[2] === 'copies') return rows.find(r => r.kind === 'copies') || null;
         return rows.find(r => r.kind === 'harmony' && r.slot === (dm[2] === 'h1' ? 1 : 2)) || null;
     }
@@ -1171,9 +1253,11 @@ function recSetLevel(row, targetLevel) {
     if (row.kind === 'pot') setPotLevel(row.potId, t);
     else if (row.kind === 'skill') setSkillLevel(row.charId, row.slot, t);
     else if (row.kind === 'char') setCharLevel(row.charId, t);
+    else if (row.kind === 'discLevel') setDiscLevel(row.discIdx, t);
     else if (row.kind === 'copies') setDiscCopies(row.discIdx, t);
     else if (row.kind === 'harmony') setDiscHarmony(row.discIdx, row.slot, t);
     else if (row.kind === 'note') setNoteLevel(row.noteId, t);
+    else if (row.kind === 'buildLevel') setRecordBuildLevel(t);
 }
 
 function recApply(row, offset) {
@@ -1187,10 +1271,12 @@ function recResetRow(row) {
     if (row.kind === 'pot') resetPotLevelChange(row.potId);
     else if (row.kind === 'skill') resetSkillLevelChange(row.charId, row.slot);
     else if (row.kind === 'char') resetCharLevelChange(row.charId);
+    else if (row.kind === 'discLevel') resetDiscLevel(row.discIdx);
     // Fixed bug: reset ONLY copies or ONLY the clicked harmony slot
     else if (row.kind === 'copies') resetDiscCopies(row.discIdx);
     else if (row.kind === 'harmony') resetDiscHarmony(row.discIdx, row.slot);
     else if (row.kind === 'note') resetNoteLevelChange(row.noteId);
+    else if (row.kind === 'buildLevel') resetRecordBuildLevel();
 }
 
 function recEmblemCardRows(cardEl) {

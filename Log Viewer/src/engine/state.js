@@ -18,6 +18,7 @@ export function createCalcState() {
         noteLevels: new Map(),
         charLevels: new Map(),
         discLevels: new Map(),
+        recordBuildLevel: null,
 
         effectPot: new Map(),
         skillScaled: new Map(),
@@ -62,6 +63,7 @@ export function resetCalcState(ctx) {
     ctx.noteLevels.clear();
     ctx.charLevels.clear();
     ctx.discLevels.clear();
+    ctx.recordBuildLevel = null;
 
     ctx.inferredRoles.clear();
     ctx.originRecord = null;
@@ -131,6 +133,7 @@ export function serializeCalcState(ctx) {
             ...v,
             harmonies: (v.harmonies || []).map(h => h ? { ...h } : null),
         }])),
+        recordBuildLevel: ctx.recordBuildLevel ? { ...ctx.recordBuildLevel } : null,
         inferredRoles: new Map(ctx.inferredRoles),
         stateVersion: ctx.stateVersion,
         levelStateVersion: ctx.levelStateVersion,
@@ -151,6 +154,7 @@ export function applyCalcStateSnapshot(ctx, snap) {
     ctx.noteLevels = snap.noteLevels;
     ctx.charLevels = snap.charLevels;
     ctx.discLevels = snap.discLevels;
+    ctx.recordBuildLevel = snap.recordBuildLevel ? { ...snap.recordBuildLevel } : null;
     ctx.inferredRoles = snap.inferredRoles;
     ctx.stateVersion = snap.stateVersion;
     ctx.levelStateVersion = snap.levelStateVersion;

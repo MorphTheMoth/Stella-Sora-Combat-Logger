@@ -18,13 +18,18 @@ import {
     resolveActorKey,
     dcPotLevelable,
     discBonusNotesFor,
+    RECORD_SKEY_TO_ATTR,
+    recordBuildLevelStats,
+    dcDiscLadder,
+    dcRecordBuildStats,
+    dcInferRecordBuildLevel,
     dcDiscEditorMeta,
     dcDiscStarAtk,
     dcDiscInferBuild,
     dcDiscPartForEffect,
 } from '../data/tables.js';
 
-import { buildRecordDiscEffects } from '../data/recordEffects.js';
+import { buildRecordDiscEffects, buildRecordBuildEffects } from '../data/recordEffects.js';
 import { bumpLevelState, recordLevelSig, levelRecordMismatch } from './state.js';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -538,6 +543,10 @@ export function dcRebuildDiscLevels(ctx) {
                 editable: recL > 0,
             };
         }) : [null, null];
+        const ladder = dcDiscLadder(discId);
+        const recordIdx = (ladder && build)
+            ? Math.max(0, ladder.findIndex(c => c.break === build.phase && c.lvl === build.level))
+            : 0;
         const old = prev.get(idx);
         const same = old && old.discId === discId;
         if (same) {
@@ -548,6 +557,12 @@ export function dcRebuildDiscLevels(ctx) {
         ctx.discLevels.set(idx, {
             idx, discId, meta, copiesRec, copies: copiesRec, isMain,
             copiesChange: same ? (old.copiesChange || 0) : 0,
+            recordIdx,
+            levelChange: same ? (old.levelChange || 0) : 0,
+            effIdx: recordIdx,
+            levelRec: ladder?.[recordIdx]?.lvl ?? 1,
+            level: ladder?.[recordIdx]?.lvl ?? 1,
+            levelMax: ladder?.[ladder.length - 1]?.lvl ?? 90,
             harmonies,
             baseAtk: build ? build.baseAtk : null,
             editable: !!meta && !!build,
@@ -555,6 +570,12 @@ export function dcRebuildDiscLevels(ctx) {
     });
     for (const st of ctx.discLevels.values()) {
         st.copies = Math.min(Math.max(st.copiesRec + st.copiesChange, 1), dcDiscCopiesMax(st.meta));
+        const ladder = dcDiscLadder(st.discId);
+        const maxIdx = ladder ? ladder.length - 1 : 0;
+        st.effIdx = Math.min(Math.max((st.recordIdx || 0) + (st.levelChange || 0), 0), maxIdx);
+        st.levelRec = ladder?.[st.recordIdx || 0]?.lvl ?? 1;
+        st.level = ladder?.[st.effIdx]?.lvl ?? 1;
+        st.levelMax = ladder?.[maxIdx]?.lvl ?? 90;
         for (const h of st.harmonies) {
             if (!h) continue;
             if (!h.editable) { h.change = 0; h.level = 0; continue; }
@@ -576,6 +597,12 @@ export function dcDiscLevelInfo(ctx, idx) {
         copiesRec: st.copiesRec,
         copiesChange: st.copiesChange,
         copiesMax: dcDiscCopiesMax(st.meta),
+        level: st.level,
+        levelRec: st.levelRec,
+        levelChange: st.levelChange || 0,
+        levelMax: st.levelMax || 90,
+        effIdx: st.effIdx || 0,
+        recordIdx: st.recordIdx || 0,
         baseAtk: st.baseAtk,
         melody: st.meta?.melody || null,
         harmony: st.harmonies.map(h => h ? {
@@ -583,6 +610,62 @@ export function dcDiscLevelInfo(ctx, idx) {
             change: h.change, max: h.max, layers: h.layers, editable: !!h.editable,
         } : null),
         editable: st.editable,
+    };
+}
+
+export function dcDiscEffectiveStatValue(ctx, idx, key, loggedVal) {
+    const st = ctx.discLevels.get(Number(idx));
+    if (!st || !st.editable) return { value: loggedVal, changed: false };
+    const ladder = dcDiscLadder(st.discId);
+    const recRow = ladder?.[st.recordIdx]?.row || {};
+    const curRow = ladder?.[st.effIdx]?.row || {};
+    let delta = 0;
+    if (key === 'Atk') {
+        const loggedAtk = (recRow.Atk || 0) + (dcDiscStarAtk(st.discId, st.copiesRec - 1) || 0);
+        const nextAtk = (curRow.Atk || 0) + (dcDiscStarAtk(st.discId, st.copies - 1) || 0);
+        delta = nextAtk - loggedAtk;
+    } else if (st.effIdx !== st.recordIdx) {
+        delta = (curRow[key] || 0) - (recRow[key] || 0);
+    }
+    return { value: Number(loggedVal) + delta, changed: delta !== 0 };
+}
+
+export function dcRebuildRecordBuildLevel(ctx) {
+    const prev = ctx.recordBuildLevel;
+    const rec = ctx.originRecord;
+    const builds = (rec?.chars || []).map(c => c.build || {}).filter(b => Object.keys(b).length);
+    const build = builds[0] || null;
+    if (!build) {
+        ctx.recordBuildLevel = null;
+        bumpLevelState(ctx);
+        return;
+    }
+    const recordLv = dcInferRecordBuildLevel(build);
+    const max = recordBuildLevelStats.size ? Math.max(...recordBuildLevelStats.keys()) : 40;
+    const same = prev && prev.recordLv === recordLv;
+    const change = (same && recordLv != null) ? (prev.change || 0) : 0;
+    ctx.recordBuildLevel = {
+        recordLv,
+        change,
+        max,
+        editable: recordLv != null,
+    };
+    ctx.discOverrideVersion = -1;
+    bumpLevelState(ctx);
+}
+
+export function dcRecordBuildLevelInfo(ctx) {
+    const st = ctx.recordBuildLevel;
+    if (!st) return null;
+    const level = st.recordLv != null ? Math.min(Math.max(st.recordLv + (st.change || 0), 1), st.max) : null;
+    return {
+        recordLv: st.recordLv,
+        level,
+        change: st.change || 0,
+        max: st.max || 40,
+        editable: !!st.editable,
+        recStats: st.recordLv != null ? dcRecordBuildStats(st.recordLv) : null,
+        effStats: level != null ? dcRecordBuildStats(level) : null,
     };
 }
 
@@ -679,24 +762,62 @@ export function dcRefreshDiscOverrides(ctx) {
 
     const rec = ctx.originRecord;
     if (rec) {
+        const ifp = rec.ifp || 1e-4;
         const rows = buildRecordDiscEffects(rec);
         for (const st of ctx.discLevels.values()) {
-            if (!st.editable || st.copies === st.copiesRec) continue;
-            const logged = dcDiscStarAtk(st.discId, st.copiesRec - 1) || 0;
-            const next = dcDiscStarAtk(st.discId, st.copies - 1) || 0;
-            const atkDelta = next - logged;
-            if (!atkDelta) continue;
+            if (!st.editable || (st.copies === st.copiesRec && st.effIdx === st.recordIdx)) continue;
+            const d = (rec.discStats || [])[st.idx];
+            if (!d || !d.attrs) continue;
+            const ladder = dcDiscLadder(st.discId);
+            const recRow = ladder?.[st.recordIdx]?.row || {};
+            const curRow = ladder?.[st.effIdx]?.row || {};
             const lo = 920000000 + st.idx * 1000;
-            const atkRow = rows.find(r => r.configId >= lo && r.configId < lo + 1000 && r.attrType === 1);
-            if (!atkRow || atkRow.value == null) continue;
-            const key = `attacker:${atkRow.configId}:0`;
-            ctx.effectLevelOverrides.set(key, {
-                newValueConfigId: atkRow.configId,
-                newValue: atkRow.value + atkDelta,
-                newAttrType: atkRow.attrType,
-                newSubType: atkRow.subType,
-            });
-            ctx.discOverrideKeys.add(key);
+            for (const k of Object.keys(d.attrs)) {
+                const attrType = RECORD_SKEY_TO_ATTR[k];
+                if (attrType == null) continue;
+                let rawDelta;
+                if (k === 'Atk') {
+                    const loggedAtk = (recRow.Atk || 0) + (dcDiscStarAtk(st.discId, st.copiesRec - 1) || 0);
+                    const nextAtk = (curRow.Atk || 0) + (dcDiscStarAtk(st.discId, st.copies - 1) || 0);
+                    rawDelta = nextAtk - loggedAtk;
+                } else {
+                    rawDelta = (curRow[k] || 0) - (recRow[k] || 0);
+                }
+                if (!rawDelta) continue;
+                const statRow = rows.find(r => r.configId >= lo && r.configId < lo + 1000 && r.attrType === attrType);
+                if (!statRow || statRow.value == null) continue;
+                const delta = rec.pct?.[k] ? rawDelta * ifp : rawDelta;
+                const key = `attacker:${statRow.configId}:0`;
+                ctx.effectLevelOverrides.set(key, {
+                    newValueConfigId: statRow.configId,
+                    newValue: statRow.value + delta,
+                    newAttrType: statRow.attrType,
+                    newSubType: statRow.subType,
+                });
+                ctx.discOverrideKeys.add(key);
+            }
+        }
+        const rbl = ctx.recordBuildLevel;
+        if (rbl && rbl.editable && rbl.change !== 0) {
+            const level = Math.min(Math.max(rbl.recordLv + rbl.change, 1), rbl.max || 40);
+            const recStats = dcRecordBuildStats(rbl.recordLv);
+            const effStats = dcRecordBuildStats(level);
+            if (recStats && effStats) {
+                for (const r of buildRecordBuildEffects(rec)) {
+                    if (r.value == null) continue;
+                    const delta = r.attrType === 1 ? (effStats.atk - recStats.atk)
+                        : r.attrType === 3 ? (effStats.hp - recStats.hp) : 0;
+                    if (!delta) continue;
+                    const key = `attacker:${r.configId}:0`;
+                    ctx.effectLevelOverrides.set(key, {
+                        newValueConfigId: r.configId,
+                        newValue: r.value + delta,
+                        newAttrType: r.attrType,
+                        newSubType: r.subType,
+                    });
+                    ctx.discOverrideKeys.add(key);
+                }
+            }
         }
     }
 }
@@ -761,6 +882,7 @@ export function dcEnsureLevelTables(ctx, hits, force = false) {
     dcRebuildNoteLevels(ctx);
     dcRebuildCharLevels(ctx);
     dcRebuildDiscLevels(ctx);
+    dcRebuildRecordBuildLevel(ctx);
     dcEnsureHitLevels(ctx, hits);
     ctx.levelTablesStamp = { sig, ver: ctx.levelStateVersion };
 }

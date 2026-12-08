@@ -121,6 +121,7 @@ export const effectIdPot = new Map();
 export const potentialNameById = new Map();
 export const charStatLadder = new Map();
 export const charMeta = new Map();
+export const recordBuildLevelStats = new Map();
 
 // Ordered list of persisted datamine tables (IndexedDB snapshot & Worker transfer).
 export const DATA_TABLE_ENTRIES = [
@@ -152,6 +153,7 @@ export const DATA_TABLE_ENTRIES = [
     ['skillRoleOwner', skillRoleOwner],
     ['charStatLadder', charStatLadder],
     ['charMeta', charMeta],
+    ['recordBuildLevelStats', recordBuildLevelStats],
 ];
 
 // Export all engine-needed tables for Web Worker hydration (structured-clone-safe).
@@ -286,6 +288,26 @@ export function discNoteStatOf(ef) {
 
 export function recCharMeta(charId) {
     return charMeta.get(Number(charId)) || null;
+}
+
+export function dcDiscLadder(discId) {
+    const d = discInfoById.get(Number(discId));
+    return (d && discBaseStatByGroup.get(d.attrBaseGroupId)) || null;
+}
+
+export function dcRecordBuildStats(lvl) {
+    return recordBuildLevelStats.get(Number(lvl)) || null;
+}
+
+export function dcInferRecordBuildLevel(build) {
+    if (!build || !recordBuildLevelStats.size) return null;
+    const atk = build.Atk;
+    const hp = build.Hp;
+    if (atk == null && hp == null) return null;
+    for (const [lvl, row] of recordBuildLevelStats) {
+        if ((atk == null || row.atk === atk) && (hp == null || row.hp === hp)) return lvl;
+    }
+    return null;
 }
 
 export function dcDiscStarAtk(discId, star) {

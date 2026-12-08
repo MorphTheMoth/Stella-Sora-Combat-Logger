@@ -13,6 +13,7 @@ import {
     effectValueTable,
     dcPotLevelable,
     resolveRecordDiscName,
+    dcDiscLadder,
 } from '../data/tables.js';
 import {
     getOriginRecord,
@@ -857,6 +858,58 @@ export function resetNoteLevelChange(noteId) {
     applyCalcMutation(null, { hideDeltas: true });
 }
 
+export function setDiscLevel(idx, targetLevel) {
+    const st = ctx.discLevels.get(Number(idx));
+    if (!st || !st.editable) return;
+    const ladder = dcDiscLadder(st.discId);
+    if (!ladder || !ladder.length) return;
+    const t = Math.round(Number(targetLevel));
+    if (!Number.isFinite(t)) return;
+    const maxLvl = ladder[ladder.length - 1].lvl || 90;
+    const lv = Math.min(Math.max(t, 1), maxLvl);
+    const curIdx = st.effIdx ?? st.recordIdx ?? 0;
+    let newIdx = -1;
+    let bestDist = Infinity;
+    for (let i = 0; i < ladder.length; i++) {
+        if (ladder[i].lvl !== lv) continue;
+        const d = Math.abs(i - curIdx);
+        if (d < bestDist) { bestDist = d; newIdx = i; }
+    }
+    if (newIdx < 0 || newIdx === curIdx) return;
+    st.levelChange = (st.levelChange || 0) + (newIdx - curIdx);
+    st.effIdx = newIdx;
+    st.level = ladder[newIdx].lvl;
+    applyCalcMutation(null, { hideDeltas: true });
+}
+
+export function resetDiscLevel(idx) {
+    const st = ctx.discLevels.get(Number(idx));
+    if (!st || !st.levelChange) return;
+    st.levelChange = 0;
+    st.effIdx = st.recordIdx || 0;
+    st.level = st.levelRec || 1;
+    applyCalcMutation(null, { hideDeltas: true });
+}
+
+export function setRecordBuildLevel(targetLevel) {
+    const st = ctx.recordBuildLevel;
+    if (!st || !st.editable) return;
+    const t = Math.round(Number(targetLevel));
+    if (!Number.isFinite(t)) return;
+    const next = Math.min(Math.max(t, 1), st.max || 40);
+    const cur = st.recordLv + (st.change || 0);
+    if (next === cur) return;
+    st.change = next - st.recordLv;
+    applyCalcMutation(null, { hideDeltas: true });
+}
+
+export function resetRecordBuildLevel() {
+    const st = ctx.recordBuildLevel;
+    if (!st || !st.change) return;
+    st.change = 0;
+    applyCalcMutation(null, { hideDeltas: true });
+}
+
 export function setDiscCopies(idx, target) {
     const st = ctx.discLevels.get(Number(idx));
     if (!st || !st.editable) return;
@@ -905,6 +958,7 @@ export function resetDiscChange(idx) {
     const st = ctx.discLevels.get(Number(idx));
     if (!st) return;
     let touched = false;
+    if (st.levelChange) { st.levelChange = 0; st.effIdx = st.recordIdx || 0; st.level = st.levelRec || 1; touched = true; }
     if (st.copiesChange) { st.copiesChange = 0; st.copies = st.copiesRec; touched = true; }
     for (const h of st.harmonies) {
         if (h && h.change) { h.change = 0; h.level = h.rec; touched = true; }
@@ -1093,10 +1147,15 @@ export function resetAllRecordEdits(rec, restoreGemsFn, reenableTalentsFn) {
     for (const st of ctx.charLevels.values()) { if (st.change) { st.change = 0; touchedLevels = true; } }
     for (const st of ctx.noteLevels.values()) { if (st.change) { st.change = 0; touchedLevels = true; } }
     for (const st of ctx.discLevels.values()) {
+        if (st.levelChange) { st.levelChange = 0; st.effIdx = st.recordIdx || 0; st.level = st.levelRec || 1; touchedLevels = true; }
         if (st.copiesChange) { st.copiesChange = 0; st.copies = st.copiesRec; touchedLevels = true; }
         for (const h of st.harmonies) {
             if (h && h.change) { h.change = 0; h.level = h.rec; touchedLevels = true; }
         }
+    }
+    if (ctx.recordBuildLevel && ctx.recordBuildLevel.change) {
+        ctx.recordBuildLevel.change = 0;
+        touchedLevels = true;
     }
 
     let touchedTalents = false;

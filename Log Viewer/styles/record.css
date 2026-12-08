@@ -403,6 +403,17 @@
     gap: 0 14px; margin: 0 -12px -12px;
 }
 
+.rec-build-lvl {
+    display: flex; align-items: center; gap: 4px;
+    font-size: 11px; color: var(--rec-fg-3);
+    padding: 4px 0 6px; margin-bottom: 4px;
+    border-bottom: 1px solid #262626;
+}
+.rec-build-lvl-name {
+    flex: 1; min-width: 0; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap;
+}
+.rec-build-lvl.is-changed .rec-build-lvl-name { color: var(--rec-fg-2); }
 .rec-build-grid {
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0 16px;
@@ -419,6 +430,7 @@
     margin-left: auto; color: var(--rec-fg-2); font-weight: normal;
     font-variant-numeric: tabular-nums; white-space: nowrap;
 }
+.rec-build-row.is-changed b { color: var(--rec-edit); }
 
 /* ── Emblems (3 character columns × 3 tiers) ── */
 .rec-emb-grid {

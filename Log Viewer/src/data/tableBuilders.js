@@ -34,6 +34,7 @@ import {
     potentialNameById,
     charStatLadder,
     charMeta,
+    recordBuildLevelStats,
     effectTypeHasAttr,
     attrEffectLabel,
     emblemSlotOfTypeId,
@@ -909,6 +910,7 @@ function buildDiscEditorTables(jDisc, jMainSkill, jSecondarySkill, jDiscExtraAtt
     harmonyLayerByGroup.clear();
     discStarAtkByGroup.clear();
     discBaseStatByGroup.clear();
+    recordBuildLevelStats.clear();
     discInfoById.clear();
     discPartByEffectId.clear();
 
@@ -1021,17 +1023,27 @@ function buildDiscEditorTables(jDisc, jMainSkill, jSecondarySkill, jDiscExtraAtt
         }
     }
 
-    // Only keep Attribute.json rows belonging to actual discs (avoids bloating IDB with non-disc rows).
+    // Only keep Attribute.json rows belonging to actual discs or record build rank (900)
+    // (avoids bloating IDB with unrelated rows).
     if (jAttribute) {
         for (const [, row] of Object.entries(jAttribute)) {
             const gid = parseInt(row.GroupId, 10);
-            if (!gid || (discBaseGroups.size && !discBaseGroups.has(gid))) continue;
+            if (!gid) continue;
+            if (gid === 900) {
+                const lvl = Number(row.lvl) || 0;
+                if (lvl > 0) recordBuildLevelStats.set(lvl, { lvl, atk: Number(row.Atk) || 0, hp: Number(row.Hp) || 0 });
+                continue;
+            }
+            if (discBaseGroups.size && !discBaseGroups.has(gid)) continue;
             if (!discBaseStatByGroup.has(gid)) discBaseStatByGroup.set(gid, []);
             discBaseStatByGroup.get(gid).push({
                 break: Number(row.Break) || 0,
                 lvl: Number(row.lvl) || 0,
                 row,
             });
+        }
+        for (const list of discBaseStatByGroup.values()) {
+            list.sort((a, b) => (a.break - b.break) || (a.lvl - b.lvl));
         }
     }
 }
