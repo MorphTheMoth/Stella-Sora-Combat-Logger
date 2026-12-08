@@ -157,26 +157,19 @@ function formatEnergyCell(ev, hc) {
 
     const gained = Number(en.gained) || 0;
     const raw = Number(en.raw) || 0;
-    const parts = [`<strong>+${fmtEnergyNum(gained)}</strong>`];
-    if (Math.abs(gained - raw) > 1e-6) {
-        parts[0] += ` <span class="energy-muted">(of ${fmtEnergyNum(raw)})</span>`;
-    }
-    if (en.poolMax != null) {
-        parts.push(`<span class="energy-muted">pool</span> ${fmtEnergyNum(en.poolCur ?? 0)} / ${fmtEnergyNum(en.poolMax)}`);
-    }
-    const reason = en.reason;
-    if (reason === 'capped' || reason === 'partial') {
-        parts.push('<span class="energy-tag energy-tag-cap">capped</span>');
-    } else if (reason === 'duplicate') {
-        parts.push('<span class="energy-tag energy-tag-dup">already gained</span>');
-    } else if (reason === 'expired') {
-        parts.push('<span class="energy-tag energy-tag-exp">expired</span>');
-    } else if (reason === 'uncapped') {
-        parts.push('<span class="energy-tag">uncapped</span>');
-    } else if (reason === 'dot') {
-        parts.push('<span class="energy-tag">DoT</span>');
-    }
-    return parts.join(' <span class="energy-sep">·</span> ');
+    const val = Math.abs(gained - raw) > 1e-6
+        ? `${fmtEnergyNum(gained)} / ${fmtEnergyNum(raw)}`
+        : fmtEnergyNum(gained);
+
+    const meta = [];
+    if (en.poolMax != null) meta.push(`${fmtEnergyNum(en.poolCur ?? 0)}/${fmtEnergyNum(en.poolMax)}`);
+    if (en.reason === 'capped' || en.reason === 'partial') meta.push('capped');
+    else if (en.reason === 'duplicate') meta.push('already gained');
+    else if (en.reason === 'expired') meta.push('expired');
+    else if (en.reason === 'uncapped') meta.push('uncapped');
+    else if (en.reason === 'dot') meta.push('DoT');
+
+    return meta.length ? `${val} (${meta.join(', ')})` : val;
 }
 
 function hitBody(ev, oi, subOpenStates) {

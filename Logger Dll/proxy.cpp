@@ -905,16 +905,40 @@ static void __fastcall Hook_AddEnergy(
         }
     }
 
-    // 2. Look up per-skill SkillEnergyInfo pool (only PlayerAdventureActor has playerSkillCd)
+    // 2. Look up per-skill SkillEnergyInfo pool directly from PlayerSkillCd.dicSkillEnergy
+    //    (read-only memory inspection, no managed CallGameMethodOnObject needed;
+    //     only PlayerAdventureActor declares `playerSkillCd`).
     bool hasPool = false;
     int64_t poolCurBeforeFP = 0;
     int64_t poolMaxFP = 0;
     if (actor && skillId > 0) {
         void* playerSkillCd = ReadObjectFieldPtr(actor, "playerSkillCd");
         if (playerSkillCd) {
-            uint64_t a[2] = { (uint64_t)(uintptr_t)playerSkillCd, (uint64_t)(int64_t)skillId };
-            void* sei = (void*)hybrid::CallGameMethodOnObject(
-                playerSkillCd, "GetSkillEnergyInfo", a, 2, "GetSkillEnergyInfo");
+            auto* dict = reinterpret_cast<System_Collections_Generic_Dictionary_int__FDP__o*>(
+                ReadObjectFieldPtr(playerSkillCd, "dicSkillEnergy"));
+            void* sei = nullptr;
+            if (dict && dict->fields._entries) {
+                auto* arr = reinterpret_cast<System_Collections_Generic_Dictionary_Entry_int__FDP__array*>(
+                    dict->fields._entries);
+                int32_t cap = static_cast<int32_t>(arr->max_length);
+                int32_t count = dict->fields._count;
+                if (cap > 0 && cap <= 4096) {
+                    int32_t limit = (count > 0 && count < cap) ? count : cap;
+                    for (int32_t i = 0; i < limit; ++i) {
+                        const auto& e = arr->m_Items[i].fields;
+                        if (e.hashCode >= 0 && e.key == skillId) {
+                            sei = reinterpret_cast<void*>(static_cast<uintptr_t>(e.value));
+                            break;
+                        }
+                    }
+                }
+            } else {
+                static bool warnedDict = false;
+                if (!warnedDict) {
+                    warnedDict = true;
+                    log("[energy] dicSkillEnergy missing on playerSkillCd=%p (dict=%p)", playerSkillCd, dict);
+                }
+            }
             if (sei) {
                 int32_t offCur = hybrid::FieldOffsetInObject(sei, "curEnergy");
                 int32_t offMax = hybrid::FieldOffsetInObject(sei, "maxEnergy");
@@ -924,6 +948,12 @@ static void __fastcall Hook_AddEnergy(
                     poolMaxFP = *reinterpret_cast<const int64_t*>(
                         reinterpret_cast<const uint8_t*>(sei) + offMax);
                     hasPool = true;
+                } else {
+                    static bool warnedSei = false;
+                    if (!warnedSei) {
+                        warnedSei = true;
+                        log("[energy] SkillEnergyInfo field offsets missing (offCur=%d offMax=%d)", offCur, offMax);
+                    }
                 }
             }
         }

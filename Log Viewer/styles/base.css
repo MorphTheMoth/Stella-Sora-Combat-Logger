@@ -335,16 +335,6 @@ td { color: #ccc; }
 .collapsible-content { display: none; margin-left: 10px; margin-bottom: 6px; }
 .collapsible.open + .collapsible-content { display: block; }
 .no-data { color: #666; font-style: italic; }
-.energy-muted { color: #888; }
-.energy-sep { color: #555; margin: 0 2px; }
-.energy-tag {
-    display: inline-block; padding: 0 5px; border-radius: 3px;
-    font-size: 11px; line-height: 16px;
-    background: #2b2b2b; color: #aaa; border: 1px solid #3c3c3c;
-}
-.energy-tag-cap { background: #332718; color: #e2b46d; border-color: #554022; }
-.energy-tag-dup { background: #262933; color: #9ab3d9; border-color: #3a4254; }
-.energy-tag-exp { background: #332020; color: #d99191; border-color: #543333; }
 .gap { margin-top: 12px; }
 
 /* ── Spacer trigger (sits between events, invisible until hovered) ── */
