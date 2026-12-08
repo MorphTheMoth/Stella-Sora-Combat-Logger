@@ -899,7 +899,8 @@ void BuildHitJson(AdventureActor_o* fromActor, AdventureActor_o* toActor, Nova_C
                   FnGetOnceAdditionalAttributeValue GetAttrValue,
                   const EffectSnapshot* effectSnapshot,
                   const std::string* snapshotTime,
-                  const std::unordered_set<int32_t>* appliedHittedAttrFix) {
+                  const std::unordered_set<int32_t>* appliedHittedAttrFix,
+                  const HitEnergyInfo* hitEnergy) {
     if (!g_Cfg.damage) return;
     // Build element/dmg dict overlays once — read-only, no game memory mutation
     std::vector<ElemDictEntry> fromOverlay, toOverlay;
@@ -955,6 +956,26 @@ void BuildHitJson(AdventureActor_o* fromActor, AdventureActor_o* toActor, Nova_C
             hitCfg["info"] = Il2CppStringToStd(f.hitdamageInfo_);
 
         j["HitConfig"] = std::move(hitCfg);
+    }
+    if (isDot) {
+        if (hitDamageConfig && hitDamageConfig->fields.energyCharge_ > 0) {
+            json en;
+            en["raw"]    = Round((double)hitDamageConfig->fields.energyCharge_ / 10000.0, 4);
+            en["gained"] = 0.0;
+            en["reason"] = "dot";
+            j["Energy"]  = std::move(en);
+        }
+    } else if (hitEnergy && hitEnergy->valid && (hitEnergy->rawFP > 0 || hitEnergy->gainedFP > 0)) {
+        json en;
+        en["raw"]      = Round((double)hitEnergy->rawFP / FP_ONE, 4);
+        en["gained"]   = Round((double)hitEnergy->gainedFP / FP_ONE, 4);
+        en["reason"]   = hitEnergy->reason ? hitEnergy->reason : "ok";
+        if (hitEnergy->hasPool) {
+            en["poolCur"] = Round((double)hitEnergy->poolCurAfterFP / FP_ONE, 4);
+            en["poolMax"] = Round((double)hitEnergy->poolMaxFP / FP_ONE, 4);
+        }
+        en["attackId"] = hitEnergy->attackId;
+        j["Energy"]    = std::move(en);
     }
     j["HitType"] = g_CurrentDamageTypeTemp;
 

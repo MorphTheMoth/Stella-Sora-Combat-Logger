@@ -91,10 +91,16 @@ static void __fastcall Hook_EnterScoreBossFloor(int32_t id, void* team, void* me
     LuaClockNotifyRoomEnter();
 }
 
+// Per-hit energy generation snapshot captured at AdventurePlayerController.AddEnergy
+// entry (runs on the same thread right before CalculateNormalDamage inside
+// AdventureActor.Damage).
+static thread_local HitEnergyInfo g_PendingHitEnergy;
+
 // =============================================================================
 //  Reset-button hook
 // =============================================================================
 static void __fastcall Hook_ModuleClearData(void* self, void* method) {
+    g_PendingHitEnergy.valid = false;
     OnResetTime();
     ResetHitSnapshots();
     // Re-read the live origin catalog (emblems/gems + char base + discs) from the
@@ -359,6 +365,17 @@ static int64_t __fastcall Hook_CalcNormalDamage(
         defenderInfo = reinterpret_cast<AttributeList_o*>(
             ReadObjectFieldPtr(staticFields->toAdditionalAttrInfo, "_attributeList_k__BackingField"));
 
+    // ── Step 5b: match pending per-hit energy captured in AddEnergy ──────────
+    HitEnergyInfo hitEnergy{};
+    const HitEnergyInfo* pHitEnergy = nullptr;
+    if (!isDot && g_PendingHitEnergy.valid &&
+        g_PendingHitEnergy.actor == fromActor &&
+        (!hitDamageConfig || g_PendingHitEnergy.skillId == hitDamageConfig->fields.skillId_)) {
+        hitEnergy = g_PendingHitEnergy;
+        g_PendingHitEnergy.valid = false;
+        pHitEnergy = &hitEnergy;
+    }
+
     BuildHitJson(
         fromActor, toActor, hitDamageConfig, skillLevel, isCrit, isDot, hudColorIndex,
         skillPercentAmend, talentGroupPercentAmend, skillAbsAmend, talentGroupAbsAmend,
@@ -371,7 +388,7 @@ static int64_t __fastcall Hook_CalcNormalDamage(
         staticFields->toAdditionalAttrDict,
         gdc, GetOnceAttr, GetValueConfigId,
         GetAttrValue, hitEffectSnapshot, pHitSnapshotTime,
-        pAppliedHitted);
+        pAppliedHitted, pHitEnergy);
 
     return dmg;
 }
@@ -856,6 +873,100 @@ static void* __fastcall Hook_SpawnSkill(void* self, int32_t skillId, void* metho
     return nullptr;
 }
 
+// AdventurePlayerController.AddEnergy(int uniqueAttackId, FP energy, AdventureActor actor, int skillId)
+// Mode::Entry — mirrors Hotfix.decompiled.cs:94251-94267 without mutating game state,
+// stashing the post-dedupe, post-cap energy + SkillEnergyInfo pool state for BuildHitJson.
+static void __fastcall Hook_AddEnergy(
+    void* controller, int32_t uniqueAttackId, TrueSync_FP_o energy,
+    void* actor, int32_t skillId, void* method)
+{
+    (void)method;
+    if (!g_Cfg.damage) {
+        g_PendingHitEnergy.valid = false;
+        return;
+    }
+
+    const int64_t rawFP = energy.fields._serializedValue;
+
+    // 1. Check _alreadyAddedEnergy (scan backwards: AoE duplicates hit the last element in O(1))
+    bool isDuplicate = false;
+    auto* addedList = reinterpret_cast<System_Collections_Generic_List_int__o*>(
+        ReadObjectFieldPtr(controller, "_alreadyAddedEnergy"));
+    if (addedList && addedList->fields._items && addedList->fields._size > 0) {
+        auto* items = addedList->fields._items;
+        int32_t size = addedList->fields._size;
+        int32_t maxLen = static_cast<int32_t>(items->max_length);
+        if (size > maxLen) size = maxLen;
+        for (int32_t i = size - 1; i >= 0; --i) {
+            if (items->m_Items[i] == uniqueAttackId) {
+                isDuplicate = true;
+                break;
+            }
+        }
+    }
+
+    // 2. Look up per-skill SkillEnergyInfo pool (only PlayerAdventureActor has playerSkillCd)
+    bool hasPool = false;
+    int64_t poolCurBeforeFP = 0;
+    int64_t poolMaxFP = 0;
+    if (actor && skillId > 0) {
+        void* playerSkillCd = ReadObjectFieldPtr(actor, "playerSkillCd");
+        if (playerSkillCd) {
+            uint64_t a[2] = { (uint64_t)(uintptr_t)playerSkillCd, (uint64_t)(int64_t)skillId };
+            void* sei = (void*)hybrid::CallGameMethodOnObject(
+                playerSkillCd, "GetSkillEnergyInfo", a, 2, "GetSkillEnergyInfo");
+            if (sei) {
+                int32_t offCur = hybrid::FieldOffsetInObject(sei, "curEnergy");
+                int32_t offMax = hybrid::FieldOffsetInObject(sei, "maxEnergy");
+                if (offCur >= 0 && offMax >= 0) {
+                    poolCurBeforeFP = *reinterpret_cast<const int64_t*>(
+                        reinterpret_cast<const uint8_t*>(sei) + offCur);
+                    poolMaxFP = *reinterpret_cast<const int64_t*>(
+                        reinterpret_cast<const uint8_t*>(sei) + offMax);
+                    hasPool = true;
+                }
+            }
+        }
+    }
+
+    // 3. Compute exact post-dedupe, post-cap energy and resulting pool state
+    HitEnergyInfo info{};
+    info.valid     = true;
+    info.actor     = actor;
+    info.skillId   = skillId;
+    info.attackId  = uniqueAttackId;
+    info.rawFP     = rawFP;
+    info.hasPool   = hasPool;
+    info.poolMaxFP = poolMaxFP;
+
+    if (isDuplicate) {
+        info.gainedFP       = 0;
+        info.poolCurAfterFP = poolCurBeforeFP;
+        info.reason         = "duplicate";
+    } else if (hasPool) {
+        int64_t remFP = poolMaxFP - poolCurBeforeFP;
+        if (remFP < 0) remFP = 0;
+        int64_t gainedFP = (remFP < rawFP) ? remFP : rawFP;
+        info.gainedFP       = gainedFP;
+        info.poolCurAfterFP = poolCurBeforeFP + gainedFP;
+        if (poolMaxFP <= 0) {
+            info.reason = "expired";
+        } else if (gainedFP <= 0 && rawFP > 0) {
+            info.reason = "capped";
+        } else if (gainedFP < rawFP) {
+            info.reason = "partial";
+        } else {
+            info.reason = "ok";
+        }
+    } else {
+        info.gainedFP       = rawFP;
+        info.poolCurAfterFP = 0;
+        info.reason         = "uncapped";
+    }
+
+    g_PendingHitEnergy = info;
+}
+
 // =============================================================================
 //  HybridCLR (hotfix) attach layer
 // =============================================================================
@@ -1053,6 +1164,13 @@ static void HY_SpawnSkill(void* mi, const hybrid::StackObject* s, const int* o, 
     (void)Hook_SpawnSkill(hybrid::Ptr(s, o[0]), hybrid::I32(s, o[1]), mi);
 }
 
+static void HY_AddEnergy(void* mi, const hybrid::StackObject* s, const int* o, void*) {
+    TrueSync_FP_o energy;
+    __builtin_memcpy(&energy, &s[o[2]], sizeof(energy));
+    Hook_AddEnergy(hybrid::Ptr(s, o[0]), hybrid::I32(s, o[1]), energy,
+                   hybrid::Ptr(s, o[3]), hybrid::I32(s, o[4]), mi);
+}
+
 static const hybrid::TargetDesc g_HybridTargets[] = {
     // klass,                        method,                          args, mode,               dup, body
     { "AdventureEffect",             "OnInit",                          13,  hybrid::Mode::After, false, HY_EffectOnInit },
@@ -1061,6 +1179,7 @@ static const hybrid::TargetDesc g_HybridTargets[] = {
     { "AdventureLevelController",    "UpdateLogic",                      2,  hybrid::Mode::Entry, false, HY_UpdateLogic },
     { "ActorEffectManage",           "OnBattleStart",                    2,  hybrid::Mode::Entry, false, HY_BattleStart },
     { "AdventureLevelController",    "SpawnSkill",                       2,  hybrid::Mode::Entry, false, HY_SpawnSkill },
+    { "AdventurePlayerController",   "AddEnergy",                        5,  hybrid::Mode::Entry, false, HY_AddEnergy },
     { "BuffEffectBase",              "OnInit",                           6,  hybrid::Mode::After, false, HY_BuffEffectOnInit },
     { "BuffEntity",                  "BuffExcute",                       3,  hybrid::Mode::After, false, HY_BuffEntityExcute },
     { "BuffEntity",                  "BuffEnd",                          2,  hybrid::Mode::Entry, false, HY_BuffEnd },

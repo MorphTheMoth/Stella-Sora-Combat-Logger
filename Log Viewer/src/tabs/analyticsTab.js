@@ -364,6 +364,11 @@ function updateHitFilterDropdowns(prefix) {
 }
 
 // ─── Chart 1: Damage Share ────────────────────────────────────────────────────
+function hitEnergyValue(ev) {
+    if (ev && ev.Energy && ev.Energy.gained != null) return Number(ev.Energy.gained) || 0;
+    return Number((ev && ev.HitConfig || {}).energyCharge) || 0;
+}
+
 function buildSlices() {
     const groupBy = document.getElementById('dsGroupBy').value;
     const granularity = document.getElementById('dsGranularity').value;
@@ -377,7 +382,7 @@ function buildSlices() {
         : (metric === 'multiplier' || metric === 'singlemv')
             ? (r) => ((r.ev.DamageParams || {}).skillPercentAmend != null ? r.ev.DamageParams.skillPercentAmend / 10000 : 0)
             : (metric === 'energyCharge' || metric === 'singleec')
-                ? (r) => Number((r.ev.HitConfig || {}).energyCharge) || 0
+                ? (r) => hitEnergyValue(r.ev)
                 : () => 1;
     const averaged = metric === 'singlemv' || metric === 'singleec';
 
@@ -530,7 +535,7 @@ function buildTableRows() {
             const dp = r.ev.DamageParams || {};
             const dmg = Number(r.finalDamage) || 0;
             const mult = dp.skillPercentAmend != null ? dp.skillPercentAmend / 10000 : 0;
-            const energy = Number(hc.energyCharge) || 0;
+            const energy = hitEnergyValue(r.ev);
             const tPct = r.dmgTypePct != null ? r.dmgTypePct : 1;
             const tR = r.dmgTypeTakenPct != null ? r.dmgTypeTakenPct : 1;
             values.dmg += dmg;

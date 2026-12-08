@@ -187,6 +187,21 @@ json BuildAdditionalAttrDictJson(
     FnGetValueConfigId    GetValueConfigId,
     FnGetOnceAdditionalAttributeValue GetAttrValue = nullptr,
     int32_t hitElementType = 0);
+// Per-hit energy generation state captured in AdventurePlayerController.AddEnergy
+// right before CommonHelper.CalculateNormalDamage runs on the same thread.
+struct HitEnergyInfo {
+    bool        valid           = false;
+    void*       actor           = nullptr;
+    int32_t     skillId         = 0;
+    int32_t     attackId        = 0;
+    int64_t     rawFP           = 0;
+    int64_t     gainedFP        = 0;
+    bool        hasPool         = false;
+    int64_t     poolCurAfterFP  = 0;
+    int64_t     poolMaxFP       = 0;
+    const char* reason          = nullptr; // "ok" | "uncapped" | "partial" | "capped" | "expired" | "duplicate" | "dot"
+};
+
 void BuildHitJson(
     AdventureActor_o* fromActor, AdventureActor_o* toActor, Nova_Client_HitDamage_o* hitDamageConfig,
     int32_t skillLevel, bool isCrit, bool isDot,
@@ -208,7 +223,8 @@ void BuildHitJson(
     FnGetOnceAdditionalAttributeValue GetAttrValue = nullptr,
     const EffectSnapshot* effectSnapshot = nullptr,
     const std::string* snapshotTime = nullptr,
-    const std::unordered_set<int32_t>* appliedHittedAttrFix = nullptr);
+    const std::unordered_set<int32_t>* appliedHittedAttrFix = nullptr,
+    const HitEnergyInfo* hitEnergy = nullptr);
 void BuildSkillCastJson(int32_t skillId);
 void BuildResetJson();
 

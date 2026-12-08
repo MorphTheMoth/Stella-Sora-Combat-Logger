@@ -145,6 +145,40 @@ function statsRows(attrs) {
         .join('') || '';
 }
 
+function fmtEnergyNum(v) {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return '?';
+    return n.toFixed(4).replace(/\.?0+$/, '') || '0';
+}
+
+function formatEnergyCell(ev, hc) {
+    const en = ev.Energy;
+    if (!en) return hc.energyCharge != null ? fmtEnergyNum(hc.energyCharge) : '?';
+
+    const gained = Number(en.gained) || 0;
+    const raw = Number(en.raw) || 0;
+    const parts = [`<strong>+${fmtEnergyNum(gained)}</strong>`];
+    if (Math.abs(gained - raw) > 1e-6) {
+        parts[0] += ` <span class="energy-muted">(of ${fmtEnergyNum(raw)})</span>`;
+    }
+    if (en.poolMax != null) {
+        parts.push(`<span class="energy-muted">pool</span> ${fmtEnergyNum(en.poolCur ?? 0)} / ${fmtEnergyNum(en.poolMax)}`);
+    }
+    const reason = en.reason;
+    if (reason === 'capped' || reason === 'partial') {
+        parts.push('<span class="energy-tag energy-tag-cap">capped</span>');
+    } else if (reason === 'duplicate') {
+        parts.push('<span class="energy-tag energy-tag-dup">already gained</span>');
+    } else if (reason === 'expired') {
+        parts.push('<span class="energy-tag energy-tag-exp">expired</span>');
+    } else if (reason === 'uncapped') {
+        parts.push('<span class="energy-tag">uncapped</span>');
+    } else if (reason === 'dot') {
+        parts.push('<span class="energy-tag">DoT</span>');
+    }
+    return parts.join(' <span class="energy-sep">·</span> ');
+}
+
 function hitBody(ev, oi, subOpenStates) {
     const hc = ev.HitConfig || {}, dp = ev.DamageParams || {};
     // Fixed bug: check hc.sourceType === 1 instead of non-existent ev.sourceType == 'Player'
@@ -158,7 +192,7 @@ function hitBody(ev, oi, subOpenStates) {
         <tr><th>Source Type</th><td>${dsName(hc.sourceType)}</td></tr>
         <tr><th>Damage Type</th><td>${dtName(hc.damageType)}</td></tr>
         <tr><th>Element Type</th><td>${elName(hc.elementType)}</td></tr>
-        <tr><th>Energy Charge</th><td>${hc.energyCharge != null ? hc.energyCharge : '?'}</td></tr>
+        <tr><th>Energy Charge</th><td>${formatEnergyCell(ev, hc)}</td></tr>
         <tr><th>Hit Type</th><td>${htName(ev.HitType)}</td></tr>
         ${ev.SnapshotAt ? `<tr><th>Snapshot Age</th><td>${((parseTimeToMs(ev.Time) - parseTimeToMs(ev.SnapshotAt)) / 1000).toFixed(3)}s ago</td></tr>` : ''}
         ${ev.SummonAttrType !== undefined ? `<tr><th>Summon Attr Type</th><td>${ev.UseSummonHit ? 'Live' : ev.SummonAttrType === 1 ? 'inherit' : ev.SummonAttrType === 2 ? 'inheritByInitialSnapshot' : ev.SummonAttrType}</td></tr>` : ''}

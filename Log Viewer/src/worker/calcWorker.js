@@ -83,6 +83,7 @@ function summarizeEvent(ev) {
                 mainOrSupport: hc.mainOrSupport,
                 damageBonusType: hc.damageBonusType,
             } : null,
+            Energy: ev.Energy ? { ...ev.Energy } : null,
             DamageParams: dp ? {
                 finalDamage: dp.finalDamage,
                 skillPercentAmend: dp.skillPercentAmend,

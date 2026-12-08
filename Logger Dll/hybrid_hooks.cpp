@@ -551,17 +551,26 @@ static void LearnClass(void* klass) {
     if (it == g_klassByName.end()) g_klassByName.emplace(name, klass);
 }
 
-static int MatchTarget(void* klass, const char* methodName) {
+static int MatchTarget(void* klass, const char* methodName, int argCount = -1) {
     const char* klassName = klass
         ? reinterpret_cast<Il2CppClass*>(klass)->_1.name : nullptr;
     if (!klassName) return -1;
+    int firstNameMatch = -1;
     for (int i = 0; i < g_targetCount; i++) {
         if (std::strcmp(g_targets[i].klass, klassName) != 0) continue;
         if (std::strcmp(g_targets[i].method, methodName) != 0) continue;
-        return i;
+        if (argCount < 0) return i;
+        if (g_targets[i].argCount == argCount) return i;
+        if (firstNameMatch < 0) firstNameMatch = i;
     }
-    return -1;
+    return firstNameMatch;
 }
+
+// Tracks which target slots have already resolved an exact-argCount overload,
+// so unhooked sibling overloads of the same (klass, method) name (e.g. the
+// 2-arg AdventurePlayerController.AddEnergy(FP) alongside the hooked 5-arg
+// overload) are silently ignored rather than warning "target disabled".
+static bool g_targetMatched[kMaxTargets]{};
 
 // ---------------------------------------------------------------------------
 //  Struct-layout verification
@@ -968,17 +977,25 @@ static CacheRec* ResolveMethod(const void* method) {
     std::memset(rec->off, 0, sizeof(rec->off));
     ComputeArgOffsets(method, rec->off, &rec->argCount, &rec->slotCount);
 
+    // Re-match with the concrete argCount so overloaded methods (same klass +
+    // method name, different parameter counts) pick the matching target slot.
+    if (rec->target >= 0 && name && klass)
+        rec->target = MatchTarget(klass, name, rec->argCount);
+
     if (rec->target >= 0) {
         const TargetDesc& d = g_targets[rec->target];
         if (rec->argCount != d.argCount) {
-            log("[hybrid] '%s.%s' arg count mismatch: metadata %d, expected %d — target disabled",
-                d.klass, d.method, rec->argCount, d.argCount);
+            if (rec->target >= kMaxTargets || !g_targetMatched[rec->target]) {
+                log("[hybrid] '%s.%s' arg count mismatch: metadata %d, expected %d — target disabled",
+                    d.klass, d.method, rec->argCount, d.argCount);
+            }
             rec->target = -1;
         } else if (rec->slotCount == 0) {
             log("[hybrid] '%s.%s': argument layout unavailable (interpData not ready) — target disabled",
                 d.klass, d.method);
             rec->target = -1;
         } else {
+            if (rec->target < kMaxTargets) g_targetMatched[rec->target] = true;
             // `needsRealOrig` bodies need the engine's result.  On the internal
             // path the value is read from the callee frame at LeaveFrame (see
             // ReadReturnValue): the interpreter copies it into `frame->ret` only
