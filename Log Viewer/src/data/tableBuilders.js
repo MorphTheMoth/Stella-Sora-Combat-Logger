@@ -1073,7 +1073,7 @@ export function seedHubMeta(meta) {
             if (!charMeta.has(cid)) {
                 charMeta.set(cid, {
                     name: v.name,
-                    shortName: v.name,
+                    shortName: v.short_name || v.name,
                     element: v.element || null,
                     star: 0,
                     klass: null,

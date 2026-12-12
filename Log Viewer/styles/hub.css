@@ -51,15 +51,15 @@ body.hub-page-open #quickSwap {
     flex-shrink: 0;
 }
 .hub-active-banner-actions .hub-save-edits {
-    background: #e3e3e3;
-    border-color: #e3e3e3;
-    color: #1c1c1c;
+    background: #262626;
+    border-color: #aaa;
+    color: #f0f0f0;
     font-weight: 600;
 }
 .hub-active-banner-actions .hub-save-edits:hover:not(:disabled) {
-    background: #fff;
-    border-color: #fff;
-    color: #111;
+    background: #333;
+    border-color: #ddd;
+    color: #fff;
 }
 .hub-active-banner-actions .hub-save-edits.hidden {
     display: none;
@@ -757,6 +757,10 @@ body.hub-page-open #quickSwap {
 .hub-act-btn svg {
     width: 15px;
     height: 15px;
+}
+.hub-act-btn .hub-builder-icon {
+    width: 18px;
+    height: 18px;
 }
 .hub-act-btn:hover:not(:disabled) {
     background: #2b2b2b;

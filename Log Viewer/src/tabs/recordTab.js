@@ -1398,9 +1398,9 @@ function recResetEmblem(rec, charId, slot) {
 }
 
 // ─── Nebula Record Builder handoff ────────────────────────────────────────────
-function recOpenBuilder() {
+export function recOpenBuilder(targetWindow = null) {
     const rec = recView.rec || getOriginRecord();
-    if (!rec) return;
+    if (!rec) return false;
     const levels = {};
     for (const ch of (rec.chars || [])) {
         for (const row of recPotRows(ch)) levels[row.potId] = Math.min(Math.max(row.edit - (row.grant || 0), 0), 6);
@@ -1444,7 +1444,9 @@ function recOpenBuilder() {
         ? noteRows.filter(r => r.noteId).map(r => `${r.noteId}:${Math.max(0, Math.round(Number(r.edit) || 0))}`)
         : [];
     if (notePairs.length) url += '&m=' + encodeURIComponent(notePairs.join(';'));
-    window.open(url, '_blank', 'noopener');
+    if (targetWindow) targetWindow.location.replace(url);
+    else window.open(url, '_blank', 'noopener');
+    return true;
 }
 
 function bindRecordPanel(panel) {

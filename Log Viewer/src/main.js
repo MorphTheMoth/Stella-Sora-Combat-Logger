@@ -59,6 +59,7 @@ import {
     restoreSharedRecordEdits,
 } from './state/calcStore.js';
 import { calcClient, createCharGainsSession } from './worker/calcClient.js';
+import { recordEditFingerprint } from './engine/recordEditFingerprint.js';
 import {
     initLogTab,
     logRefilterAndRender,
@@ -91,6 +92,7 @@ import {
     refreshRecordTab,
     resetRecordTab,
     captureSharedRecordEdits,
+    recOpenBuilder,
 } from './tabs/recordTab.js';
 import {
     initEffectImpactTab,
@@ -119,6 +121,8 @@ let tablesReady = false;
 let _streamTimer = null;
 let _searchTimer = null;
 let _critModeChangedOnSwitch = false;
+let _savedRecordEditFingerprint = null;
+let _savedRecordEditLogId = null;
 
 async function checkViewerUpdate() {
     const notice = document.getElementById('viewerUpdate');
@@ -209,6 +213,7 @@ function scheduleStreamingHitTabRefresh() {
 // ─── CalcStore subscriber hooks ───────────────────────────────────────────────
 setCalcStoreHooks({
     onImmediateChange({ resetScroll = false, refiltered = false } = {}) {
+        updateSaveEditsButton();
         const tab = getActiveTab();
         if (tab === 'record') refreshRecordTab();
         if (tab === 'dmgcalc') {
@@ -225,6 +230,7 @@ setCalcStoreHooks({
         }
     },
     onCollectedUpdated() {
+        updateSaveEditsButton();
         const tab = getActiveTab();
         if (tab === 'log') return;
         if (!isEffectsLevelEditing()) renderEffectsPanel();
@@ -435,8 +441,10 @@ function updateHubBanner(meta) {
     const textEl = document.getElementById('hubBannerText');
     const returnBtn = document.getElementById('hubBannerReturnBtn');
     const saveBtn = document.getElementById('hubBannerSaveEditsBtn');
+    _savedRecordEditFingerprint = null;
+    _savedRecordEditLogId = null;
     if (saveBtn) {
-        saveBtn.classList.toggle('hidden', !meta || !getDeleteToken(meta.id));
+        saveBtn.classList.add('hidden');
         saveBtn.textContent = 'Save edits to the hub';
     }
     setActiveHubLogId(meta?.id || null);
@@ -451,6 +459,17 @@ function updateHubBanner(meta) {
         returnBtn.textContent = isHostedHub() ? 'Back to Hub' : 'Back to Local';
     }
     banner.classList.remove('hidden');
+}
+
+function updateSaveEditsButton() {
+    const btn = document.getElementById('hubBannerSaveEditsBtn');
+    const meta = getCurrentHubLog();
+    if (!btn) return;
+    let changed = false;
+    if (meta && getDeleteToken(meta.id) && _savedRecordEditLogId === meta.id && _savedRecordEditFingerprint !== null) {
+        try { changed = recordEditFingerprint(captureSharedRecordEdits()) !== _savedRecordEditFingerprint; } catch {}
+    }
+    btn.classList.toggle('hidden', !changed);
 }
 
 async function openHubLog(meta) {
@@ -468,16 +487,27 @@ async function openHubLog(meta) {
         } else if (editsResponse.status !== 404) {
             throw new Error('Could not load shared record edits.');
         }
+        if (getCurrentHubLog()?.id !== meta.id) return false;
+        refilterHits({ immediate: true });
+        if (getDeleteToken(meta.id)) {
+            try {
+                _savedRecordEditFingerprint = recordEditFingerprint(captureSharedRecordEdits());
+                _savedRecordEditLogId = meta.id;
+            } catch {}
+        }
+        updateSaveEditsButton();
         if (isHostedHub()) {
             try { history.replaceState(null, '', new URL(getShareableUrl(meta)).pathname); } catch {}
             document.title = `${meta.title} - Mog Hub`;
         }
         switchTab('effectimpact');
+        return true;
     } catch (err) {
         clearFailedHubLog();
         if (!isHostedHub()) await onSavedLogChange();
         openHubPage();
         alert(`Could not open "${meta.title}": ${err?.message || 'Unknown error'}`);
+        return false;
     }
 }
 
@@ -568,14 +598,16 @@ function bindStaticDom() {
             if (!Number.isFinite(gains?.totalDamage)) throw new Error('Could not calculate the edited log.');
             await saveHubRecordEdits(meta.id, token, edits, gains);
             if (getCurrentHubLog()?.id === meta.id) {
+                _savedRecordEditFingerprint = recordEditFingerprint(edits);
+                _savedRecordEditLogId = meta.id;
                 if (getActiveTab() === 'record') renderRecordTab();
             }
-            btn.textContent = 'Saved';
         } catch (err) {
             alert(`Could not save edits: ${err?.message || 'Unknown error'}`);
-            btn.textContent = 'Save edits to the hub';
         } finally {
+            btn.textContent = 'Save edits to the hub';
             btn.disabled = false;
+            updateSaveEditsButton();
         }
     });
     document.getElementById('hubBannerCopyBtn')?.addEventListener('click', async e => {
@@ -661,6 +693,11 @@ async function bootstrap() {
     initEmblemsTab();
     initHubTab({
         onOpenLog: openHubLog,
+        onOpenBuilder: async (meta, targetWindow) => {
+            if (!await openHubLog(meta)) return null;
+            renderRecordTab();
+            return recOpenBuilder(targetWindow);
+        },
         onBackToViewer: closeHubPage,
         onShareLocal: () => {
             openShareModal({

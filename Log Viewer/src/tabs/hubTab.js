@@ -31,6 +31,7 @@ import { charColor, charFillColor } from './analyticsTab.js';
 
 let _hooks = {
     onOpenLog: null,       // (meta) => Promise<void>
+    onOpenBuilder: null,   // (meta, window) => Promise<boolean>
     onBackToViewer: null,  // () => void
     onShareLocal: null,    // () => void
     onMassShareLocal: null,// () => void
@@ -352,7 +353,28 @@ export function initHubTab(hooks = {}) {
             const meta = _logs.find(l => l.id === id);
             if (!meta) return;
 
-            if (action === 'copy') {
+            if (action === 'builder') {
+                if (typeof _hooks.onOpenBuilder !== 'function') return;
+                const targetWindow = window.open('', '_blank');
+                if (!targetWindow) {
+                    alert('Allow pop-ups to open the record builder.');
+                    return;
+                }
+                targetWindow.opener = null;
+                btn.disabled = true;
+                try {
+                    const opened = await _hooks.onOpenBuilder(meta, targetWindow);
+                    if (!opened) {
+                        targetWindow.close();
+                        if (opened === false) alert('No record data is available for this log.');
+                    }
+                } catch (err) {
+                    targetWindow.close();
+                    alert('Could not open the record builder: ' + (err?.message || 'Unknown error'));
+                } finally {
+                    btn.disabled = false;
+                }
+            } else if (action === 'copy') {
                 const url = getShareableUrl(meta);
                 try {
                     await navigator.clipboard.writeText(url);
@@ -929,6 +951,7 @@ function renderRunRow(log, elem, allCharNames) {
             </div>
             ${share.html}
             <div class="hub-row-actions">
+                <button type="button" class="hub-act-btn" data-hub-action="builder" data-log-id="${escapeHtml(log.id)}" title="Open in Nebula Record Builder" aria-label="Open in Nebula Record Builder"><img class="hub-builder-icon" src="/src/nebula-builder-favicon.png" alt=""></button>
                 <button type="button" class="hub-act-btn" data-hub-action="copy" data-log-id="${escapeHtml(log.id)}" title="Copy link" aria-label="Copy link">${LINK_SVG}</button>
                 ${canDelete ? `<button type="button" class="hub-act-btn hub-act-del" data-hub-action="delete" data-log-id="${escapeHtml(log.id)}" title="Delete log" aria-label="Delete log">${DELETE_SVG}</button>` : ''}
             </div>
