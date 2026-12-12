@@ -222,18 +222,15 @@ export function initHubTab(hooks = {}) {
                 <button type="button" id="hubBackBtn" class="hub-back-btn">${BACK_ARROW_SVG}<span>Viewer</span></button>
             </div>
             <div class="sidebar-section hub-rail-section">
-                <div class="sidebar-label">Users</div>
                 <select id="hubAuthorSelect" class="hub-author-select">
-                    <option value="">All</option>
+                    <option value="">All Users</option>
                 </select>
             </div>
             <div class="sidebar-section hub-rail-section">
-                <div class="sidebar-label">Element &amp; Character</div>
                 <div id="hubElemIcons" class="hub-elem-icons"></div>
                 <div id="hubCharList" class="hub-rail-list hub-char-list"></div>
             </div>
             <div class="sidebar-section hub-rail-section">
-                <div class="sidebar-label">Enemy</div>
                 <div id="hubEnemyList" class="hub-rail-list"></div>
             </div>
         </aside>
@@ -564,7 +561,7 @@ function renderAuthorsRail(allLogs) {
 
     const sig = `${allLogs.length}|` + authors.map(a => `${a.name}:${a.count}`).join(',');
     if (sel.dataset.sig !== sig) {
-        let html = `<option value="">All (${allLogs.length})</option>`;
+        let html = `<option value="">All Users(${allLogs.length})</option>`;
         for (const a of authors) {
             html += `<option value="${escapeHtml(a.name)}">${escapeHtml(displayName(a.name))} (${a.count})</option>`;
         }
