@@ -7,6 +7,7 @@ import {
     uploadHubLog,
 } from './hubConfig.js';
 import { createCharGainsSession } from '../worker/calcClient.js';
+import { captureSharedRecordEdits } from '../tabs/recordTab.js';
 
 function escapeHtml(s) {
     return String(s).replace(/[&<>"']/g, ch => ({
@@ -63,7 +64,7 @@ async function exportLocalSavedBlob(targetSavedName, onStatus = () => {}) {
  * @param {function} [opts.onSaveLive] - Async callback `(name) => Promise<boolean>` to save the live log first.
  * @param {function} [opts.onUploaded] - Callback `(uploadResult)` after successful upload.
  */
-export function openShareModal({ savedLogName = null, onSaveLive = null, onUploaded = null } = {}) {
+export function openShareModal({ savedLogName = null, onSaveLive = null, onUploaded = null, savedRecordEdits = null } = {}) {
     const isLiveLocal = !savedLogName;
     const savedAuthor = getSavedAuthor();
     const maxMb = Math.round(getMaxUploadBytes() / (1024 * 1024));
@@ -92,6 +93,10 @@ export function openShareModal({ savedLogName = null, onSaveLive = null, onUploa
                     <label for="hubAuthorInput">Username</label>
                     <input type="text" id="hubAuthorInput" value="${escapeHtml(savedAuthor)}" maxlength="40" autocomplete="off">
                 </div>
+                <label class="hub-mass-check hub-share-option">
+                    <input type="checkbox" id="hubShareRecordEdits">
+                    <span>Share with record edits</span>
+                </label>
 
                 <div class="hub-modal-status hidden" id="hubModalStatus"></div>
                 <div class="hub-modal-success hidden" id="hubModalSuccess"></div>
@@ -187,6 +192,7 @@ export function openShareModal({ savedLogName = null, onSaveLive = null, onUploa
         cancelBtn.disabled = true;
 
         try {
+            const recordEdits = backdrop.querySelector('#hubShareRecordEdits').checked ? (savedRecordEdits || captureSharedRecordEdits()) : null;
             let targetSavedName = savedLogName;
             if (isLiveLocal) {
                 const saveName = saveNameInput.value.trim();
@@ -209,7 +215,7 @@ export function openShareModal({ savedLogName = null, onSaveLive = null, onUploa
             setStatus('Calculating contributions…');
             const session = createCharGainsSession();
             let rawGains;
-            try { rawGains = await session.computeFromBlob(blob); }
+            try { rawGains = await session.computeFromBlob(blob, recordEdits); }
             finally { session.close(); }
             if (!confirmTestingLog(rawGains?.audit, title)) {
                 busy = false;
@@ -223,7 +229,7 @@ export function openShareModal({ savedLogName = null, onSaveLive = null, onUploa
                 ? rawGains.emblemGainPct
                 : null;
             setStatus(`Uploading (${formatBytes(blob.size)})…`);
-            const result = await uploadHubLog({ blob, filename: `${targetSavedName}.sslog.gz`, title, author, charGains, emblemGainPct, discGains: rawGains?.discGains, totalDamage: rawGains?.totalDamage });
+            const result = await uploadHubLog({ blob, filename: `${targetSavedName}.sslog.gz`, title, author, charGains, emblemGainPct, discGains: rawGains?.discGains, totalDamage: rawGains?.totalDamage, recordEdits });
             busy = false;
             close();
             if (typeof onUploaded === 'function') {
@@ -513,6 +519,10 @@ export function openSaveLogModal({ onSave, onShare } = {}) {
         if (shareBtn) shareBtn.disabled = true;
         statusEl.classList.add('hidden');
         try {
+            let recordEdits = null;
+            if (andShare) {
+                try { recordEdits = captureSharedRecordEdits(); } catch {}
+            }
             if (typeof onSave === 'function') {
                 if (!await onSave(name)) {
                     busy = false;
@@ -525,7 +535,7 @@ export function openSaveLogModal({ onSave, onShare } = {}) {
             busy = false;
             close();
             if (andShare && typeof onShare === 'function') {
-                onShare(name);
+                onShare(name, recordEdits);
             }
         } catch (err) {
             busy = false;

@@ -210,6 +210,9 @@ export function setActiveHubLogId(id) {
 
 const BACK_ARROW_SVG = '<svg class="hub-back-ico" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5L5.5 8 10 12.5"/></svg>';
 const EDIT_PEN_SVG = '<svg class="hub-title-edit-ico" viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M11.5 2.5l2 2L5 13H3v-2l8.5-8.5z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+const LINK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13.5a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.7 1.7"/><path d="M14 10.5a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.7-1.7"/></svg>';
+const CHECK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>';
+const DELETE_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg>';
 
 export function initHubTab(hooks = {}) {
     Object.assign(_hooks, hooks);
@@ -353,8 +356,14 @@ export function initHubTab(hooks = {}) {
                 const url = getShareableUrl(meta);
                 try {
                     await navigator.clipboard.writeText(url);
-                    btn.textContent = 'Copied';
-                    setTimeout(() => { btn.textContent = 'Link'; }, 1400);
+                    btn.innerHTML = CHECK_SVG;
+                    btn.title = 'Link copied';
+                    btn.setAttribute('aria-label', 'Link copied');
+                    setTimeout(() => {
+                        btn.innerHTML = LINK_SVG;
+                        btn.title = 'Copy link';
+                        btn.setAttribute('aria-label', 'Copy link');
+                    }, 1400);
                 } catch {
                     prompt('Shareable link:', url);
                 }
@@ -920,8 +929,8 @@ function renderRunRow(log, elem, allCharNames) {
             </div>
             ${share.html}
             <div class="hub-row-actions">
-                <button type="button" class="hub-act-btn" data-hub-action="copy" data-log-id="${escapeHtml(log.id)}">Link</button>
-                ${canDelete ? `<button type="button" class="hub-act-btn hub-act-del" data-hub-action="delete" data-log-id="${escapeHtml(log.id)}">Delete</button>` : ''}
+                <button type="button" class="hub-act-btn" data-hub-action="copy" data-log-id="${escapeHtml(log.id)}" title="Copy link" aria-label="Copy link">${LINK_SVG}</button>
+                ${canDelete ? `<button type="button" class="hub-act-btn hub-act-del" data-hub-action="delete" data-log-id="${escapeHtml(log.id)}" title="Delete log" aria-label="Delete log">${DELETE_SVG}</button>` : ''}
             </div>
         </div>
     `;

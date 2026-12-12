@@ -1317,7 +1317,19 @@ local ok, res = pcall(function()
       if eqList and #eqList > 0 then
         for gi, eq in ipairs(eqList) do
           local slot = slotData and slotData[gi] and slotData[gi].nSlotId or 0
-          local attrs, effects, pots, skills = {}, {}, {}, {}
+          local attrs, effects, pots, skills, affixOrder = {}, {}, {}, {}, {}
+          -- EquipmentInfoCtrl displays tbAffix in its original positional order.
+          -- Resolve upgrades exactly as EquipmentData:UpdateRandomAttr does.
+          for i, id in ipairs(eq.tbAffix or {}) do
+            if id and id > 0 then
+              local cfg = ConfigTable.GetData("CharGemAttrValue", id)
+              if cfg then
+                local count = eq.tbUpgradeCount and eq.tbUpgradeCount[i]
+                local resolved = count and count > 0 and (cfg.TypeId * 100 + count + cfg.Level) or id
+                affixOrder[#affixOrder+1] = tostring(resolved)
+              end
+            end
+          end
           for _, ra in ipairs(eq:GetRandomAttr() or {}) do
             attrs[#attrs+1] = '['..tostring(ra.AttrId)..','..sn(ra.CfgValue)..','..sn(ra.Value)..']'
           end
@@ -1334,7 +1346,8 @@ local ok, res = pcall(function()
             ..',"attrs":['..table.concat(attrs, ',')..']'
             ..',"effects":['..table.concat(effects, ',')..']'
             ..',"pots":['..table.concat(pots, ',')..']'
-            ..',"skills":['..table.concat(skills, ',')..']}'
+            ..',"skills":['..table.concat(skills, ',')..']'
+            ..',"affixOrder":['..table.concat(affixOrder, ',')..']}'
         end
       end
     end)

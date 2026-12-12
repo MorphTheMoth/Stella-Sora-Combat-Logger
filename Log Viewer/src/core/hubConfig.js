@@ -221,7 +221,7 @@ export async function fetchHubLogMeta(id) {
     return data;
 }
 
-export async function uploadHubLog({ blob, filename = 'log.sslog.gz', title, author, notes = '', tags = '', charGains = null, emblemGainPct = null, discGains = null, totalDamage = null }) {
+export async function uploadHubLog({ blob, filename = 'log.sslog.gz', title, author, notes = '', tags = '', charGains = null, emblemGainPct = null, discGains = null, totalDamage = null, recordEdits = null }) {
     const fd = new FormData();
     fd.append('title', title);
     fd.append('author', author);
@@ -239,6 +239,7 @@ export async function uploadHubLog({ blob, filename = 'log.sslog.gz', title, aut
     if (Number.isFinite(totalDamage) && totalDamage >= 0) {
         fd.append('calculated_total_damage', String(totalDamage));
     }
+    if (recordEdits) fd.append('record_edits', JSON.stringify(recordEdits));
     fd.append('file', blob, filename);
 
     const res = await fetch(`${_hubBaseUrl}/api/hub/logs`, {
@@ -270,6 +271,23 @@ export async function renameHubLog(id, title, token) {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `Rename failed (HTTP ${res.status})`);
+    return data;
+}
+
+export async function saveHubRecordEdits(id, token, recordEdits, gains) {
+    const res = await fetch(`${_hubBaseUrl}/api/hub/logs/${encodeURIComponent(id)}/record-edits`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'X-Delete-Token': token },
+        body: JSON.stringify({
+            record_edits: recordEdits,
+            char_gains: gains?.charGains || [],
+            disc_gains: gains?.discGains || [],
+            emblem_gain_pct: gains?.emblemGainPct ?? null,
+            total_damage: gains?.totalDamage,
+        }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Save failed (HTTP ${res.status})`);
     return data;
 }
 

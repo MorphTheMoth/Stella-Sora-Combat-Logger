@@ -40,6 +40,7 @@
 }
 #recordPanel.visible { display: flex; }
 
+
 /* Shared with the dmg-calc sidebar. */
 .rec-bonus { color: var(--rec-pos); }
 

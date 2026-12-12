@@ -68,6 +68,24 @@ import {
     fcRenderSelects,
 } from './filters.js';
 import { calcClient } from '../worker/calcClient.js';
+import { applySharedRecord } from '../engine/recordShare.js';
+
+export async function restoreSharedRecordEdits(snapshot) {
+    refilterHits({ immediate: true });
+    const record = getOriginRecord();
+    if (!record) throw new Error('Shared edits require a record in the log.');
+    applySharedRecord(ctx, record, snapshot, filteredHits);
+    // Synchronize the edited record before resolving the talent effect keys.
+    await calcClient.updateRecord(record, true);
+    const fv = filteredVersion;
+    const sv = ctx.recordStampVersion;
+    const result = await calcClient.setFiltered(filteredHits);
+    if (!result || !applyCollectedFromWorker(fv, sv, result.collectedEffects)) throw new Error('Could not initialize shared record edits.');
+    for (const group of snapshot.talentGroups || []) {
+        if (Array.isArray(group) && group.length === 2) setTalentOff(group[0], group[1], true);
+    }
+    commitRecordEmblemEdit(record);
+}
 
 // ─── Tab-scoped field defaults ────────────────────────────────────────────────
 export const DC_TAB_FIELD_DEFAULTS = [
@@ -359,6 +377,15 @@ export function buildQuickToggleSpecs() {
             groupKey: 'talents',
             label: 'Talents',
             title: 'Disable all Talent effects',
+            enableStyle: false,
+            strikeWhenActive: true,
+            section: 'static',
+        },
+        {
+            kind: 'group',
+            groupKey: 'emblems',
+            label: 'Emblems',
+            title: 'Disable all Emblem effects',
             enableStyle: false,
             strikeWhenActive: true,
             section: 'static',

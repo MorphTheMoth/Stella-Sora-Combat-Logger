@@ -50,6 +50,20 @@ body.hub-page-open #quickSwap {
     gap: 6px;
     flex-shrink: 0;
 }
+.hub-active-banner-actions .hub-save-edits {
+    background: #e3e3e3;
+    border-color: #e3e3e3;
+    color: #1c1c1c;
+    font-weight: 600;
+}
+.hub-active-banner-actions .hub-save-edits:hover:not(:disabled) {
+    background: #fff;
+    border-color: #fff;
+    color: #111;
+}
+.hub-active-banner-actions .hub-save-edits.hidden {
+    display: none;
+}
 
 /* ─── Full-Page Hub Shell ──────────────────────────────────────────────────── */
 .hub-page {
@@ -717,18 +731,20 @@ body.hub-page-open #quickSwap {
 
 /* Row Actions */
 .hub-row-actions {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: stretch;
+    display: grid;
+    grid-template-columns: repeat(2, 28px);
+    align-content: center;
     align-self: center;
     gap: 4px;
-    width: 58px;
+    width: 60px;
     flex-shrink: 0;
 }
 .hub-act-btn {
-    height: 24px;
-    padding: 0 9px;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
     border: 1px solid #333;
     border-radius: 2px;
     background: #222;
@@ -737,6 +753,10 @@ body.hub-page-open #quickSwap {
     cursor: pointer;
     white-space: nowrap;
     transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+.hub-act-btn svg {
+    width: 15px;
+    height: 15px;
 }
 .hub-act-btn:hover:not(:disabled) {
     background: #2b2b2b;
@@ -851,6 +871,20 @@ body.hub-page-open #quickSwap {
 .hub-field-hint {
     font-size: 11px;
     color: #7d7d7d;
+}
+.hub-share-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px;
+    border: 1px solid #333;
+    border-radius: 2px;
+    background: #161616;
+    color: #ddd;
+    font-size: 12px;
+}
+.hub-share-option:has(input:checked) {
+    border-color: #3f6b3f;
 }
 .hub-modal-status {
     font-size: 12px;

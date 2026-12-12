@@ -21,7 +21,7 @@ import {
     applyCalcStateSnapshot,
     invalidateRecordSig,
 } from '../engine/state.js';
-import { dcEnsureHitLevels, dcRebuildDiscLevels, dcDiscLevelInfo } from '../engine/levelTables.js';
+import { dcEnsureHitLevels, dcRebuildDiscLevels, dcDiscLevelInfo, dcRefreshDiscOverrides } from '../engine/levelTables.js';
 import { dcCollectAttrFixEffects, dcHitCharName } from '../engine/damage.js';
 import { createSharedBaselineCache } from '../engine/analytic.js';
 import {
@@ -35,6 +35,7 @@ import {
 import { createEiComputeSession } from '../engine/effectImpact.js';
 import { ecComputeBase, ecRefreshPinnedBase, ecComputeAllTables } from '../engine/emblems.js';
 import { computeCritDist } from '../engine/critDist.js';
+import { applySharedRecord } from '../engine/recordShare.js';
 import { createBuffPresenceSession } from '../engine/analyticsBuffs.js';
 
 const ctx = createCalcState();
@@ -567,8 +568,15 @@ function handleMessage(type, payload) {
             uploadCtx.disabled.add('envAmend');
             const uploadHitCache = createHitCalcCache();
             const uploadSharedBase = createSharedBaselineCache();
-            dcEnsureHitLevels(uploadCtx, hits);
-            dcRebuildDiscLevels(uploadCtx);
+            if (payload.recordEdits) {
+                applySharedRecord(uploadCtx, uploadCtx.originRecord, payload.recordEdits, hits);
+                dcRefreshDiscOverrides(uploadCtx);
+                restampRecordEffects(allHits, uploadCtx.originRecord);
+                for (const key of payload.recordEdits.talentKeys || []) uploadCtx.effectsDisabled.add(key);
+            } else {
+                dcEnsureHitLevels(uploadCtx, hits);
+                dcRebuildDiscLevels(uploadCtx);
+            }
             const totalDamage = computeTotalsPass(uploadCtx, hits, uploadHitCache, parseTimeToMs).totalCalc;
             const collectedEffects = dcCollectAttrFixEffects(uploadCtx, hits);
             const charList = dcPlayerCharNames(hits);

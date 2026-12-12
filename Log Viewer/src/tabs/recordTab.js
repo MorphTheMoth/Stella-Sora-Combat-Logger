@@ -34,6 +34,8 @@ import {
 } from '../engine/levelTables.js';
 import { dcTalentGroupsOf } from '../engine/simulations.js';
 import { EC_UNROLLABLE_IDS } from '../engine/emblems.js';
+import { captureRecordEdits } from '../engine/recordShare.js';
+import { dcGroupSourceMatcher } from '../engine/simulations.js';
 import {
     ctx,
     uiState,
@@ -68,6 +70,52 @@ const REC_POT_BASE = 6;
 const REC_EMB_ROWS = 4;
 const REC_EMB_TIERS = [1, 2, 3];
 const REC_BUILDER_URL = 'https://morphthemoth.github.io/Nebula-Record-Builder/';
+
+export function captureSharedRecordEdits() {
+    const rec = getOriginRecord();
+    if (!rec) throw new Error('This log has no recorded build to share.');
+    const descriptions = [];
+    const talentKeys = new Set();
+    const talentGroups = [];
+    for (const ch of rec.chars || []) {
+        const name = resolveActorKey('p:' + ch.charId) || String(ch.charId);
+        for (const row of [recCharLevelRow(ch), ...recPotRows(ch), ...recSkillRows(ch)]) {
+            if (row.change) {
+                const original = row.kind === 'char' ? ch.level : row.edit - row.change;
+                descriptions.push(`${name}: ${row.name} ${original} → ${row.edit}`);
+            }
+        }
+        for (const row of recTalentRows(ch)) {
+            if (!row.off) continue;
+            descriptions.push(`${name}: ${row.name} disabled`);
+            talentGroups.push([row.unit, row.index]);
+            const matches = dcGroupSourceMatcher(`talent:${row.unit}|${row.index}`);
+            for (const effect of getCollectedEffects()) if (matches(effect.source, effect.name)) talentKeys.add(effect.key);
+        }
+        for (const slot of REC_EMB_TIERS) {
+            if (!recEmblemIsEdited(rec, ch, slot)) continue;
+            const labels = rows => rows.filter(r => r.lineKey && r.entryId).map(r => {
+                const line = emblemLinesBySlot.get(slot)?.get(r.lineKey);
+                const entry = line?.entries.find(e => String(e.id) === String(r.entryId));
+                return line && entry ? `${emblemLineName(line, ch.charId)} ${emblemEntryLabel(line, entry)}` : r.entryId;
+            }).join(', ') || 'empty';
+            descriptions.push(`${name}: emblem ${slot}: ${labels(recEmblemLoggedRows(rec, ch, slot))} → ${labels(recEmblemRows(ch, slot, rec))}`);
+        }
+    }
+    for (let i = 0; i < (rec.discStats || []).length; i++) {
+        const info = dcDiscLevelInfo(ctx, i);
+        for (const row of recDiscLevelRows(i)) if (row.change) {
+            const original = row.kind === 'discLevel' ? info.levelRec : row.edit - row.change;
+            descriptions.push(`Disc ${i + 1}: ${row.name} ${original} → ${row.edit}`);
+        }
+    }
+    for (const row of recNoteRows(rec)) if (row.change) descriptions.push(`${row.name} ${row.edit - row.change} → ${row.edit}`);
+    const build = recBuildLevelRow();
+    if (build?.change) descriptions.push(`${build.name} ${build.edit - build.change} → ${build.edit}`);
+    const snapshot = captureRecordEdits(ctx, rec, talentKeys, descriptions);
+    snapshot.talentGroups = talentGroups;
+    return snapshot;
+}
 
 const recView = {
     bound: false,
@@ -437,6 +485,30 @@ function recEmblemRows(ch, slot, rec) {
             const entry = line ? (line.entries.find(e => Number(e.value) === lv) || null) : null;
             push(line, entry);
         }
+        // New records retain the game's tbAffix order; old records only have
+        // separate type arrays, so their original interleaving is unavailable.
+        if (Array.isArray(g.affixOrder) && g.affixOrder.length) {
+            const remaining = rows.slice();
+            const ordered = [];
+            for (const id of g.affixOrder) {
+                const index = remaining.findIndex(r => r.entryId === String(id));
+                if (index >= 0) ordered.push(...remaining.splice(index, 1));
+            }
+            rows.splice(0, rows.length, ...ordered, ...remaining);
+        } else {
+            // Legacy records lack cross-type order: display pots, skills,
+            // effects, then attrs, preserving the order within each group.
+            const attrs = (g.attrs || []).length;
+            const effects = (g.effects || []).length;
+            const skills = (g.skills || []).length;
+            const groups = [
+                rows.slice(0, attrs),
+                rows.slice(attrs, attrs + effects),
+                rows.slice(attrs + effects, attrs + effects + skills),
+                rows.slice(attrs + effects + skills),
+            ];
+            rows.splice(0, rows.length, ...groups.reverse().flat());
+        }
     }
     while (rows.length < REC_EMB_ROWS) rows.push({ lineKey: '', entryId: '' });
     return rows.slice(0, REC_EMB_ROWS);
@@ -525,6 +597,7 @@ function recWriteGem(ch, slot, rows) {
     g.effects = [];
     g.pots = [];
     g.skills = [];
+    g.affixOrder = [];
     const byKey = emblemLinesBySlot.get(slot) || null;
     for (const r of rows) {
         if (!r || !r.lineKey || !r.entryId) continue;
@@ -532,6 +605,7 @@ function recWriteGem(ch, slot, rows) {
         if (!line) continue;
         const entry = line.entries.find(e => String(e.id) === String(r.entryId));
         if (!entry) continue;
+        g.affixOrder.push(Number(entry.id));
         if (line.kinds === 7) g.skills.push([Number(entry.first), Number(entry.value) || 0]);
         else if (line.kinds === 99) g.pots.push([Number(entry.first), Number(entry.value) || 0]);
         else if (line.kinds === 12 && line.subType === 2 && entry.effectId) g.effects.push(entry.effectId);

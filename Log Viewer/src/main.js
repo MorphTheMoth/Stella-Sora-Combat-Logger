@@ -13,6 +13,8 @@ import {
     getHubBaseUrl,
     getShareableUrl,
     fetchHubLogMeta,
+    getDeleteToken,
+    saveHubRecordEdits,
 } from './core/hubConfig.js';
 import { openShareModal } from './core/shareModal.js';
 import { initTables, isHubMetaSeeded } from './data/tableBuilders.js';
@@ -54,8 +56,9 @@ import {
     syncCritModeForTab,
     hideCharDeltas,
     resetAllCalcState,
+    restoreSharedRecordEdits,
 } from './state/calcStore.js';
-import { calcClient } from './worker/calcClient.js';
+import { calcClient, createCharGainsSession } from './worker/calcClient.js';
 import {
     initLogTab,
     logRefilterAndRender,
@@ -87,6 +90,7 @@ import {
     renderRecordTab,
     refreshRecordTab,
     resetRecordTab,
+    captureSharedRecordEdits,
 } from './tabs/recordTab.js';
 import {
     initEffectImpactTab,
@@ -430,6 +434,11 @@ function updateHubBanner(meta) {
     const banner = document.getElementById('hubActiveBanner');
     const textEl = document.getElementById('hubBannerText');
     const returnBtn = document.getElementById('hubBannerReturnBtn');
+    const saveBtn = document.getElementById('hubBannerSaveEditsBtn');
+    if (saveBtn) {
+        saveBtn.classList.toggle('hidden', !meta || !getDeleteToken(meta.id));
+        saveBtn.textContent = 'Save edits to the hub';
+    }
     setActiveHubLogId(meta?.id || null);
     document.body.classList.toggle('hub-log-active', Boolean(meta));
     if (!banner || !textEl) return;
@@ -450,6 +459,15 @@ async function openHubLog(meta) {
     closeHubPage();
     try {
         if (!await loading) return;
+        const editsResponse = await fetch(`${getHubBaseUrl()}/api/hub/logs/${encodeURIComponent(meta.id)}/record-edits`, { cache: 'no-cache' });
+        if (editsResponse.ok) {
+            const edits = await editsResponse.json();
+            if (edits) {
+                await restoreSharedRecordEdits(edits);
+            }
+        } else if (editsResponse.status !== 404) {
+            throw new Error('Could not load shared record edits.');
+        }
         if (isHostedHub()) {
             try { history.replaceState(null, '', new URL(getShareableUrl(meta)).pathname); } catch {}
             document.title = `${meta.title} - Mog Hub`;
@@ -515,21 +533,51 @@ function bindStaticDom() {
         autoClearBtn.addEventListener('click', () => toggleAutoClear());
     }
     document.getElementById('savedLogFilter')?.addEventListener('change', () => onSavedLogChange());
-    const openLocalShare = (savedName = getCurrentSavedLog()) => {
+    const openLocalShare = (savedName = getCurrentSavedLog(), savedRecordEdits = null) => {
         openShareModal({
             savedLogName: savedName,
+            savedRecordEdits,
             onSaveLive: saveLogAs,
             onUploaded: () => openHubPage(),
         });
     };
 
     document.getElementById('saveLogBtn')?.addEventListener('click', () => saveLog({
-        onShare: getCurrentHubLog() ? null : (savedName) => openLocalShare(savedName),
+        onShare: getCurrentHubLog() ? null : (savedName, edits) => openLocalShare(savedName, edits),
     }));
     document.getElementById('openHubPageBtn')?.addEventListener('click', () => {
         openHubPage();
     });
     document.getElementById('shareLogBtn')?.addEventListener('click', () => openLocalShare());
+    document.getElementById('hubBannerSaveEditsBtn')?.addEventListener('click', async e => {
+        const meta = getCurrentHubLog();
+        const token = meta && getDeleteToken(meta.id);
+        if (!meta || !token) return;
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        btn.textContent = 'Saving…';
+        try {
+            const edits = captureSharedRecordEdits();
+            const response = await fetch(`${getHubBaseUrl()}/api/hub/logs/${encodeURIComponent(meta.id)}/file`, { cache: 'no-store' });
+            if (!response.ok) throw new Error('Could not load the original log.');
+            const text = await response.text();
+            const session = createCharGainsSession();
+            let gains;
+            try { gains = await session.computeFromText(text, edits); }
+            finally { session.close(); }
+            if (!Number.isFinite(gains?.totalDamage)) throw new Error('Could not calculate the edited log.');
+            await saveHubRecordEdits(meta.id, token, edits, gains);
+            if (getCurrentHubLog()?.id === meta.id) {
+                if (getActiveTab() === 'record') renderRecordTab();
+            }
+            btn.textContent = 'Saved';
+        } catch (err) {
+            alert(`Could not save edits: ${err?.message || 'Unknown error'}`);
+            btn.textContent = 'Save edits to the hub';
+        } finally {
+            btn.disabled = false;
+        }
+    });
     document.getElementById('hubBannerCopyBtn')?.addEventListener('click', async e => {
         const meta = getCurrentHubLog();
         if (!meta) return;

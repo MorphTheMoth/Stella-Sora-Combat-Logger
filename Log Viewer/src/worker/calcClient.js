@@ -201,19 +201,22 @@ export function createCharGainsSession() {
 
     let initDone = false;
     return {
-        async computeFromBlob(blob) {
+        async computeFromText(text, recordEdits = null) {
             if (!initDone) {
                 await call('INIT_TABLES', exportTablesForWorker());
                 initDone = true;
             }
-            if (typeof DecompressionStream !== 'function')
-                throw new Error('This browser cannot decompress logs for contribution calculation.');
-            const text = await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).text();
             const audit = auditCompactLog(JSON.parse(text));
             await call('RESET', {});
             await call('INGEST_COMPACT_LOG', { text });
-            const gains = await call('COMPUTE_CHAR_GAINS_ALL', {});
+            const gains = await call('COMPUTE_CHAR_GAINS_ALL', { recordEdits });
             return { ...(gains || {}), audit };
+        },
+        async computeFromBlob(blob, recordEdits = null) {
+            if (typeof DecompressionStream !== 'function')
+                throw new Error('This browser cannot decompress logs for contribution calculation.');
+            const text = await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).text();
+            return this.computeFromText(text, recordEdits);
         },
         close() {
             w.terminate();
