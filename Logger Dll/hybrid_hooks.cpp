@@ -1,5 +1,5 @@
 // =============================================================================
-//  HybridCLR hotfix attach layer — implementation
+//  HybridCLR hotfix attach layer - implementation
 // =============================================================================
 //  See include/hybrid_hooks.h for the architecture and docs/hybrid_hooks.md for
 //  the full layouts.  Everything below is grounded in the 2.0.0
@@ -8,12 +8,12 @@
 //  InterpreterModule.cpp, InterpreterDefs.h, InterpreterUtil.cpp}):
 //
 //    Interpreter::Execute(const MethodInfo*, StackObject* args, void* ret)
-//        RVA 0x64E270 — found through the "CallInterpDelegate" literal.
+//        RVA 0x64E270 - found through the "CallInterpDelegate" literal.
 //    InterpFrameGroup::EnterFrameFromInterpreter(this, const MethodInfo*,
 //        StackObject* argBase)
-//        RVA 0x64E1C0 — pushes an interpreted→interpreted callee frame.
+//        RVA 0x64E1C0 - pushes an interpreted→interpreted callee frame.
 //    InterpFrameGroup::LeaveFrame(this) -> InterpFrame*
-//        RVA 0x662410 — the interpreter's return event, called from every
+//        RVA 0x662410 - the interpreter's return event, called from every
 //        ret/unwind handler in Execute before the callee frame is popped.
 //
 //  Key struct offsets (verified against the 2.0.0 image):
@@ -146,7 +146,7 @@ static int ReadSections(Section* out, int maxSections) {
 }
 
 // .pdata (RUNTIME_FUNCTION) lookup: the image ships ~366k entries in 2.0.0.
-// RUNTIME_FUNCTION is 12 bytes — {BeginAddress, EndAddress, UnwindInfoAddress};
+// RUNTIME_FUNCTION is 12 bytes - {BeginAddress, EndAddress, UnwindInfoAddress};
 // an 8-byte struct makes the count and every entry wrong.
 struct RuntimeFunc { uint32_t begin; uint32_t end; uint32_t unwind; };
 static_assert(sizeof(RuntimeFunc) == 12, "RUNTIME_FUNCTION must be 12 bytes");
@@ -284,7 +284,7 @@ static bool HasInterpDataLoad(uintptr_t va, uintptr_t end) {
     return false;
 }
 
-// Does it contain `mov [reg+0x58], r64` — i.e. does it *cache* interpData?
+// Does it contain `mov [reg+0x58], r64` - i.e. does it *cache* interpData?
 // InterpreterModule::GetInterpMethodInfo does exactly that (`method->interpData =
 // imi` at the end), while EnterFrameFromInterpreter only reads the field.  Without
 // this test both functions score identically (both read +0x58, both are small,
@@ -358,7 +358,7 @@ static bool FindEnterFrame(uintptr_t execBeg, uintptr_t execEnd, uintptr_t* out)
     return false;
 }
 
-// Locate `InterpFrameGroup::LeaveFrame` — the interpreter's only return event.
+// Locate `InterpFrameGroup::LeaveFrame` - the interpreter's only return event.
 // Every `ret`/unwind handler in Execute has the same shape:
 //
 //     49 8B 7F 18     mov  rdi, [r15+0x18]   ; _curRet = frame->ret
@@ -367,7 +367,7 @@ static bool FindEnterFrame(uintptr_t execBeg, uintptr_t execEnd, uintptr_t* out)
 //
 // (r15 is the current InterpFrame, rbp the Execute frame).  Nine handlers carry
 // that shape in 2.0.0 and all of them call the same function, so a vote is
-// unambiguous; the shape is only a locator — the target is still validated
+// unambiguous; the shape is only a locator - the target is still validated
 // against .pdata as a function start of plausible size.
 static bool FindLeaveFrame(uintptr_t execBeg, uintptr_t execEnd, uintptr_t* out) {
     std::vector<RuntimeFunc> table;
@@ -422,7 +422,7 @@ bool Detect(uintptr_t gameBase) {
     if (!g_base) return false;
     std::vector<RuntimeFunc> table;
     if (!LoadFunctionTable(table) || table.empty()) {
-        log("[hybrid] no .pdata function table — cannot locate the interpreter");
+        log("[hybrid] no .pdata function table - cannot locate the interpreter");
         return false;
     }
     log("[hybrid] .pdata: %d functions", (int)table.size());
@@ -435,14 +435,14 @@ bool Detect(uintptr_t gameBase) {
     if (!FindEnterFrame(fbeg, fend, &g_enterAddr)) {
         // Not fatal: native entries still work, interpreted->interpreted calls
         // are not observable.
-        log("[hybrid] EnterFrameFromInterpreter not identified — "
+        log("[hybrid] EnterFrameFromInterpreter not identified - "
             "interpreted->interpreted hooks disabled (native entries still hooked)");
     }
     if (!FindLeaveFrame(fbeg, fend, &g_leaveAddr)) {
         // Not fatal, but deferred After bodies then fall back to the next
         // interpreter event, which is only safe while the caller frame is
         // still on the stack (FlushPending drops them otherwise).
-        log("[hybrid] LeaveFrame not identified — deferred bodies use the "
+        log("[hybrid] LeaveFrame not identified - deferred bodies use the "
             "next interpreter event (bodies whose caller already returned are dropped)");
     }
     g_detected = true;
@@ -834,7 +834,7 @@ void* ReadStaticFieldPtr(void* klassPtr, const char* fieldName,
         static bool warned = false;
         if (!warned) {
             warned = true;
-            log("[gizmo] %s.%s: offset +0x%X outside static_fields (size 0x%X) — "
+            log("[gizmo] %s.%s: offset +0x%X outside static_fields (size 0x%X) - "
                 "ignoring", klass->_1.name, fieldName, off, size);
         }
         return nullptr;
@@ -899,7 +899,7 @@ static void VerifyClassLayout(void* klassPtr) {
         if (std::strcmp(c.klass, name) != 0) continue;
         int32_t got = 0;
         if (!FieldOffsetOf(klassPtr, c.field, &got)) {
-            log("[layout] %s.%s: not found in the runtime class — hotfix logging disabled "
+            log("[layout] %s.%s: not found in the runtime class - hotfix logging disabled "
                 "(game_structs.h is stale for this class; layout dumped above)",
                 name, c.field);
             g_layoutOk.store(false, std::memory_order_relaxed);
@@ -909,7 +909,7 @@ static void VerifyClassLayout(void* klassPtr) {
         if (got == c.expected) {
             log("[layout] %s.%s OK (+0x%X)", name, c.field, got);
         } else {
-            log("[layout] %s.%s MISMATCH: game_structs.h +0x%X, runtime +0x%X — "
+            log("[layout] %s.%s MISMATCH: game_structs.h +0x%X, runtime +0x%X - "
                 "hotfix logging disabled; re-run with hotfix_layout_probe=1 to dump every class",
                 name, c.field, c.expected, got);
             g_layoutOk.store(false, std::memory_order_relaxed);
@@ -963,7 +963,7 @@ static CacheRec* ResolveMethod(const void* method) {
         // `interpData` is filled in by the interpreter itself on the very first
         // native entry (PREPARE_NEW_FRAME_FROM_NATIVE runs *after* our detour),
         // so the first call of a method can arrive before its layout exists.
-        // Do not cache a negative result — the next call resolves normally.
+        // Do not cache a negative result - the next call resolves normally.
         return nullptr;
     }
 
@@ -986,12 +986,12 @@ static CacheRec* ResolveMethod(const void* method) {
         const TargetDesc& d = g_targets[rec->target];
         if (rec->argCount != d.argCount) {
             if (rec->target >= kMaxTargets || !g_targetMatched[rec->target]) {
-                log("[hybrid] '%s.%s' arg count mismatch: metadata %d, expected %d — target disabled",
+                log("[hybrid] '%s.%s' arg count mismatch: metadata %d, expected %d - target disabled",
                     d.klass, d.method, rec->argCount, d.argCount);
             }
             rec->target = -1;
         } else if (rec->slotCount == 0) {
-            log("[hybrid] '%s.%s': argument layout unavailable (interpData not ready) — target disabled",
+            log("[hybrid] '%s.%s': argument layout unavailable (interpData not ready) - target disabled",
                 d.klass, d.method);
             rec->target = -1;
         } else {
@@ -1009,7 +1009,7 @@ static CacheRec* ResolveMethod(const void* method) {
                                  probe.evalStackBaseOffset < probe.maxStackSize;
             if (d.needsRealOrig && !rec->captureReturn) {
                 log("[hybrid] '%s.%s': return not capturable from the frame "
-                    "(ret slots %u, eval base %u, max stack %u) — deferred bodies "
+                    "(ret slots %u, eval base %u, max stack %u) - deferred bodies "
                     "re-ask the engine call",
                     d.klass, d.method, (unsigned)probe.retStackObjectSize,
                     (unsigned)probe.evalStackBaseOffset, (unsigned)probe.maxStackSize);
@@ -1113,8 +1113,8 @@ static void FlushPending(int32_t depth) {
         Pending& p = tls_pend[tls_pendN - 1];
         if (depth >= 0 && depth > p.depth) break;      // callee still on the stack
         if (depth >= 0 && depth < p.depth) {
-            // The caller frame is gone as well, so its locals — the body's
-            // `out`/`ref` targets — have been released and may already belong to
+            // The caller frame is gone as well, so its locals - the body's
+            // `out`/`ref` targets - have been released and may already belong to
             // a newer frame.  LeaveFrame normally flushes these in time; drop
             // instead of replaying against stale pointers.
             if (g_droppedBodies.fetch_add(1) == 0) {
@@ -1199,7 +1199,7 @@ static int64_t VerifyReturnSlot(const CacheRec* rec, const StackObject* slots, i
     if (dup != captured) {
         g_retSlotBad[rec->target].store(true, std::memory_order_relaxed);
         log("[hybrid] return-slot check: %s read 0x%llX from the frame but the "
-            "duplicate call returned 0x%llX — target falls back to the duplicate call",
+            "duplicate call returned 0x%llX - target falls back to the duplicate call",
             name, (unsigned long long)captured, (unsigned long long)dup);
         return dup;      // this hit stays consistent with the duplicate's out params
     }
@@ -1211,7 +1211,7 @@ static int64_t VerifyReturnSlot(const CacheRec* rec, const StackObject* slots, i
 // `LeaveFrame` is the interpreter's only return event (called from every
 // `ret`/unwind handler right before the callee frame is popped).  Flushing a
 // queued After body here, instead of from the next interpreter event, keeps the
-// caller frame — and therefore the caller's `out`/`ref` slots — alive while the
+// caller frame - and therefore the caller's `out`/`ref` slots - alive while the
 // body runs.
 //
 // The body runs *before* the original LeaveFrame, i.e. with the callee frame
@@ -1386,12 +1386,12 @@ static void* FindMethodInClass(void* klassPtr, const char* methodName) {
         uint32_t count = klass->_2.method_count;
         // Scan the whole array: `method_count` is not a reliable length.  For
         // hotfix classes it can over-report (trailing nulls) and it can also
-        // under-report — HotfixDataController exposes 935 of its ~3.5k methods.
+        // under-report - HotfixDataController exposes 935 of its ~3.5k methods.
         // Methods outside the array are covered by the learned-name fallback
         // (LookupLearnedMethod).
         for (uint32_t i = 0; methods && i < count; i++) {
             // Guard against an over-reported count whose backing block ends
-            // early — a read past the region would fault.
+            // early - a read past the region would fault.
             if (!ReadableRange(methods + i, sizeof(void*))) break;
             void* m = methods[i];
             if (!m || (reinterpret_cast<uintptr_t>(m) & 7)) continue;
@@ -1407,7 +1407,7 @@ static void* FindMethodInClass(void* klassPtr, const char* methodName) {
 // class method array is visible instead of the feature silently going quiet.
 static void LogMethodMiss(void* klassPtr, const char* methodName) {
     if (!PlausiblePtr(klassPtr)) {
-        log("[hybrid] method lookup: %s — class pointer unusable", methodName);
+        log("[hybrid] method lookup: %s - class pointer unusable", methodName);
         return;
     }
     auto* klass = reinterpret_cast<Il2CppClass*>(klassPtr);
@@ -1420,7 +1420,7 @@ static void LogMethodMiss(void* klassPtr, const char* methodName) {
 // hotfix classes expose their full metadata method list through
 // `klass->_1.methods` (2.0.0's HotfixDataController registers 935 entries while
 // the class declares ~3.5k), so a class-array scan alone can miss real methods.
-// The interpreter hands us the MethodInfo of everything that actually runs —
+// The interpreter hands us the MethodInfo of everything that actually runs -
 // which is exactly the set we call back into (GetOnceAdditionalAttribute &
 // co. run from the game's own AddAttr).
 static void LearnMethodName(void* klass, const char* methodName, void* method) {
@@ -1480,7 +1480,7 @@ static bool FirstSighting(std::unordered_set<std::string>& seen, const std::stri
 // Per-call-site resolved-method cache.  The GDC adapters call the same handful
 // of methods by literal name for every attribute row; without this, every call
 // built a "Class.Method" std::string, took g_klassMutex and hashed it.  Keyed by
-// (runtime class | class-name pointer, method-name pointer) — callers pass
+// (runtime class | class-name pointer, method-name pointer) - callers pass
 // string literals, so the identity is stable for the process lifetime.  Only
 // successful lookups are cached (a class may not be learned yet).
 struct ResolvedMethodEntry {
@@ -1704,7 +1704,7 @@ bool InstallAll(const TargetDesc* targets, int count) {
                           reinterpret_cast<void**>(&g_origEnterFrame));
         if (s == MH_OK) s = MH_EnableHook(reinterpret_cast<void*>(g_enterAddr));
         if (s != MH_OK) {
-            log("[hybrid] MH_CreateHook(EnterFrameFromInterpreter) failed: %d — "
+            log("[hybrid] MH_CreateHook(EnterFrameFromInterpreter) failed: %d - "
                 "interpreted->interpreted hooks disabled", (int)s);
             g_enterAddr = 0;
         } else {
@@ -1718,7 +1718,7 @@ bool InstallAll(const TargetDesc* targets, int count) {
                           reinterpret_cast<void**>(&g_origLeaveFrame));
         if (s == MH_OK) s = MH_EnableHook(reinterpret_cast<void*>(g_leaveAddr));
         if (s != MH_OK) {
-            log("[hybrid] MH_CreateHook(LeaveFrame) failed: %d — deferred bodies fall "
+            log("[hybrid] MH_CreateHook(LeaveFrame) failed: %d - deferred bodies fall "
                 "back to the next interpreter event", (int)s);
             g_leaveAddr = 0;
             g_origLeaveFrame = nullptr;

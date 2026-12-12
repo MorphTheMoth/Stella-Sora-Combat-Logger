@@ -1,4 +1,4 @@
-// tabs/stats.js — Ascension run stats: team pie chart + floor bar chart
+// tabs/stats.js - Ascension run stats: team pie chart + floor bar chart
 
 ST._statsCharts = { team: null, floor: null };
 
@@ -20,7 +20,7 @@ ST._statsDestroy = function() {
 };
 
 ST._statsNormalizedTeam = function(chars) {
-    if (!chars || chars.length === 0) return { key: 'unknown', label: '—', ids: [], ordered: [] };
+    if (!chars || chars.length === 0) return { key: 'unknown', label: '-', ids: [], ordered: [] };
     // First char is anchor (slot 1), rest sorted alphabetically by char name
     var first = chars[0];
     var rest = chars.slice(1);
@@ -49,8 +49,8 @@ ST.renderStats = function() {
         return;
     }
 
-    // — Build data —
-    // Team distribution — with floor-bucket breakdown (0-3, 4-5, 6-19, 20)
+    // - Build data -
+    // Team distribution - with floor-bucket breakdown (0-3, 4-5, 6-19, 20)
     var bucketDefs = [
         { label: '0–3',  min: 0, max: 3 },
         { label: '4–5',  min: 4, max: 5 },
@@ -82,7 +82,7 @@ ST.renderStats = function() {
         teamMap[t.key].buckets[bi]++;
     });
 
-    // — 650 coin gamble per-team W/L (evtId 105, option 10502 at idx 1) —
+    // - 650 coin gamble per-team W/L (evtId 105, option 10502 at idx 1) -
     // The classic "650 coin" NPC gamble: evtId 105, option 10502 (second choice).
     // optionsResult is always true for this event (so it cannot distinguish win/loss).
     // Real outcome is in resp.items: win = {tid:11, qty:650}, loss = {tid:11, qty:-200} (negative).
@@ -127,12 +127,12 @@ ST.renderStats = function() {
 
     var totalRuns = runs.length;
 
-    // — Build HTML shell —
+    // - Build HTML shell -
     var html = '<div class="scroll-panel">' +
         '<div style="padding:4px 0 12px;font-size:12px;color:#666;">' + totalRuns + ' ascension runs</div>';
 
     // Team pie
-    html += '<div class="chart-card"><h3>Teams Used — ' + totalRuns + ' runs, ' + teamEntries.length + ' unique teams</h3>' +
+    html += '<div class="chart-card"><h3>Teams Used - ' + totalRuns + ' runs, ' + teamEntries.length + ' unique teams</h3>' +
         '<div class="chart-wrap" style="height:320px"><canvas id="statsTeamPie"></canvas></div>' +
         '<table class="data-table" id="statsTeamTable"></table></div>';
 
@@ -152,7 +152,7 @@ ST.renderStats = function() {
             '<th class="num" title="Runs ending at floor 4–5">4–5</th>' +
             '<th class="num" title="Runs ending at floor 6–19">6–19</th>' +
             '<th class="num" title="Runs ending at floor 20 (cleared)">20</th>' +
-            '<th class="num" title="650 coin gamble (evt 105 option 10502) — won / lost">650c W/L</th></tr>';
+            '<th class="num" title="650 coin gamble (evt 105 option 10502) - won / lost">650c W/L</th></tr>';
         var rows = '';
         teamEntries.forEach(function(te, idx) {
             var color = ST._statsColor(idx);
@@ -190,7 +190,7 @@ ST.renderStats = function() {
         floorTable.innerHTML = th2 + rows2;
     }
 
-    // — Render charts (next frame to ensure canvas is in DOM) —
+    // - Render charts (next frame to ensure canvas is in DOM) -
     ST._statsDestroy();
     requestAnimationFrame(function() {
         // Team pie

@@ -62,7 +62,7 @@ std::string gameTime() {
 }
 
 // Called on the first combat event (skill cast / hit) of a battle.  Seeds the
-// combat-start baseline when ActorEffectManage$$OnBattleStart never fires —
+// combat-start baseline when ActorEffectManage$$OnBattleStart never fires -
 // some special modes (e.g. Forbidden Echoing) drive the battle through a
 // different controller, so the usual BattleStart hook is never reached while
 // every other hook (spawn-skill, buff, damage) still fires.
@@ -75,14 +75,14 @@ void OnCombatEvent() {
     // g_GameTimeFP after switching modes mid-session.)
     int64_t lastTick = g_LastLogicTickWallMs.load(std::memory_order_relaxed);
     if (lastTick != 0 && (int64_t)GetTickCount64() - lastTick < 2000) {
-        // Game time IS advancing (UpdateLogic fires) but BattleStart didn't —
+        // Game time IS advancing (UpdateLogic fires) but BattleStart didn't -
         // baseline at the current lockstep time so elapsed counts from here.
         g_CombatStartTimeFP.store(g_GameTimeFP.load(std::memory_order_relaxed), std::memory_order_relaxed);
         log("[time] OnBattleStart never fired; seeded combat start from game time at %s", gameTime().c_str());
     } else {
-        // Neither UpdateLogic nor BattleStart is firing — use wall-clock fallback.
+        // Neither UpdateLogic nor BattleStart is firing - use wall-clock fallback.
         g_CombatStartWallMs.store((int64_t)GetTickCount64(), std::memory_order_relaxed);
-        log("[time] no live game-time source (UpdateLogic/BattleStart hooks silent) — using wall clock");
+        log("[time] no live game-time source (UpdateLogic/BattleStart hooks silent) - using wall clock");
     }
 }
 
@@ -106,7 +106,7 @@ void OnUpdateLogicTick() {
 void OnBattleStart() {
     if (LuaClockOwnsResetLog()) {
         // Boss Blitz: the countdown path (LuaClockRunStart) already re-based the
-        // meter clock on the run start — don't clobber it with battle-start.
+        // meter clock on the run start - don't clobber it with battle-start.
         log("[time] OnBattleStart fired; ignored (Lua clock owns the baseline)");
         return;
     }
@@ -200,7 +200,7 @@ void loadConfig(const std::string& dir) {
             for (const auto& k : kCfgKeys) defaults[k.key] = k.def;
             fprintf(f, "%s\n", defaults.dump(2).c_str());
             fclose(f);
-            log("[config] log_config.json not found — wrote defaults to %s", path.c_str());
+            log("[config] log_config.json not found - wrote defaults to %s", path.c_str());
         }
         return;
     }
@@ -241,7 +241,7 @@ void loadConfig(const std::string& dir) {
             g_Cfg.player_path_gizmo, g_Cfg.camera_gizmo);
     } catch (...) {
         ApplyConfigDefaults();
-        log("[config] Failed to parse log_config.json — using defaults");
+        log("[config] Failed to parse log_config.json - using defaults");
     }
 }
 
@@ -301,7 +301,7 @@ std::string adventureActorId(AdventureActor_o* actor) {
     return buf;
 }
 
-// overlay is optional — when provided, its amendments are added on top of the
+// overlay is optional - when provided, its amendments are added on top of the
 // live AttributeList values at serialization time (no mutation of game memory).
 json logAdventureActorAttrsJson(AttributeList_o* attrList, const std::vector<ElemDictEntry>* overlay) {
     json j;
@@ -333,7 +333,7 @@ json logAdventureActorAttrsJson(AttributeList_o* attrList, const std::vector<Ele
         auto nearZero = [](double v) { return v > -1e-7 && v < 1e-7; };
         if (nearZero(origin) &&
             nearZero(base_) && nearZero(pct) && nearZero(abs_)) {
-            attrs.push_back(json::object());  // empty object — JS treats as all-zero
+            attrs.push_back(json::object());  // empty object - JS treats as all-zero
             continue;
         }
 
@@ -709,18 +709,18 @@ json BuildEffectListJson(ActorEffectManage_o* effectManage,
                     auto* effectCfg = effect->fields._effectConfig_k__BackingField;
                     int32_t baseConfigId = effectCfg ? effectCfg->fields.id_ : 0;
                     // Combined ground-truth gate:
-                    //  - stack > 0: the payload is currently pushed — continuous
+                    //  - stack > 0: the payload is currently pushed - continuous
                     //    (trigger 1, pushed at OnInit) or inside the push bracket
                     //    of this hit's settlement (actor-hit route).
                     //  - executed-since-last-calc record: per-hit Hitted* payloads
                     //    write into the SHARED static overlay, and their pop can
                     //    precede an area/weapon calc that still consumes that
-                    //    overlay — the stack alone would wrongly drop those rows.
+                    //    overlay - the stack alone would wrongly drop those rows.
                     bool alive = EffectStackAlive(effect)
                         || (appliedHittedAttrFix && appliedHittedAttrFix->count(baseConfigId));
                     if (!alive) {
                         // Registered but nothing currently pushed and nothing
-                        // executed for this hit — dormant. Skip the entry AND
+                        // executed for this hit - dormant. Skip the entry AND
                         // the instance-snapshot fallback below, which would
                         // otherwise resurrect the row from stored OnInit info.
                         usedLive = true;
@@ -791,7 +791,7 @@ json BuildEffectListJson(ActorEffectManage_o* effectManage,
                 if (!effect) continue;
                 auto* trigCfg = effect->fields._effectConfig_k__BackingField;
                 if (trigCfg && (trigCfg->fields.trigger_ == 3 || trigCfg->fields.trigger_ == 5)) continue;
-                if (!EffectStackAlive(effect)) continue; // not currently applied — skip
+                if (!EffectStackAlive(effect)) continue; // not currently applied - skip
                 json te;
                 te["id"]         = effect->fields.id;   // unique effect id (key in effectsDict)
                 auto* cfgPtr = effect->fields._effectConfig_k__BackingField;
@@ -836,7 +836,7 @@ json BuildAdditionalAttrDictJson(
         entry["attrId"] = e.key;
         entry["stacks"] = e.value;
 
-        // Full GDC resolution — resolve valueConfigId only
+        // Full GDC resolution - resolve valueConfigId only
         if (gdc && fromActor && GetOnceAttr && GetValueConfigId) {
             Nova_Client_OnceAdditionalAttribute_o* def = GetOnceAttr(gdc, e.key, nullptr);
             if (def && def->klass) {
@@ -853,7 +853,7 @@ json BuildAdditionalAttrDictJson(
                 // AddAttr_2 into the overlay dict under (attributeType,
                 // elementType), and the damage calc reads each attribute keyed
                 // by the hit's element.  A slot keyed to another element can
-                // therefore never reach this hit's calc — skip the entry.
+                // therefore never reach this hit's calc - skip the entry.
                 bool applied = true;
                 if (GetAttrValue && gdc) {
                     auto* oav = GetAttrValue(gdc, currentValueConfigId, nullptr);
@@ -868,13 +868,13 @@ json BuildAdditionalAttrDictJson(
                             // so a value keyed to another element can never match
                             // the probe.
                             if (elemTypes[s] != 0 && elemTypes[s] != hitElementType) {
-                                applied = false; // element mismatch — never consumable by this hit
+                                applied = false; // element mismatch - never consumable by this hit
                                 break;
                             }
                         }
                     }
                 }
-                if (!applied) continue; // inactive — the game never applied this entry
+                if (!applied) continue; // inactive - the game never applied this entry
             }
         }
 
@@ -902,7 +902,7 @@ void BuildHitJson(AdventureActor_o* fromActor, AdventureActor_o* toActor, Nova_C
                   const std::unordered_set<int32_t>* appliedHittedAttrFix,
                   const HitEnergyInfo* hitEnergy) {
     if (!g_Cfg.damage) return;
-    // Build element/dmg dict overlays once — read-only, no game memory mutation
+    // Build element/dmg dict overlays once - read-only, no game memory mutation
     std::vector<ElemDictEntry> fromOverlay, toOverlay;
     {
         std::vector<ElemDictEntry> fromRawOverlay = ReadElemDict(fromAdditionalAttrInfo);
@@ -946,7 +946,7 @@ void BuildHitJson(AdventureActor_o* fromActor, AdventureActor_o* toActor, Nova_C
         // reads it straight out of HitDamage:
         //   fromAdditionalAttrInfo.GetAttributeValue((effectAttributeType)DamageBonusType)
         // (CommonHelper.CalculateNormalDamage, Hotfix.decompiled.cs:52810), so
-        // ATK (1) is only the common case — 162's whole kit is MAXHP (3).
+        // ATK (1) is only the common case - 162's whole kit is MAXHP (3).
         hitCfg["damageBonusType"] = f.damageBonusType_;
         hitCfg["skillId"]       = f.skillId_;
         hitCfg["skillSlotType"] = f.skillSlotType_;
@@ -1097,7 +1097,7 @@ void BuildSkillCastJson(int32_t skillId) {
 //   LuaManager (MonoSingleton, g_instance @static 0x0) → luaEnv @0x20
 //   → xlua.LuaEnv.DoString (found by il2cpp reflection, not by address) running
 //   the collector chunk below, which uses the game's own accessors.
-// Field offsets from dump.cs:188464 (LuaManager) — static g_instance @0x0,
+// Field offsets from dump.cs:188464 (LuaManager) - static g_instance @0x0,
 // luaEnv backing field @0x20.
 
 typedef void*       (*FnIl2CppDomainGet)();
@@ -1259,7 +1259,7 @@ local ok, res = pcall(function()
       if mc then charData[cid] = { nLevel = mc.nLevel or 1, nAdvance = mc.nAdvance or 0 } end
     end)
     -- record's own (base) potential levels, for computing the gems' marginal
-    -- potential ladder segment — mapBuildData.tbPotentials[charId][i].nLevel
+    -- potential ladder segment - mapBuildData.tbPotentials[charId][i].nLevel
     pcall(function()
       local bp = CL.mapBuildData.tbPotentials and CL.mapBuildData.tbPotentials[cid] or nil
       if bp then
@@ -1273,7 +1273,7 @@ local ok, res = pcall(function()
   end
 
   -- discs: per-disc stat breakdown + sum (DiscData.mapAttrBase, the same
-  -- source CalCharacterAttrBattle uses — PlayerCharData.lua:1700)
+  -- source CalCharacterAttrBattle uses - PlayerCharData.lua:1700)
   local discIds, discObjs, discSum = {}, {}, {}
   pcall(function()
     for _, d in ipairs(CL.tbDiscId or {}) do
@@ -1296,7 +1296,7 @@ local ok, res = pcall(function()
     end
   end)
 
-  -- build (record rank) attrs — PlayerBuildData:GetBuildAttrBase (lua:366)
+  -- build (record rank) attrs - PlayerBuildData:GetBuildAttrBase (lua:366)
   local buildSum = {}
   pcall(function()
     local ba = PlayerData.Build:GetBuildAttrBase(CL.mapBuildData.nBuildId)
@@ -1481,11 +1481,11 @@ std::string RunLuaDoString(const char* chunk, const char* label) {
         if (!doStringMethod) { log("[origin] DoString method not found"); return ""; }
     }
 
-    // static_fields are allocated lazily — make sure the class is initialized.
+    // static_fields are allocated lazily - make sure the class is initialized.
     p_runtime_class_init(mgrKlass);
 
     // g_instance is declared on the generic base MonoSingleton<T> (dump.cs:1109414),
-    // NOT on LuaManager — LuaManager has no statics of its own. Resolve it from
+    // NOT on LuaManager - LuaManager has no statics of its own. Resolve it from
     // the inflated parent class (MonoSingleton'1<LuaManager>), preferring the
     // field API (handles generic static offsets) with a raw static_fields fallback.
     void* mgrInstance = nullptr;
@@ -1526,7 +1526,7 @@ std::string RunLuaDoString(const char* chunk, const char* label) {
     }
 
     // Build the chunk argument for the detected overload. NOTE: allocated fresh
-    // on every call — il2cpp arrays are GC-tracked and a raw pointer with no
+    // on every call - il2cpp arrays are GC-tracked and a raw pointer with no
     // managed reference gets collected between calls (dangling → parse garbage).
     void* chunkArg = nullptr;
     if (wantsBytes) {
@@ -1613,13 +1613,13 @@ void RefreshOriginCatalog() {
         int32_t cid = cj.value("charId", 0);
         if (cid > 0) g_OriginByChar[cid] = cj;
     }
-    g_OriginRetryAtHit = false;        // success — no retry needed
+    g_OriginRetryAtHit = false;        // success - no retry needed
     auto team = parsed.value("team", json::array());
     log("[origin] catalog refreshed: chars=%zu team=%zu",
         g_OriginByChar.size(), (size_t)team.size());
 
     // Emit immediately when the chunk reported a team (Boss Blitz): one entry
-    // right after the Reset — room enter — without waiting for the first damage
+    // right after the Reset - room enter - without waiting for the first damage
     // event (logJson takes g_Mutex; g_OriginMutex is never taken while holding
     // it, so this nesting has no inversion).  In Lua-clock mode the Record
     // belongs at room enter / timer start instead: the poll emits it via
@@ -1636,7 +1636,7 @@ void RefreshOriginCatalog() {
 void MaybeEmitOriginCatalog(AdventureActor_o* fromActor, AdventureActor_o* toActor) {
     // Combat-time retry: if the reset-time refresh failed and the damage hook
     // runs on the same thread it ran on at the reset (same call environment),
-    // retry the DoString once here — at room enter / combat start.
+    // retry the DoString once here - at room enter / combat start.
     if (!g_OriginPending && g_OriginRetryAtHit && g_OriginByChar.empty()
         && GetCurrentThreadId() == g_OriginMainThreadId) {
         g_OriginRetryAtHit = false;    // single retry per room
@@ -1756,7 +1756,7 @@ static bool EmitOriginCatalogRecord(bool onlyIfPending) {
     // Emit the origin catalog as a Record now.  onlyIfPending=true: skip when
     // already emitted (lazy per-actor path / previous Record) and leave pending
     // when nothing is resolved yet.  onlyIfPending=false: always emit (Record
-    // #2 at timer start — the twice-per-run contract).
+    // #2 at timer start - the twice-per-run contract).
     bool emitted = false;
     json out;
     {
@@ -1767,7 +1767,7 @@ static bool EmitOriginCatalogRecord(bool onlyIfPending) {
             out = g_OriginCatalog;         // team-aware: whole batch
         } else {
             if (onlyIfPending && g_OriginByChar.empty()) return false;
-                                                  // nothing resolved — leave pending,
+                                                  // nothing resolved - leave pending,
                                                   // the lazy per-actor path may still fill in
             // No team info: emit every char we resolved at the refresh.
             json chars = json::array();
@@ -1791,11 +1791,11 @@ static bool EmitOriginCatalogRecord(bool onlyIfPending) {
 
 void LuaClockNotifyRoomEnter() {
     // Called directly from Hook_EnterScoreBossFloor (proxy.cpp, main thread,
-    // before the scene load) on every Blitz floor entry — first entry and
+    // before the scene load) on every Blitz floor entry - first entry and
     // retry.  Processed immediately so the Reset precedes the actor-spawn
     // effect/buff logs that happen during the load (the deferred poll version
     // ran from the level controller's first UpdateLogic tick, which is after
-    // spawn — the Reset landed behind a wall of stale-clock setup events).
+    // spawn - the Reset landed behind a wall of stale-clock setup events).
     // The origin-catalog DoString is deferred to the poll: we are inside a
     // Lua→C# call here and must not re-enter the Lua VM.
     g_LuaClockLastSignalWallMs.store((int64_t)GetTickCount64(), std::memory_order_relaxed);
@@ -1862,7 +1862,7 @@ static void OnLuaClockAdvance(int prevSeq, int prevRem, int newSeq, int rem) {
     if (prevSeq < 0) {
         // First successful poll.  seq == 1 means the listener was live before
         // the run started and exactly one tick has fired → this IS the run
-        // start.  seq > 1 means we attached mid-run — sync silently.
+        // start.  seq > 1 means we attached mid-run - sync silently.
         runStart = (newSeq == 1);
     } else if (rem > prevRem) {
         runStart = true;                       // countdown jumped UP → timer zeroed
@@ -2016,7 +2016,7 @@ std::string GetLocalAppDataPath() {
     PWSTR path_tmp;
     HRESULT hr = SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, NULL, &path_tmp);
     if (FAILED(hr)) {
-        OutputDebugStringA("[SS Logger] SHGetKnownFolderPath failed — COM may not be initialized on this thread\n");
+        OutputDebugStringA("[SS Logger] SHGetKnownFolderPath failed - COM may not be initialized on this thread\n");
         return "";
     }
     char ch[MAX_PATH];

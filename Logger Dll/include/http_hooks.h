@@ -2,7 +2,7 @@
 #include <cstdint>
 #include <string>
 
-// Call once at startup — opens http_log.txt in logDir
+// Call once at startup - opens http_log.txt in logDir
 void InitHttpLogger(const std::string& logDir);
 
 // Call at shutdown

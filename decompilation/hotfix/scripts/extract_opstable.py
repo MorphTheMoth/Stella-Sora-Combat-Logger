@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-extract_opstable.py — extract the Obfuz VM opcode table from GameAssembly.dll
+extract_opstable.py - extract the Obfuz VM opcode table from GameAssembly.dll
 
 The CDPH decryption VM (see cdph_dump.py) dispatches on each program byte
 through a 256-entry jump table.  Each entry is an RVA offset; the target is a
@@ -16,7 +16,7 @@ Usage:
 The jump-table RVA (0x5757b8 in the build that shipped with the repo) is found
 from the ghidra/IDA decompilation of GameAssembly.dll (decompilation/*.c):
 
-  1. grep for the `DecryptBlock` function — it is the one that decrypts the
+  1. grep for the `DecryptBlock` function - it is the one that decrypts the
      "Hello, HybridCLR" key check (grep 'Hello, HybridCLR').  It calls the VM
      dispatcher.
   2. In the VM dispatcher body find:

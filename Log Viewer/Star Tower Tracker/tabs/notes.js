@@ -1,4 +1,4 @@
-// tabs/notes.js — Weighted RNG model analysis for note drops
+// tabs/notes.js - Weighted RNG model analysis for note drops
 
 ST.noteFilters = { note: 0, sources: { battle: true, elite: true, boss: true }, stack: 'all', runFloor: 0, runMinFloor: 0, odn: 0, tower: 0, k: 10, pow: 0.5, powK: 0.1, model: 'hn0_5' };
 ST._bestOdnK = null;
@@ -265,7 +265,7 @@ ST.modelGroups = [
         }
     },
 
-    // — Composite models (odn + other terms) —
+    // - Composite models (odn + other terms) -
     { key: 'odnc', name: 'isDiscNote + count + K', param: 'K',
         params: [0.01,0.05,0.1,0.15,0.2,0.25,0.3,0.35,0.4,0.45,0.5,0.55,0.6,0.65,0.7,0.8,0.9,1,1.25,1.5,2,3,4,5,7.5],
         makeKey: function(v) { return 'odnc' + ST._enc(v); },
@@ -307,7 +307,7 @@ ST.modelGroups = [
         params: [1,10,25,50,100,150,200,225,250,275,300,325,350,375,400,425,450,475,500,600,750],
         makeKey: function(v) { return 'odncd' + ST._enc(v); },
         makeName: function(v) { return 'isDiscNote + ? + count / ' + v; },
-        makeDesc: function(v) { return 'weight = isDiscNote[tid] + bestOdnK + count[tid] / ' + v + ' \u2014 odn best-K baseline with count/D'; },
+        makeDesc: function(v) { return 'weight = isDiscNote[tid] + bestOdnK + count[tid] / ' + v + ' - odn best-K baseline with count/D'; },
         weight: function(nc, ctx, tid, v) {
             return ((ctx.isDiscNote && ctx.isDiscNote[tid]) || 0) + (nc[tid] || 0) / v + (ST._bestOdnK || 0);
         }
@@ -425,7 +425,7 @@ ST.modelGroups = [
         params: [0.5,1,2,3,4,5,6,7,8,9,10,12,15,20,25,30,40,50,60,80,100,150,200,300,500],
         makeKey: function(v) { return 'odnscd' + ST._enc(v); },
         makeName: function(v) { return 'isDiscNote + ? + \u221acount / ' + v; },
-        makeDesc: function(v) { return 'weight = isDiscNote[tid] + bestOdnK + sqrt(count[tid]) / ' + v + ' \u2014 odn best-K with sqrt(count)/D'; },
+        makeDesc: function(v) { return 'weight = isDiscNote[tid] + bestOdnK + sqrt(count[tid]) / ' + v + ' - odn best-K with sqrt(count)/D'; },
         weight: function(nc, ctx, tid, v) {
             return ((ctx.isDiscNote && ctx.isDiscNote[tid]) || 0) + Math.sqrt(nc[tid] || 0) / v + (ST._bestOdnK || 0);
         }
@@ -434,7 +434,7 @@ ST.modelGroups = [
         params: [0.5,1,2,3,4,5,6,7,8,9,10,12,15,20,25,30,40,50,60,80,100,150,200,300,500],
         makeKey: function(v) { return 'odnmc' + ST._enc(v); },
         makeName: function(v) { return '(odn + 1) \u00b7 (1 + count / ' + v + ')'; },
-        makeDesc: function(v) { return 'weight = (isDiscNote[tid] + 1) * (1 + count[tid] / ' + v + ') \u2014 multiplicative'; },
+        makeDesc: function(v) { return 'weight = (isDiscNote[tid] + 1) * (1 + count[tid] / ' + v + ') - multiplicative'; },
         weight: function(nc, ctx, tid, v) {
             var odn = (ctx.isDiscNote && ctx.isDiscNote[tid]) || 0;
             return (odn + 1) * (1 + (nc[tid] || 0) / v);
@@ -444,7 +444,7 @@ ST.modelGroups = [
         params: [0.5,1,2,3,4,5,6,7,8,9,10,12,15,20,25,30,40,50,60,80,100,150,200,300,500],
         makeKey: function(v) { return 'odncsd' + ST._enc(v); },
         makeName: function(v) { return 'isDiscNote + ? + odn\u00b7suppNotes / ' + v; },
-        makeDesc: function(v) { return 'weight = isDiscNote[tid] + bestOdnK + isDiscNote[tid] * startCountsBefore[tid] / ' + v + ' \u2014 odn + bestK + interaction with suppNotes/D'; },
+        makeDesc: function(v) { return 'weight = isDiscNote[tid] + bestOdnK + isDiscNote[tid] * startCountsBefore[tid] / ' + v + ' - odn + bestK + interaction with suppNotes/D'; },
         weight: function(nc, ctx, tid, v) {
             var odn = (ctx.isDiscNote && ctx.isDiscNote[tid]) || 0;
             return odn + (ST._bestOdnK || 0) + odn * ((ctx.startCountsBefore && ctx.startCountsBefore[tid]) || 0) / v;
@@ -472,7 +472,7 @@ ST.modelGroups = [
         params: [0.5,1,2,3,4,5,6,7,8,9,10,12,15,20,25,30,40,50,60,80,100,150,200,300,500],
         makeKey: function(v) { return 'uadd' + ST._enc(v); },
         makeName: function(v) { return '1 + count / ' + v; },
-        makeDesc: function(v) { return 'weight = 1 + count[tid] / ' + v + ' \u2014 uniform baseline with weak count influence'; },
+        makeDesc: function(v) { return 'weight = 1 + count[tid] / ' + v + ' - uniform baseline with weak count influence'; },
         weight: function(nc, ctx, tid, v) { return 1 + (nc[tid] || 0) / v; }
     },
     { key: 'hndn', name: 'harmoniesNotes + discsNotes + K', param: 'K',
@@ -499,7 +499,7 @@ ST.modelGroups = [
         params: [0,0.25,0.5,0.75,1,1.25,1.5,1.75,2,2.25,2.5,2.75,3,3.5,4,4.5,5,5.5,6,7,8,10,12,15,20],
         makeKey: function(v) { return 'logc' + ST._enc(v); },
         makeName: function(v) { return 'log(count + 1) + ' + v; },
-        makeDesc: function(v) { return 'weight = log(count[tid] + 1) + ' + v + ' \u2014 diminishing returns on count'; },
+        makeDesc: function(v) { return 'weight = log(count[tid] + 1) + ' + v + ' - diminishing returns on count'; },
         weight: function(nc, ctx, tid, v) { return Math.log((nc[tid] || 0) + 1) + v; }
     },
 
@@ -507,8 +507,8 @@ ST.modelGroups = [
         isSpecial: true,
         makeKey: function() { return null; },
         variations: [
-            { key: 'rankLin', name: 'Rank linear', desc: 'weight = N+1\u2212rank where N = note types, rank 1 = highest count \u2014 linear decay' },
-            { key: 'rankExp', name: 'Rank exp', desc: 'weight = 2^(N\u22121\u2212rank) \u2014 steep exponential decay' },
+            { key: 'rankLin', name: 'Rank linear', desc: 'weight = N+1\u2212rank where N = note types, rank 1 = highest count - linear decay' },
+            { key: 'rankExp', name: 'Rank exp', desc: 'weight = 2^(N\u22121\u2212rank) - steep exponential decay' },
         ]
     },
     { key: 'uni',  name: 'Uniform', param: null, params: null,
@@ -773,7 +773,7 @@ ST.buildModelComparison = function(events) {
             'off-grammar packets are excluded. Correct P%: geometric-mean probability assigned to the dropped note (higher = better) &middot; ' +
             'Top-1%: fraction where model\'s favorite won &middot; ' +
             'Mean Rank: avg rank model assigned to the dropped note &middot; ' +
-            'Avg Error: calibration error as a percentage (10 equal-mass bins, "—" if fewer than 100 prediction pairs)' +
+            'Avg Error: calibration error as a percentage (10 equal-mass bins, "-" if fewer than 100 prediction pairs)' +
         '</div>' +
         '<div style="font-size:10px;color:#555;margin-bottom:8px;line-height:1.5">' +
             'Terms: <strong>harmoniesNotes</strong> = total harmony material copies needed across your 3 equipped discs &middot; ' +
@@ -813,7 +813,7 @@ ST.buildModelComparison = function(events) {
         var top1Style = best === bestTop1R ? ' style="color:#9aba8a"' : '';
         var rankStyle = best === bestRankR ? ' style="color:#9aba8a"' : '';
         var eceStyle = best === bestEceR ? ' style="color:#9aba8a"' : '';
-        var eceCell = best.eceReliable ? (best.ece * 100).toFixed(2) + '%' : '—';
+        var eceCell = best.eceReliable ? (best.ece * 100).toFixed(2) + '%' : '-';
 
         var countLabel = grpResults.length > 1 ? ' <span style="font-size:9px;color:#555">(' + grpResults.length + ')</span>' : '';
         var groupName = groupDef.name;
@@ -844,7 +844,7 @@ ST.buildModelComparison = function(events) {
             var st = r === bestTop1R ? ' style="color:#9aba8a"' : '';
             var sr = r === bestRankR ? ' style="color:#9aba8a"' : '';
             var se = r === bestEceR ? ' style="color:#9aba8a"' : '';
-            var ec = r.eceReliable ? (r.ece * 100).toFixed(2) + '%' : '—';
+            var ec = r.eceReliable ? (r.ece * 100).toFixed(2) + '%' : '-';
 
             if (ST._modelRowHidden[r.key]) return;
             subRows += '<tr' + selStyle + click + '>' +
@@ -894,7 +894,7 @@ ST.buildPerNote = function(events, modelKey, k) {
     nids.forEach(function(tid) {
         var n = drops[tid];
         if (n === 0) {
-            rows += '<tr><td>' + ST.noteName(tid) + '</td><td class="num">0</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td></tr>';
+            rows += '<tr><td>' + ST.noteName(tid) + '</td><td class="num">0</td><td class="num">-</td><td class="num">-</td><td class="num">-</td><td class="num">-</td></tr>';
             return;
         }
         var avgP = (sumP[tid] / n * 100).toFixed(2) + '%';
@@ -982,13 +982,13 @@ ST.buildNoteBuckets = function(events, modelKey, k) {
     Object.keys(buckets).forEach(function(key) {
         var b = buckets[key];
         if (b.events === 0) {
-            rows += '<tr><td>' + key + '</td><td class="num">0</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td></tr>';
+            rows += '<tr><td>' + key + '</td><td class="num">0</td><td class="num">-</td><td class="num">-</td><td class="num">-</td><td class="num">-</td><td class="num">-</td></tr>';
             return;
         }
         var obsPct = (b.xDropped / b.events * 100).toFixed(1);
         var expPct = (b.sumProb / b.events * 100).toFixed(1);
         var diffPct = (obsPct - expPct);
-        var ratio = b.sumProb > 0 ? (b.xDropped / b.sumProb).toFixed(2) : '—';
+        var ratio = b.sumProb > 0 ? (b.xDropped / b.sumProb).toFixed(2) : '-';
         var hl = Math.abs(obsPct - expPct) > 1.96 * Math.sqrt(expPct * (100 - expPct) / b.events) ? ' style="color:#c87050"' : '';
         rows += '<tr><td>' + key + '</td><td class="num">' + b.events + '</td><td class="num">' + b.xDropped + '</td>' +
             '<td class="pct">' + obsPct + '%</td><td class="pct">' + expPct + '%</td>' +
@@ -1031,7 +1031,7 @@ ST.buildTotalNotesBuckets = function(events, modelKey, k) {
     Object.keys(buckets).forEach(function(key) {
         var bucketEvents = buckets[key].events;
         if (bucketEvents.length === 0) {
-            rows += '<tr><td>' + key + '</td><td class="num">0</td><td class="num">—</td><td class="num">—</td></tr>';
+            rows += '<tr><td>' + key + '</td><td class="num">0</td><td class="num">-</td><td class="num">-</td></tr>';
             return;
         }
         var ll = 0, rolls = 0;
@@ -1212,17 +1212,17 @@ ST.buildPerRunNotes = function(events, floorFilter, minFloor) {
             totalQty += qty;
             if (e.context.isDiscNote && e.context.isDiscNote[e.tid]) correctQty += qty;
         });
-        var correctPct = totalQty > 0 ? (correctQty / totalQty * 100).toFixed(1) + '%' : '—';
+        var correctPct = totalQty > 0 ? (correctQty / totalQty * 100).toFixed(1) + '%' : '-';
         var chars = (run.start && run.start.data && run.start.data.chars) || [];
         var charHtml = '';
         chars.forEach(function(c) {
             if (c && c.id) charHtml += '<img loading="lazy" src="' + ST.charPortrait(c.id) + '" class="portrait-sm" title="' + ST.charName(c.id) + '" onerror="this.style.display=\'none\'">';
         });
-        if (!charHtml) charHtml = '<span style="color:#555">—</span>';
+        if (!charHtml) charHtml = '<span style="color:#555">-</span>';
         // Allowed element drops: tower pool narrowed to the lead char's
         // element when applicable (bold = lead lock, single element).
         var allowedEff = (typeof ST.runAllowedElements === 'function') ? ST.runAllowedElements(run) : (run._allowedElements || null);
-        var elemCell = '<span style="color:#555">—</span>';
+        var elemCell = '<span style="color:#555">-</span>';
         if (allowedEff && allowedEff.length > 0) {
             var leadTid = (typeof ST.leadElementTid === 'function') ? ST.leadElementTid(run) : (run._leadElementTid || null);
             elemCell = allowedEff.map(function(tid) {
@@ -1230,10 +1230,10 @@ ST.buildPerRunNotes = function(events, floorFilter, minFloor) {
                 return (tid === leadTid && allowedEff.length === 1) ? '<strong>' + nm + '</strong>' : nm;
             }).join(' / ');
         }
-        rows += '<tr><td>' + (towerId || '—') + '</td>' +
+        rows += '<tr><td>' + (towerId || '-') + '</td>' +
             '<td>' + elemCell + '</td>' +
             '<td><div class="char-cell">' + charHtml + '</div></td>' +
-            '<td class="num">' + (run.floorReached != null ? run.floorReached : '—') + '</td>' +
+            '<td class="num">' + (run.floorReached != null ? run.floorReached : '-') + '</td>' +
             '<td class="num">' + (run.potentialCnt || 0) + '</td>' +
             '<td class="num">' + odn + '</td>' +
             '<td class="pct">' + correctPct + '</td></tr>';
@@ -1305,7 +1305,7 @@ ST.renderNotes = function() {
     var activeSources = ST.noteFilters.sources || {};
     srcButtons.forEach(function(src) {
         var active = activeSources[src] ? ' active' : '';
-        // The event button only ever passes RNG-rolled event drops —
+        // The event button only ever passes RNG-rolled event drops -
         // player-chosen note picks are excluded in the filter below.
         var label = src === 'event' ? 'RNG event' : src.charAt(0).toUpperCase() + src.slice(1);
         var title = src === 'event' ? ' title="Only RNG-based event drops (10708, 10808, 114xx quiz, 1200x, 12702); player-chosen notes excluded"' : '';
@@ -1405,7 +1405,7 @@ ST.renderNotes = function() {
         (fStacks > 0 ? ', ' + fStacks + ' stack grants excluded' : '') +
         (fQuar > 0 ? ', ' + fQuar + ' quarantined' : '') +
         ')' +
-        (decompStats.quarantinedFloors > 0 ? ' — ' + decompStats.quarantinedFloors + ' off-grammar floor packets (all runs)' : '') +
+        (decompStats.quarantinedFloors > 0 ? ' - ' + decompStats.quarantinedFloors + ' off-grammar floor packets (all runs)' : '') +
         '</div>';
 
     var sections = [];

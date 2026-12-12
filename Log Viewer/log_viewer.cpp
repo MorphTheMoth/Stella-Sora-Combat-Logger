@@ -16,6 +16,7 @@
 #include <atomic>
 #include <thread>
 #include <chrono>
+#include <regex>
 
 #ifdef _WIN32
     #define WIN32_LEAN_AND_MEAN
@@ -113,7 +114,7 @@ static std::string ComputeETag(const std::string& body) {
 // 'Cache-Control: no-cache' lets the browser cache the response but forces a
 // revalidation request on every use; the ETag lets the server answer
 // 304 Not Modified when the file is unchanged, so a reload costs one tiny
-// request, and an edited file is picked up automatically — no manual ?v=
+// request, and an edited file is picked up automatically - no manual ?v=
 // cache-busting needed. Returns the status code sent (200 or 304).
 static int ServeBodyWithETag(struct mg_connection* c, struct mg_http_message* hm,
                              const std::string& body, const std::string& contentType) {
@@ -199,7 +200,7 @@ static const char* REMOTE_BASE =
     "https://raw.githubusercontent.com/MorphTheMoth/Stella-Sora-Combat-Logger/refs/heads/main/Log%20Viewer";
 
 // =============================================================================
-//  Remote file fetch — WinINet on Windows, libcurl on Linux
+//  Remote file fetch - WinINet on Windows, libcurl on Linux
 // =============================================================================
 #ifdef _WIN32
 #include <wininet.h>
@@ -223,6 +224,14 @@ static std::string FetchRemoteFile(const std::string& url) {
                                       0);
     if (!hUrl) {
         ServerLog("FetchRemoteFile: InternetOpenUrl failed (%lu)", GetLastError());
+        InternetCloseHandle(hInet);
+        return result;
+    }
+    DWORD status = 0, statusLen = sizeof(status);
+    if (!HttpQueryInfoA(hUrl, HTTP_QUERY_STATUS_CODE | HTTP_QUERY_FLAG_NUMBER,
+                        &status, &statusLen, NULL) || status != 200) {
+        ServerLog("FetchRemoteFile: HTTP %lu for %s", status, url.c_str());
+        InternetCloseHandle(hUrl);
         InternetCloseHandle(hInet);
         return result;
     }
@@ -282,7 +291,7 @@ static std::string FetchRemoteFile(const std::string& url) {
 #endif
 
 // =============================================================================
-//  mogsData — startup GitHub sync with change detection
+//  mogsData - startup GitHub sync with change detection
 // =============================================================================
 // In remote mode (default) the web app files and StellaSoraData tables are
 // mirrored into "<exe dir>/mogsData" at startup. Each file's blob sha is stored
@@ -314,6 +323,94 @@ static std::string GetExeDir() {
     return std::string("./");
 #endif
 }
+
+// Compare the executable itself with GitHub's release-asset digest, rather than
+// the release tag: a release may update the DLL without changing the viewer.
+static json ViewerIdentity() {
+#ifdef _WIN32
+    wchar_t path[32768];
+    DWORD n = GetModuleFileNameW(NULL, path, static_cast<DWORD>(sizeof(path) / sizeof(path[0])));
+    if (n == 0 || n >= sizeof(path) / sizeof(path[0])) return json::object();
+    std::ifstream in(std::filesystem::path(std::wstring(path, n)), std::ios::binary);
+    const char* asset = "log_viewer.exe";
+#else
+    std::ifstream in("/proc/self/exe", std::ios::binary);
+    const char* asset = "log_viewer_linux";
+#endif
+    if (!in) return json::object();
+    mg_sha256_ctx ctx;
+    mg_sha256_init(&ctx);
+    char buffer[65536];
+    while (in.read(buffer, sizeof(buffer)) || in.gcount() > 0) {
+        mg_sha256_update(&ctx, reinterpret_cast<const unsigned char*>(buffer), static_cast<size_t>(in.gcount()));
+    }
+    if (in.bad()) return json::object();
+    unsigned char digest[32];
+    mg_sha256_final(digest, &ctx);
+    static const char hex[] = "0123456789abcdef";
+    std::string hash;
+    hash.reserve(64);
+    for (unsigned char byte : digest) {
+        hash += hex[byte >> 4];
+        hash += hex[byte & 15];
+    }
+    return {{"asset", asset}, {"sha256", hash}};
+}
+
+#ifdef _WIN32
+static json DllIdentity() {
+    try {
+        wchar_t appdata[MAX_PATH];
+        if (SHGetFolderPathW(nullptr, CSIDL_LOCAL_APPDATA, nullptr, 0, appdata) != S_OK)
+            return {{"status", "unknown"}};
+        std::filesystem::path recordPath = std::filesystem::path(appdata) /
+            L"Stella Sora Combat Logger" / L"logger-dll-path.json";
+        const char* pathKey = "path_windows";
+        std::error_code ec;
+        auto recordSize = std::filesystem::file_size(recordPath, ec);
+        if (ec || recordSize > 65536) return {{"status", "unknown"}};
+        std::ifstream recordFile(recordPath, std::ios::binary);
+        json record;
+        recordFile >> record;
+        const std::string asset = record.value("asset", "");
+        const std::string path = record.value(pathKey, "");
+        if ((asset != "stellaCombatLogger.dll" && asset != "stellaCombatLogger-Linux.dll") || path.empty())
+            return {{"status", "unknown"}};
+        auto dllPath = std::filesystem::u8path(path);
+        auto size = std::filesystem::file_size(dllPath, ec);
+        if (ec || size == 0 || size > 128 * 1024 * 1024)
+            return {{"status", "unavailable"}};
+        mg_sha256_ctx ctx;
+        mg_sha256_init(&ctx);
+        unsigned char buffer[65536];
+        HANDLE file = CreateFileW(dllPath.c_str(), GENERIC_READ,
+                                  FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                  nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+        if (file == INVALID_HANDLE_VALUE) return {{"status", "unavailable"}};
+        DWORD count = 0;
+        bool ok = true;
+        for (;;) {
+            if (!ReadFile(file, buffer, sizeof(buffer), &count, nullptr)) { ok = false; break; }
+            if (!count) break;
+            mg_sha256_update(&ctx, buffer, count);
+        }
+        CloseHandle(file);
+        if (!ok) return {{"status", "unavailable"}};
+        unsigned char digest[32];
+        mg_sha256_final(digest, &ctx);
+        static const char hex[] = "0123456789abcdef";
+        std::string hash;
+        hash.reserve(64);
+        for (unsigned char byte : digest) {
+            hash += hex[byte >> 4];
+            hash += hex[byte & 15];
+        }
+        return {{"status", "ok"}, {"asset", asset}, {"sha256", hash}};
+    } catch (...) {
+        return {{"status", "unknown"}};
+    }
+}
+#endif
 
 static std::string UrlEncodePath(const std::string& s) {
     std::string out;
@@ -436,6 +533,11 @@ static const char* const kStellaDataFiles[] = {
     nullptr
 };
 
+static const char* const kColorDataFiles[] = {
+    "Lua/Game/UI/Avg/_en/Preset/AvgCharacter.lua",
+    nullptr
+};
+
 static const RepoSource kRepoSources[] = {
     { "MorphTheMoth/Stella-Sora-Combat-Logger",
       "MorphTheMoth", "Stella-Sora-Combat-Logger", "main",
@@ -443,6 +545,9 @@ static const RepoSource kRepoSources[] = {
     { "AutumnVN/StellaSoraData",
       "AutumnVN", "StellaSoraData", "main",
       "EN", "data", false, false, kStellaDataFiles },
+    { "MakoStar/ss-lua",
+      "MakoStar", "ss-lua", "main",
+      "Lua", "ss-lua", false, false, kColorDataFiles },
 };
 
 static bool SyncRepoSource(const RepoSource& src, json& cache) {
@@ -462,6 +567,10 @@ static bool SyncRepoSource(const RepoSource& src, json& cache) {
     }
     if (!tree.contains("tree") || !tree["tree"].is_array()) {
         ServerLog("Sync %s: tree response has no 'tree' array.", src.key);
+        return false;
+    }
+    if (tree.value("truncated", false)) {
+        ServerLog("Sync %s: GitHub tree is truncated, keeping cached files.", src.key);
         return false;
     }
 
@@ -503,7 +612,11 @@ static bool SyncRepoSource(const RepoSource& src, json& cache) {
         }
         const size_t cached = srcCache["files"].size();
         const size_t expected = remoteShas.size();
-        if (missingOnDisk == 0 && cached == expected) {
+        bool shasMatch = cached == expected;
+        for (const auto& [path, sha] : remoteShas) {
+            if (srcCache["files"].value(path, "") != sha) { shasMatch = false; break; }
+        }
+        if (missingOnDisk == 0 && shasMatch) {
             ServerLog("Sync %s: up to date (tree %s).",
                       src.key, newTreeSha.substr(0, 8).c_str());
             return true;
@@ -538,7 +651,7 @@ static bool SyncRepoSource(const RepoSource& src, json& cache) {
                 if (i >= work.size()) break;
                 std::string content = FetchRemoteFileRetry(work[i].url);
                 if (content.empty()) { ++failed; continue; }
-                WriteFile(work[i].localPath, content);
+                if (!WriteFile(work[i].localPath, content)) { ++failed; continue; }
                 { std::lock_guard<std::mutex> lk(res_mtx); done.push_back({ work[i].path, remoteShas[work[i].path] }); }
                 if (work[i].prevSha.empty()) ++added; else ++updated;
             }
@@ -592,6 +705,25 @@ static void SyncMogsData(bool includeAppFiles = true) {
     }
 
     WriteFile(cachePath, cache.dump(2));
+}
+
+static json LoadCharacterColors() {
+    std::ifstream in(g_mogs_data_dir + "/ss-lua/" + kColorDataFiles[0], std::ios::binary);
+    if (!in) return json::object();
+    const std::regex idPattern(R"re(^\s*id\s*=\s*"avg1_([0-9]+)")re");
+    const std::regex colorPattern(R"re(^\s*name_bg_color\s*=\s*"(#[0-9a-fA-F]{6})")re");
+    json colors = json::object();
+    std::string line, id;
+    std::smatch match;
+    while (std::getline(in, line)) {
+        const auto first = line.find_first_not_of(" \t\r");
+        if (first != std::string::npos && line[first] == '{') id.clear();
+        else if (std::regex_search(line, match, idPattern)) id = match[1].str();
+        else if (!id.empty() && std::regex_search(line, match, colorPattern))
+            colors[id] = match[1].str();
+        else if (first != std::string::npos && line[first] == '}') id.clear();
+    }
+    return colors;
 }
 
 std::string GetDefaultLogPath() {
@@ -668,7 +800,7 @@ static void ExtendIndex(std::ifstream& file) {
     file.seekg(0, std::ios::end);
     std::streampos current_eof = file.tellg();
     if (current_eof < g_index.eof_offset) {
-        // File was truncated/recreated — rebuild from scratch.
+        // File was truncated/recreated - rebuild from scratch.
         g_index.valid = false;
         g_index.offsets.clear();
         g_index.eof_offset = 0;
@@ -715,7 +847,7 @@ static void InvalidateIndex() {
 static const size_t kMaxEventsPerSseBatch = 10000;
 
 // Raw NDJSON reader for the live log. Returns newline-joined logical lines from
-// [after, after+maxLines) with no JSON parsing — the file content IS the wire
+// [after, after+maxLines) with no JSON parsing - the file content IS the wire
 // format. `totalOut` receives the total logical line count and `nextAfterOut`
 // receives after + lines read. A "logical line" is any non-empty line that
 // doesn't start with '=' (matching the LineIndex semantics).
@@ -737,7 +869,7 @@ std::string ReadRawLines(size_t after, size_t maxLines,
     else
         ExtendIndex(file);
 
-    // ExtendIndex may have invalidated the index on truncation — rebuild if so.
+    // ExtendIndex may have invalidated the index on truncation - rebuild if so.
     if (!g_index.valid) RebuildIndex(file);
 
     size_t total = g_index.offsets.size();
@@ -759,7 +891,7 @@ std::string ReadRawLines(size_t after, size_t maxLines,
                 // Skip non-logical lines (headers/blank) here too: the line
                 // index only counts logical lines, so counting them in `read`
                 // would desync `after` from the index (and from the client's
-                // own line count) — e.g. a log with a mid-file
+                // own line count) - e.g. a log with a mid-file
                 // "=== JSON log started ===" line (written at every logger
                 // init) would hang the client's backlog detection forever.
                 if (line.empty() || line[0] == '=') continue;
@@ -845,7 +977,7 @@ std::string ReadRawLinesFrom(const std::string& path, size_t after,
             size_t read = 0;
             while (read < maxLines && std::getline(file, line)) {
                 if (!line.empty() && line.back() == '\r') line.pop_back();
-                // Same non-logical skip as ReadRawLines — keep `after` in
+                // Same non-logical skip as ReadRawLines - keep `after` in
                 // lockstep with the saved-log line index.
                 if (line.empty() || line[0] == '=') continue;
                 out += line;
@@ -963,7 +1095,7 @@ static std::string SanitiseName(const std::string& raw) {
 
 // =============================================================================
 //  Minimal self-contained RFC 1952 gzip (LZ77 + RFC 1951 fixed Huffman)
-//  Zero external library dependencies — works identically on Linux & Windows.
+//  Zero external library dependencies - works identically on Linux & Windows.
 // =============================================================================
 static uint32_t Crc32(const uint8_t* data, size_t len) {
     static uint32_t table[256];
@@ -1196,7 +1328,7 @@ static json EncodeSparseStats(const json& statsObj) {
         const auto& a = arr[i];
         if (!a.is_object() || a.empty()) continue;
         if (a.contains("limPct")) {
-            // Rare legacy/extra key — keep verbatim object
+            // Rare legacy/extra key - keep verbatim object
             out.push_back(a);
             continue;
         }
@@ -1426,7 +1558,7 @@ static size_t FileSizeBytes(const std::string& path) {
 }
 
 // =============================================================================
-//  RawByteTailer — tracks byte offset for raw-text log files
+//  RawByteTailer - tracks byte offset for raw-text log files
 // =============================================================================
 class RawByteTailer {
 public:
@@ -1455,7 +1587,7 @@ public:
         if (r.totalSize < after) {
             // Client offset is past EOF. That is usually a small overshoot
             // (e.g. encoding drift), not a truncated log: rewinding to 0
-            // would re-stream — and the tracker would duplicate — the whole
+            // would re-stream - and the tracker would duplicate - the whole
             // file. Only rewind on a large shortfall (real truncation);
             // otherwise clamp to EOF and wait for genuinely new bytes.
             if (after - r.totalSize > 1024 * 1024) {
@@ -1647,7 +1779,7 @@ static void PumpPendingBody(struct mg_connection* c) {
         // SSE stream queue drained. For a main-log client still inside its
         // initial backlog, read the next batch from disk and keep the pipe
         // full at socket-drain pace instead of idling until the next
-        // sse_timer_cb tick (500 ms) — the backlog then streams continuously
+        // sse_timer_cb tick (500 ms) - the backlog then streams continuously
         // and the client parses each frame as it arrives.
         SseClient* sc = nullptr;
         for (auto& cl : g_sse_clients)
@@ -1667,7 +1799,7 @@ static void PumpPendingBody(struct mg_connection* c) {
                 pb.framePos = 0;
                 // fall through to the fill loop below
             } else {
-                g_pending_body.erase(it);   // backlog fully delivered — timer takes over
+                g_pending_body.erase(it);   // backlog fully delivered - timer takes over
                 return;
             }
         } else {
@@ -1777,7 +1909,111 @@ static void fn(struct mg_connection *c, int ev, void *ev_data) {
         std::string query  = MgStrToStd(hm->query);
         std::string remote = RemoteAddr(c);
 
-        if (uri == "/" || g_static_files.count(uri.substr(1)) > 0) {
+        const bool mutatingEndpoint = uri == "/savelog" || uri == "/api/compress-saved" ||
+                                      uri == "/clear" || uri == "/cutlog";
+        const auto* requestHost = mg_http_get_header(hm, "Host");
+        const auto* requestOrigin = mg_http_get_header(hm, "Origin");
+        const auto* requestSite = mg_http_get_header(hm, "Sec-Fetch-Site");
+        const std::string host = requestHost ? MgStrToStd(*requestHost) : "";
+        const std::string origin = requestOrigin ? MgStrToStd(*requestOrigin) : "";
+        const std::string site = requestSite ? MgStrToStd(*requestSite) : "";
+        const bool localHost = host == "localhost:" + std::to_string(g_port) ||
+                               host == "127.0.0.1:" + std::to_string(g_port);
+        const bool sameOrigin = localHost && (origin.empty() || origin == "http://" + host) &&
+                                (site.empty() || site == "same-origin" || site == "none");
+        if (mutatingEndpoint && method != "POST") {
+            mg_http_reply(c, 405, "Allow: POST\r\nCache-Control: no-store\r\n", "Method not allowed");
+        } else if (mutatingEndpoint && !sameOrigin) {
+            mg_http_reply(c, 403, "Cache-Control: no-store\r\n", "Forbidden");
+        } else if (uri == "/api/viewer-identity" && method == "GET") {
+            if (!sameOrigin) {
+                mg_http_reply(c, 403, "Cache-Control: no-store\r\n", "Forbidden");
+            } else {
+                json identity;
+#ifdef _WIN32
+                HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+                const bool wine = ntdll && GetProcAddress(ntdll, "wine_get_version");
+                if (!wine) {
+                    identity = ViewerIdentity();
+                    if (!identity.empty()) identity["dll"] = DllIdentity();
+                } else {
+                    identity = {{"update_check", false}};
+                }
+#else
+                identity = {{"update_check", false}};
+#endif
+                mg_http_reply(c, identity.empty() ? 500 : 200,
+                              "Content-Type: application/json\r\nCache-Control: no-store\r\n",
+                              "%s", identity.dump().c_str());
+            }
+        } else if (uri == "/api/character-colors" && method == "GET") {
+            const json colors = LoadCharacterColors();
+            if (colors.empty()) {
+                mg_http_reply(c, 503, "Cache-Control: no-store\r\n", "Character color data unavailable");
+            } else {
+                const int status = ServeBodyWithETag(c, hm, colors.dump(), "application/json");
+                HttpLog(status, method, uri, query, remote);
+            }
+        } else if (uri == "/api/hub-tokens") {
+            // Tokens are credentials: never expose the backup to LAN clients or
+            // to a page served from an arbitrary host (including DNS rebinding).
+            const bool localPeer = !c->rem.is_ip6 && c->rem.addr.ip[0] == 127;
+            if (!localPeer || !sameOrigin) {
+                mg_http_reply(c, 403, "Cache-Control: no-store\r\n", "Forbidden");
+            } else {
+                const std::string savedDir = SavedLogsDir();
+                const size_t sep = savedDir.find_last_of("\\/");
+                const std::string path = (sep == std::string::npos ? "" : savedDir.substr(0, sep + 1)) + ".hub-delete-tokens.json";
+                json tokens = json::object();
+                std::ifstream in(path, std::ios::binary);
+                bool valid = true;
+                if (in.is_open()) {
+                    try { in >> tokens; valid = tokens.is_object(); }
+                    catch (...) { valid = false; }
+                    in.close();
+                }
+                if (!valid) {
+                    mg_http_reply(c, 500, "Cache-Control: no-store\r\n", "Invalid token backup");
+                } else if (method == "GET") {
+                    mg_http_reply(c, 200, "Content-Type: application/json\r\nCache-Control: no-store\r\n", "%s", tokens.dump().c_str());
+                } else if (method == "POST") {
+                    try {
+                        json request = json::parse(MgStrToStd(hm->body));
+                        std::string id = request.at("id").get<std::string>();
+                        if (id.empty() || id.size() > 128 || !request.contains("token")) throw std::runtime_error("invalid token");
+                        if (request["token"].is_null()) {
+                            tokens.erase(id);
+                        } else {
+                            std::string token = request["token"].get<std::string>();
+                            if (token.empty() || token.size() > 256) throw std::runtime_error("invalid token");
+                            tokens[id] = token;
+                        }
+                        const std::string temp = path + ".tmp";
+                        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
+#ifndef _WIN32
+                        chmod(temp.c_str(), S_IRUSR | S_IWUSR);
+#endif
+                        out << tokens.dump(2);
+                        out.close();
+                        if (!out) throw std::runtime_error("cannot write token backup");
+#ifdef _WIN32
+                        if (!MoveFileExA(temp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+                            throw std::runtime_error("cannot replace token backup");
+#else
+                        if (std::rename(temp.c_str(), path.c_str()) != 0)
+                            throw std::runtime_error("cannot replace token backup");
+#endif
+                        mg_http_reply(c, 200, "Content-Type: application/json\r\nCache-Control: no-store\r\n", "{\"ok\":true}");
+                    } catch (...) {
+                        mg_http_reply(c, 500, "Cache-Control: no-store\r\n", "Could not update token backup");
+                    }
+                } else {
+                    mg_http_reply(c, 405, "Cache-Control: no-store\r\n", "Method not allowed");
+                }
+            }
+        } else if (uri == "/.hub-delete-tokens.json" || uri == "/.hub-delete-tokens.json.tmp") {
+            mg_http_reply(c, 404, "Cache-Control: no-store\r\n", "Not found");
+        } else if (uri == "/" || g_static_files.count(uri.substr(1)) > 0) {
             std::string filename = (uri == "/") ? "index.html" : uri.substr(1);
             std::string base = g_local_mode ? std::string(".") : g_mogs_data_dir;
             std::string filepath = base + "/" + filename;
@@ -1943,24 +2179,73 @@ static void fn(struct mg_connection *c, int ev, void *ev_data) {
                 }
                 HttpLog(200, method, uri, query, remote);
             }
+        } else if (uri == "/api/export-compact" && method == "GET") {
+            struct mg_str q = hm->query;
+            char savedlog_buf[256] = {0};
+            if (mg_http_get_var(&q, "savedlog", savedlog_buf, sizeof(savedlog_buf)) <= 0) {
+                mg_http_reply(c, 400, "Content-Type: application/json\r\nCache-Control: no-cache\r\n",
+                    "{\"error\":\"savedlog parameter required\"}");
+                HttpLog(400, method, uri, query, remote);
+            } else {
+                std::string safe_name = SanitiseName(std::string(savedlog_buf));
+                bool isCompact = false;
+                std::string saved_path = ResolveSavedLogPath(safe_name, isCompact);
+                if (saved_path.empty()) {
+                    mg_http_reply(c, 404, "Content-Type: application/json\r\nCache-Control: no-cache\r\n",
+                        "{\"error\":\"saved log not found\"}");
+                    HttpLog(404, method, uri, query, remote);
+                } else if (!isCompact) {
+                    mg_http_reply(c, 409, "Content-Type: application/json\r\nCache-Control: no-cache\r\n",
+                        "{\"error\":\"legacy_uncompressed\"}");
+                    HttpLog(409, method, uri, query, remote);
+                } else {
+                    std::ifstream gzFile(saved_path, std::ios::binary | std::ios::ate);
+                    if (gzFile.is_open()) {
+                        std::streamsize sz = gzFile.tellg();
+                        gzFile.seekg(0, std::ios::beg);
+                        std::string body(static_cast<size_t>(sz), '\0');
+                        gzFile.read(&body[0], sz);
+                        if (body.size() > kStreamThresholdBytes) {
+                            mg_printf(c, "HTTP/1.1 200 OK\r\nContent-Type: application/gzip\r\nCache-Control: no-cache\r\nContent-Length: %lu\r\n\r\n", (unsigned long) body.size());
+                            StreamBodyToClient(c, std::move(body));
+                        } else {
+                            mg_printf(c, "HTTP/1.1 200 OK\r\nContent-Type: application/gzip\r\nCache-Control: no-cache\r\nContent-Length: %lu\r\n\r\n", (unsigned long) body.size());
+                            mg_send(c, body.data(), body.size());
+                            c->is_resp = 0;
+                        }
+                        HttpLog(200, method, uri, query, remote);
+                    } else {
+                        mg_http_reply(c, 500, "Content-Type: application/json\r\nCache-Control: no-cache\r\n",
+                            "{\"error\":\"could not read saved log\"}");
+                        HttpLog(500, method, uri, query, remote);
+                    }
+                }
+            }
         } else if (uri == "/savelog" && method == "POST") {
             // Expect JSON body: { "name": "<save name>" }
             std::string req_body = MgStrToStd(hm->body);
             std::string save_name;
+            bool overwrite = false;
             try {
                 json j = json::parse(req_body);
                 save_name = SanitiseName(j.value("name", ""));
+                overwrite = j.value("overwrite", false);
             } catch (...) {}
 
             if (save_name.empty()) {
                 mg_http_reply(c, 400, "Content-Type: application/json\r\nCache-Control: no-cache\r\n",
                     "{\"error\":\"missing or invalid name\"}");
                 HttpLog(400, method, uri, query, remote);
+            } else if (!overwrite && (FileExistsReadable(SavedLogCompactPath(save_name)) ||
+                                      FileExistsReadable(SavedLogLegacyPath(save_name)))) {
+                json conflict = { {"error", "A saved log with this name already exists"}, {"name", save_name} };
+                mg_http_reply(c, 409, "Content-Type: application/json\r\nCache-Control: no-cache\r\n", "%s", conflict.dump().c_str());
+                HttpLog(409, method, uri, query, remote);
             } else {
                 std::string errMsg;
                 if (SaveCurrentLog(save_name, errMsg)) {
                     ServerLog("Saved log as: %s", SavedLogCompactPath(save_name).c_str());
-                    json ok = { {"ok", true}, {"file", SavedLogCompactPath(save_name)} };
+                    json ok = { {"ok", true}, {"name", save_name}, {"file", SavedLogCompactPath(save_name)} };
                     mg_http_reply(c, 200, "Content-Type: application/json\r\nCache-Control: no-cache\r\n", "%s", ok.dump().c_str());
                     HttpLog(200, method, uri, query, remote);
                 } else {
@@ -2262,11 +2547,11 @@ static void fn(struct mg_connection *c, int ev, void *ev_data) {
             std::string rest = uri.substr(9);
             if (rest == "log") {
                 if (EMBLEM_LOG_PATH.empty()) {
-                    ServerLog("GET /emblems/log — EMBLEM_LOG_PATH is empty (no -emblemlog set, default not found)");
+                    ServerLog("GET /emblems/log - EMBLEM_LOG_PATH is empty (no -emblemlog set, default not found)");
                     mg_http_reply(c, 404, "Content-Type: text/plain\r\n", "Emblem log not configured");
                     HttpLog(404, method, uri, query, remote);
                 } else {
-                    ServerLog("GET /emblems/log — trying to read: %s", EMBLEM_LOG_PATH.c_str());
+                    ServerLog("GET /emblems/log - trying to read: %s", EMBLEM_LOG_PATH.c_str());
                     std::ifstream file(EMBLEM_LOG_PATH);
                     if (file.good()) {
                         std::stringstream buf; buf << file.rdbuf();
@@ -2274,14 +2559,14 @@ static void fn(struct mg_connection *c, int ev, void *ev_data) {
                             "%s", buf.str().c_str());
                         HttpLog(200, method, uri, query, remote);
                     } else {
-                        ServerLog("GET /emblems/log — file NOT FOUND at path: %s", EMBLEM_LOG_PATH.c_str());
+                        ServerLog("GET /emblems/log - file NOT FOUND at path: %s", EMBLEM_LOG_PATH.c_str());
                         mg_http_reply(c, 404, "Content-Type: text/plain\r\n", "Log file not found");
                         HttpLog(404, method, uri, query, remote);
                     }
                 }
             } else if (rest == "events") {
                 if (!g_emblem_tailer.isConfigured()) {
-                    ServerLog("GET /emblems/events — emblem tailer not configured (no log file to watch)");
+                    ServerLog("GET /emblems/events - emblem tailer not configured (no log file to watch)");
                     mg_http_reply(c, 503, "Content-Type: text/plain\r\n", "Emblem log not configured");
                     HttpLog(503, method, uri, query, remote);
                 } else {
@@ -2363,30 +2648,30 @@ static void fn(struct mg_connection *c, int ev, void *ev_data) {
             std::string rest = uri.substr(11);
             if (rest == "log") {
                 if (ASCENSION_LOG_PATH.empty()) {
-                    ServerLog("GET /ascension/log — ASCENSION_LOG_PATH is empty (no -ascensionlog set, default not found)");
+                    ServerLog("GET /ascension/log - ASCENSION_LOG_PATH is empty (no -ascensionlog set, default not found)");
                     mg_http_reply(c, 404, "Content-Type: text/plain\r\n", "Ascension log not configured");
                     HttpLog(404, method, uri, query, remote);
                 } else {
-                    ServerLog("GET /ascension/log — trying to read: %s", ASCENSION_LOG_PATH.c_str());
+                    ServerLog("GET /ascension/log - trying to read: %s", ASCENSION_LOG_PATH.c_str());
                     std::ifstream file(ASCENSION_LOG_PATH);
                     if (file.good()) {
                         // Stream the file (mg_http_serve_file) instead of one
                         // giant mg_http_reply: buffering a 20MB+ body makes
                         // mongoose shift its whole send queue per partial
-                        // write (O(n^2)) — measured 19s on localhost.
+                        // write (O(n^2)) - measured 19s on localhost.
                         mg_http_serve_opts opts = {};
                         opts.extra_headers = "Cache-Control: no-cache\r\n";
                         mg_http_serve_file(c, hm, ASCENSION_LOG_PATH.c_str(), &opts);
                         HttpLog(200, method, uri, query, remote);
                     } else {
-                        ServerLog("GET /ascension/log — file NOT FOUND at path: %s", ASCENSION_LOG_PATH.c_str());
+                        ServerLog("GET /ascension/log - file NOT FOUND at path: %s", ASCENSION_LOG_PATH.c_str());
                         mg_http_reply(c, 404, "Content-Type: text/plain\r\n", "Log file not found");
                         HttpLog(404, method, uri, query, remote);
                     }
                 }
             } else if (rest == "events") {
                 if (!g_ascension_tailer.isConfigured()) {
-                    ServerLog("GET /ascension/events — ascension tailer not configured (no log file to watch)");
+                    ServerLog("GET /ascension/events - ascension tailer not configured (no log file to watch)");
                     mg_http_reply(c, 503, "Content-Type: text/plain\r\n", "Ascension log not configured");
                     HttpLog(503, method, uri, query, remote);
                 } else {
@@ -2517,7 +2802,7 @@ int main(int argc, char** argv) {
     {
         std::string base_dir;
         if (!g_saved_logs_dir.empty()) {
-            // User passed a directory — derive base_dir from it (strip "/saved logs" suffix)
+            // User passed a directory - derive base_dir from it (strip "/saved logs" suffix)
             const std::string suffix = "/saved logs";
             if (g_saved_logs_dir.size() > suffix.size() &&
                 g_saved_logs_dir.compare(g_saved_logs_dir.size() - suffix.size(),
@@ -2623,7 +2908,7 @@ int main(int argc, char** argv) {
     struct mg_mgr mgr;
     mg_mgr_init(&mgr);
 
-    std::string listen_url = "http://0.0.0.0:" + std::to_string(g_port);
+    std::string listen_url = "http://127.0.0.1:" + std::to_string(g_port);
     mg_http_listen(&mgr, listen_url.c_str(), fn, NULL);
 
     mg_timer_add(&mgr, 500, MG_TIMER_REPEAT, sse_timer_cb, &mgr);

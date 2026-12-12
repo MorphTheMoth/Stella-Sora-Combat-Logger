@@ -94,7 +94,7 @@
 }
 .dc-att-name { font-size: 11px; color: #777; font-weight: normal; }
 
-/* Fields row — full width, below the top row */
+/* Fields row - full width, below the top row */
 .dc-fields-row {
     display: flex; align-items: center; gap: 0;
     width: 100%; overflow-x: auto;

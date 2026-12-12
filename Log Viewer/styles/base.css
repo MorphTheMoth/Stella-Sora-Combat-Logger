@@ -23,6 +23,17 @@ html, body { height: 100%; }
 }
 .sidebar-section:last-child { border-bottom: none; }
 .sidebar-section.hidden { display: none; }
+.sidebar-section.viewer-update[hidden] { display: none; }
+.sidebar-section.viewer-update {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+    color: #dec99e; background: #29251c; font-size: 12px; line-height: 1.4;
+}
+.viewer-update span { flex: 1 1 180px; }
+.viewer-update a { color: #e7c47d; }
+.sidebar .viewer-update button {
+    width: auto; margin: 0 0 0 auto; padding: 1px 6px;
+    color: #dec99e; font-size: 15px;
+}
 .sidebar-label {
     font-size: 10px; color: #555; text-transform: uppercase;
     letter-spacing: 0.06em; margin-bottom: 8px;
@@ -216,7 +227,7 @@ html, body { height: 100%; }
     margin: 6px 0;
 }
 /* Label of a quick-toggle section inside #dcCharsList (sectionLabel
-   entries; none are used at the moment — Crit Mode's title was
+   entries; none are used at the moment - Crit Mode's title was
    dropped): same 10px/.06em label as "Quick Toggles", aligned with
    the rows. */
 #dcCharsList .dc-quick-head {

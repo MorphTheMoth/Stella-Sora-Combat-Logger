@@ -72,7 +72,7 @@ function ecSortRows(rows, team) {
 }
 
 function ecFmtGain(g, base) {
-    if (base == null) return '—';
+    if (base == null) return '-';
     const p = base > 0 ? (g / base) * 100 : (g > 0 ? Infinity : 0);
     if (!Number.isFinite(p)) return g > 0 ? '∞%' : '0';
     return Math.abs(p) < 0.05 ? '0' : p.toFixed(1) + '%';
@@ -89,8 +89,8 @@ function ecBaseCellHtml(charId, row) {
         .map(n => `<option value="${n}"${bN === n ? ' selected' : ''}>×${n}</option>`).join('');
     return `<td class="ei-td ei-td-num ec-base-td">`
         + `<select class="ec-base-sel" data-ec-pin-char="${charId}" data-ec-pin-key="${esc(bKey)}" `
-        + `title="${lvl ? 'Levels of this affix in the base' : 'Copies of this line in the base'} — the whole table is then measured against no emblems plus these">`
-        + `<option value="0">—</option>${opts}</select></td>`;
+        + `title="${lvl ? 'Levels of this affix in the base' : 'Copies of this line in the base'} - the whole table is then measured against no emblems plus these">`
+        + `<option value="0">-</option>${opts}</select></td>`;
 }
 
 function ecCopyCellHtml(row, k, useTeam, anyPinned) {
@@ -365,7 +365,7 @@ export function renderEmblemsTable() {
             <option value="4" ${ecRarityMin >= 4 ? 'selected' : ''}>rainbow</option>
         </select>
         <span class="ec-cols-wrap">
-            <button type="button" class="rec-btn${ecShowZero ? ' is-on' : ''}" data-ec-act="showZero" title="Also show lines with a 0% gain (Def/MaxHp, off-element lines, display-only stats) and Charge Eff rows — hidden by default">Show 0%</button>
+            <button type="button" class="rec-btn${ecShowZero ? ' is-on' : ''}" data-ec-act="showZero" title="Also show lines with a 0% gain (Def/MaxHp, off-element lines, display-only stats) and Charge Eff rows - hidden by default">Show 0%</button>
             <button type="button" class="rec-btn${ecShowColors ? ' is-on' : ''}" data-ec-act="showColors" title="Apply the tier background colors (Emblem-80 / Emblem-90 lines) to the table rows">Show colors</button>
             <button type="button" class="rec-btn${ecShowVsBase ? ' is-on' : ''}" data-ec-act="vsBase" title="Show the extra column with the gain against a build with no emblems (and only the ×1 column)">Base gain</button>
             <button type="button" class="rec-btn" data-ec-act="colsBtn" title="Show or hide the gain columns">Columns ▾</button>
@@ -390,7 +390,7 @@ export function renderEmblemsTable() {
                     <span class="rec-portrait-fb" aria-hidden="true">${esc(recInitials(t.charName || ''))}</span>
                 </span>
                 <span class="rec-col-id"><span class="rec-col-name"><span class="rec-col-name-t">${esc(t.charName || ('Char ' + t.charId))}</span></span></span>
-                <button class="ec-scope-btn" data-ec-scope="${t.charId}" title="Click to switch — Team dmg: gains measured against the whole deployed team's damage · Personal dmg: against this character's damage only">${useTeam ? 'Team Dmg' : 'Personal Dmg'}</button>
+                <button class="ec-scope-btn" data-ec-scope="${t.charId}" title="Click to switch - Team dmg: gains measured against the whole deployed team's damage · Personal dmg: against this character's damage only">${useTeam ? 'Team Dmg' : 'Personal Dmg'}</button>
             </header>
             <table class="ei-table ec-table">
                 <thead><tr>${ths}</tr></thead>
@@ -438,6 +438,7 @@ export function abortEmblemsTab() {
 
 export function resetEmblemsTab() {
     abortEmblemsTab();
+    document.getElementById('ecPanel')?.replaceChildren();
     ecLastData = null;
     ecBaseSel = {};
     ecScopeByChar = {};

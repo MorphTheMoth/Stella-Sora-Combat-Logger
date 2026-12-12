@@ -22,7 +22,7 @@
 //      InterpFrame* InterpFrameGroup::LeaveFrame(InterpFrameGroup* this)
 //  (called from every `ret` / unwind handler in Execute right before the callee
 //  frame is popped).  "After the call" bodies are flushed from LeaveFrame, while
-//  the caller frame — and therefore the caller's `out`/`ref` slots — is still
+//  the caller frame - and therefore the caller's `out`/`ref` slots - is still
 //  alive; see `hybrid::Mode::After` below.
 //
 //  This layer locates those three functions at load time, installs MinHook
@@ -132,7 +132,7 @@ void* ClassByName(const char* klassName);
 // value comes out of the declaring class's `static_fields` block.  This is how
 // `SceneSingleton<AdventureModuleDebugHelper>.g_instance` is read: the singleton
 // is a runtime-inflated generic over a hotfix type, so it has no AOT get_Instance
-// address and its MethodInfo is not interpreted — a static-field read is the
+// address and its MethodInfo is not interpreted - a static-field read is the
 // only stable route.  Returns nullptr when the class is unknown, the field does
 // not exist, or the class has not been initialized yet; `declaringName` (when
 // given) receives the runtime name of the class that declares the field, which

@@ -56,7 +56,7 @@ function qsSetTab(name, on) {
     if (!tab) { console.warn(`qsSetTab: unknown tab "${name}" (emblems | ascension)`); return; }
     uiPrefSet(tab.pref, !!on);
     applyQuickSwapPrefs();
-    console.log(`${name} tab ${on ? 'enabled — button shown' : 'disabled — button hidden'} (saved)`);
+    console.log(`${name} tab ${on ? 'enabled - button shown' : 'disabled - button hidden'} (saved)`);
 }
 
 export function initQuickSwap() {

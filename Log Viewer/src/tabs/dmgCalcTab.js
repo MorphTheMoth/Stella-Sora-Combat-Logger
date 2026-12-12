@@ -151,8 +151,8 @@ export function renderFormulaBar(barOnly = false) {
         } else if (item.effDefDisplay) {
             const bonus = ctx.bonus.effectiveDef || 0;
             html += `<div class="dc-field-wrap" data-key="effectiveDef">
-                <input class="dc-bonus-input" type="number" step="any" placeholder="+0" data-bonus-key="effectiveDef" value="${bonus !== 0 ? bonus : ''}" title="Adjust EffDEF — DEF multiplier recalculates live">
-                <span class="dc-field dc-display-only" data-key="effectiveDef" title="Display only — adjust via bonus input to affect DEF multiplier">EffDEF</span>
+                <input class="dc-bonus-input" type="number" step="any" placeholder="+0" data-bonus-key="effectiveDef" value="${bonus !== 0 ? bonus : ''}" title="Adjust EffDEF - DEF multiplier recalculates live">
+                <span class="dc-field dc-display-only" data-key="effectiveDef" title="Display only - adjust via bonus input to affect DEF multiplier">EffDEF</span>
             </div>`;
         } else {
             const fd = DC_FIELDS.find(f => f.key === item.key);

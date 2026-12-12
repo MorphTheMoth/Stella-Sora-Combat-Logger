@@ -1,4 +1,4 @@
-// tabs/shop.js — Shop RNG analysis
+// tabs/shop.js - Shop RNG analysis
 
 ST.shopFilters = { floor: 0, type: 'all', discount: 'all' };
 
@@ -73,7 +73,7 @@ ST.renderShop = function() {
     });
     floorTable += '</table>';
 
-    // Price distribution — use final price. Notes come in two bundle sizes,
+    // Price distribution - use final price. Notes come in two bundle sizes,
     // distinguishable by base price: base 90 = 5 notes, base 400 = 15 notes.
     var pricesPotential = {};
     var pricesNote5 = {};
@@ -96,14 +96,14 @@ ST.renderShop = function() {
             var pct = total > 0 ? (counts[k] / total * 100).toFixed(1) : '0.0';
             html += '<tr><td>' + k + '</td><td class="pct">' + pct + '%</td><td class="num">' + counts[k] + '</td></tr>';
         });
-        return html || '<tr><td style="color:#555">—</td></tr>';
+        return html || '<tr><td style="color:#555">-</td></tr>';
     }
 
     var priceHtml = '<table class="data-table price-table"><tr><th colspan="3">Potential Prices</th></tr>';
     priceHtml += priceRows(pricesPotential);
-    priceHtml += '</table><br><table class="data-table price-table"><tr><th colspan="3">Note Prices — 5 Notes</th></tr>';
+    priceHtml += '</table><br><table class="data-table price-table"><tr><th colspan="3">Note Prices - 5 Notes</th></tr>';
     priceHtml += priceRows(pricesNote5);
-    priceHtml += '</table><br><table class="data-table price-table"><tr><th colspan="3">Note Prices — 15 Notes</th></tr>';
+    priceHtml += '</table><br><table class="data-table price-table"><tr><th colspan="3">Note Prices - 15 Notes</th></tr>';
     priceHtml += priceRows(pricesNote15);
     priceHtml += '</table>';
 

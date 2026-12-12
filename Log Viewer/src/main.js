@@ -7,15 +7,29 @@
 import { initQuickSwap } from './core/prefs.js';
 import { getActiveTab, registerTab, setTabLifecycleHooks, switchTab } from './core/tabs.js';
 import { promptCompressLegacyLogs } from './core/compressModal.js';
-import { initTables } from './data/tableBuilders.js';
+import {
+    detectHubMode,
+    isHostedHub,
+    getHubBaseUrl,
+    getShareableUrl,
+    fetchHubLogMeta,
+} from './core/hubConfig.js';
+import { openShareModal } from './core/shareModal.js';
+import { initTables, isHubMetaSeeded } from './data/tableBuilders.js';
+import { loadCharacterColors } from './data/colorData.js';
 import {
     setLoaderHooks,
     isBacklogDone,
     isAutoClearOn,
     toggleAutoClear,
+    getCurrentSavedLog,
+    getCurrentHubLog,
     loadSavedLogsList,
     onSavedLogChange,
     saveLog,
+    saveLogAs,
+    loadHubLog,
+    clearFailedHubLog,
     clearLog,
     lastRun,
     startLiveUpdates,
@@ -31,6 +45,7 @@ import {
 } from './state/filters.js';
 import {
     ctx,
+    uiState,
     setCalcStoreHooks,
     getFilteredHits,
     isCollectCacheValid,
@@ -88,11 +103,66 @@ import {
     abortEmblemsTab,
     resetEmblemsTab,
 } from './tabs/emblemsTab.js';
+import {
+    initHubTab,
+    refreshHubLogs,
+    renderHubList,
+    setActiveHubLogId,
+    syncHubHostedUi,
+} from './tabs/hubTab.js';
 
 let tablesReady = false;
 let _streamTimer = null;
 let _searchTimer = null;
 let _critModeChangedOnSwitch = false;
+
+async function checkViewerUpdate() {
+    const notice = document.getElementById('viewerUpdate');
+    if (!notice) return;
+    try {
+        const identityResponse = await fetch('/api/viewer-identity', { cache: 'no-store' });
+        if (!identityResponse.ok) return;
+        const identity = await identityResponse.json();
+        if (identity.update_check === false) return;
+        if (!/^[a-f0-9]{64}$/.test(identity.sha256) || !identity.asset) return;
+        const dllNotice = document.getElementById('dllUpdate');
+        const dllText = document.getElementById('dllUpdateText');
+        const dllLink = document.getElementById('dllUpdateLink');
+        const showDllNotice = (message, showLink = false) => {
+            if (!dllNotice || !dllText || !dllLink) return;
+            dllText.textContent = message;
+            dllLink.hidden = !showLink;
+            dllNotice.hidden = false;
+        };
+        if (identity.dll?.status === 'unknown') {
+            showDllNotice('DLL location unknown. Run the game with the updated logger, then reopen the viewer.');
+        } else if (identity.dll?.status === 'unavailable') {
+            showDllNotice('Could not read the last used DLL. Run the game with the logger, then reopen the viewer.');
+        }
+        const response = await fetch('https://api.github.com/repos/MorphTheMoth/Stella-Sora-Combat-Logger/releases/latest', {
+            signal: AbortSignal.timeout(10000),
+            cache: 'no-store',
+        });
+        if (!response.ok) return;
+        const release = await response.json();
+        const asset = release.assets?.find(item => item.name === identity.asset);
+        const digest = asset?.digest;
+        if (/^sha256:[a-f0-9]{64}$/.test(digest || '') && digest.slice(7) !== identity.sha256)
+            notice.hidden = false;
+        if (identity.dll?.status === 'ok' && /^[a-f0-9]{64}$/.test(identity.dll.sha256)) {
+            const dllAsset = release.assets?.find(item => item.name === identity.dll.asset);
+            const dllDigest = dllAsset?.digest;
+            if (/^sha256:[a-f0-9]{64}$/.test(dllDigest || '')) {
+                if (dllDigest.slice(7) !== identity.dll.sha256)
+                    showDllNotice('Your last used DLL differs from the latest release.', true);
+            } else {
+                showDllNotice('The latest release has no matching DLL to check.', true);
+            }
+        }
+    } catch (err) {
+        console.debug('[update] Could not check viewer release:', err);
+    }
+}
 
 function ensureHitsReady({ refreshActiveTab = false } = {}) {
     if (filterState.dirtyHits || !getFilteredHits().length) {
@@ -236,15 +306,17 @@ setTabLifecycleHooks({
             || nextTab === 'emblemscomp' || nextTab === 'analytics';
         const showDcSidebar = isHitsDomain || nextTab === 'record';
 
-        document.getElementById('sidebarFilters')?.classList.toggle('hidden', nextTab === 'record');
+        document.getElementById('sidebarFilters')?.classList.toggle('hidden', nextTab === 'record' || nextTab === 'hub');
         document.getElementById('logTypeRow')?.classList.toggle('hidden', !isLogDomain);
         document.getElementById('eiSearchBlock')?.classList.toggle('hidden', !(isHitsDomain || nextTab === 'log'));
         document.getElementById('sidebarEiFilters')?.classList.toggle('hidden', nextTab !== 'effectimpact');
         document.getElementById('eiZeroGainWrap')?.classList.toggle('hidden', nextTab !== 'effectimpact');
         document.getElementById('sidebarDcStats')?.classList.toggle('hidden', !showDcSidebar);
 
-        syncSearchInputToTab(nextTab);
-        fcRenderSelects(isHitsDomain ? 'hits' : 'log', false);
+        if (nextTab !== 'hub') {
+            syncSearchInputToTab(nextTab);
+            fcRenderSelects(isHitsDomain ? 'hits' : 'log', false);
+        }
     },
 });
 
@@ -330,6 +402,70 @@ registerTab({
     },
 });
 
+let _hubPageOpen = false;
+
+function isHubPageOpen() {
+    return _hubPageOpen;
+}
+
+function openHubPage({ skipFetch = false } = {}) {
+    _hubPageOpen = true;
+    document.body.classList.add('hub-page-open');
+    document.getElementById('hubPage')?.classList.remove('hidden');
+    if (isHostedHub()) {
+        try { history.replaceState(null, '', '/'); } catch {}
+        document.title = 'Mog Hub';
+    }
+    syncHubHostedUi({ canReturnToViewer: !isHostedHub() || Boolean(getCurrentHubLog()) });
+    if (!skipFetch) refreshHubLogs();
+}
+
+function closeHubPage() {
+    _hubPageOpen = false;
+    document.body.classList.remove('hub-page-open');
+    document.getElementById('hubPage')?.classList.add('hidden');
+}
+
+function updateHubBanner(meta) {
+    const banner = document.getElementById('hubActiveBanner');
+    const textEl = document.getElementById('hubBannerText');
+    const returnBtn = document.getElementById('hubBannerReturnBtn');
+    setActiveHubLogId(meta?.id || null);
+    document.body.classList.toggle('hub-log-active', Boolean(meta));
+    if (!banner || !textEl) return;
+    if (!meta) {
+        banner.classList.add('hidden');
+        return;
+    }
+    textEl.textContent = `Shared Log: ${meta.title} - by ${meta.author}`;
+    if (returnBtn) {
+        returnBtn.textContent = isHostedHub() ? 'Back to Hub' : 'Back to Local';
+    }
+    banner.classList.remove('hidden');
+}
+
+async function openHubLog(meta) {
+    const fileUrl = `${getHubBaseUrl()}/api/hub/logs/${encodeURIComponent(meta.id)}/file`;
+    document.body.classList.add('hub-log-loading');
+    const loading = loadHubLog(meta, fileUrl);
+    closeHubPage();
+    try {
+        if (!await loading) return;
+        if (isHostedHub()) {
+            try { history.replaceState(null, '', new URL(getShareableUrl(meta)).pathname); } catch {}
+            document.title = `${meta.title} - Mog Hub`;
+        }
+        switchTab('effectimpact');
+    } catch (err) {
+        clearFailedHubLog();
+        if (!isHostedHub()) await onSavedLogChange();
+        openHubPage();
+        alert(`Could not open "${meta.title}": ${err?.message || 'Unknown error'}`);
+    } finally {
+        document.body.classList.remove('hub-log-loading');
+    }
+}
+
 // ─── Log loader lifecycle wiring ──────────────────────────────────────────────
 setLoaderHooks({
     onReset() {
@@ -362,6 +498,9 @@ setLoaderHooks({
     onStatsChange() {
         if (getActiveTab() === 'log') updateLogStats();
     },
+    onHubLogChange(meta) {
+        updateHubBanner(meta);
+    },
 });
 
 // ─── Wire static DOM controls (zero inline onclick/onchange in index.html) ────
@@ -379,7 +518,41 @@ function bindStaticDom() {
         autoClearBtn.addEventListener('click', () => toggleAutoClear());
     }
     document.getElementById('savedLogFilter')?.addEventListener('change', () => onSavedLogChange());
-    document.getElementById('saveLogBtn')?.addEventListener('click', () => saveLog());
+    const openLocalShare = (savedName = getCurrentSavedLog()) => {
+        openShareModal({
+            savedLogName: savedName,
+            onSaveLive: saveLogAs,
+            onUploaded: () => openHubPage(),
+        });
+    };
+
+    document.getElementById('saveLogBtn')?.addEventListener('click', () => saveLog({
+        onShare: getCurrentHubLog() ? null : (savedName) => openLocalShare(savedName),
+    }));
+    document.getElementById('openHubPageBtn')?.addEventListener('click', () => {
+        openHubPage();
+    });
+    document.getElementById('shareLogBtn')?.addEventListener('click', () => openLocalShare());
+    document.getElementById('hubBannerCopyBtn')?.addEventListener('click', async e => {
+        const meta = getCurrentHubLog();
+        if (!meta) return;
+        const url = getShareableUrl(meta);
+        const btn = e.currentTarget;
+        try {
+            await navigator.clipboard.writeText(url);
+            btn.textContent = 'Copied!';
+            setTimeout(() => { btn.textContent = 'Copy Link'; }, 1400);
+        } catch {
+            prompt('Shareable link:', url);
+        }
+    });
+    document.getElementById('hubBannerReturnBtn')?.addEventListener('click', () => {
+        if (isHostedHub()) {
+            openHubPage();
+        } else {
+            onSavedLogChange();
+        }
+    });
     document.getElementById('clearLogBtn')?.addEventListener('click', () => clearLog(false));
     document.getElementById('lastRunBtn')?.addEventListener('click', () => lastRun());
 
@@ -441,9 +614,46 @@ async function bootstrap() {
     initDmgCalcTab();
     initEffectImpactTab();
     initEmblemsTab();
+    initHubTab({
+        onOpenLog: openHubLog,
+        onBackToViewer: closeHubPage,
+        onShareLocal: () => {
+            openShareModal({
+                savedLogName: getCurrentSavedLog(),
+                onSaveLive: saveLogAs,
+                onUploaded: () => refreshHubLogs(),
+            });
+        },
+    });
 
-    // Ensure initial sidebar visibility matches active tab ('log')
+    const [hosted] = await Promise.all([detectHubMode(), loadCharacterColors()]);
+    if (hosted) {
+        document.body.classList.add('hub-hosted');
+        document.title = 'Mog Hub';
+        const lbl = document.getElementById('openHubPageBtnLabel');
+        if (lbl) {
+            lbl.classList.add('hub-back-btn');
+            lbl.innerHTML = '<svg class="hub-back-ico" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5L5.5 8 10 12.5"/></svg><span>Mog Hub</span>';
+        }
+    } else {
+        document.body.classList.remove('hub-hosted', 'hub-page-open');
+        document.title = 'Stella Sora Logs';
+        document.getElementById('viewerUpdateDismiss')?.addEventListener('click', () => {
+            document.getElementById('viewerUpdate').hidden = true;
+        });
+        document.getElementById('dllUpdateDismiss')?.addEventListener('click', () => {
+            document.getElementById('dllUpdate').hidden = true;
+        });
+        void checkViewerUpdate();
+    }
+    syncHubHostedUi({ canReturnToViewer: !hosted });
+
+    // Ensure initial sidebar visibility matches active tab
     switchTab('log');
+    const deepLinkMatch = hosted ? location.pathname.match(/^\/log\/([A-Za-z0-9_-]+)\/?$/) : null;
+    if (hosted && !deepLinkMatch) {
+        openHubPage();
+    }
 
     const statsEl = document.getElementById('stats');
     if (statsEl) statsEl.textContent = 'Loading tables…';
@@ -457,11 +667,28 @@ async function bootstrap() {
         tablesReady = true;
     }
 
-    const savedList = await loadSavedLogsList();
-    if (savedList?.uncompressed?.length > 0) {
-        promptCompressLegacyLogs(savedList.uncompressed, loadSavedLogsList);
+    if (hosted) {
+        if (statsEl) statsEl.textContent = '';
+        if (deepLinkMatch) {
+            try {
+                const meta = await fetchHubLogMeta(deepLinkMatch[1]);
+                await openHubLog(meta);
+            } catch (err) {
+                console.error('[main] Failed to load deep-linked hub log:', err);
+                alert('Shared log not found: ' + (err?.message || deepLinkMatch[1]));
+                openHubPage();
+            }
+        } else {
+            // Re-render hub list only if lightweight hub meta wasn't already seeded
+            if (!isHubMetaSeeded()) renderHubList();
+        }
+    } else {
+        const savedList = await loadSavedLogsList();
+        if (savedList?.uncompressed?.length > 0) {
+            promptCompressLegacyLogs(savedList.uncompressed, loadSavedLogsList);
+        }
+        startLiveUpdates();
     }
-    startLiveUpdates();
 }
 
 bootstrap();

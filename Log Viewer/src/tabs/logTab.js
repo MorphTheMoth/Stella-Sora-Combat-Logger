@@ -130,7 +130,7 @@ function attrDictRows(list) {
         const stName = a.subType != null ? effectSubTypeName(a.subType) : '';
         const raw = a.value;
         const val = raw != null ? (Math.abs(raw) < 15 ? (raw * 100).toFixed(2) + '%' : raw) : '';
-        return `<tr><td>${esc(a.name || String(a.attrId))}</td><td>${a.stacks}</td><td>${esc(atName)}</td><td>${esc(stName)}</td><td>${val}</td><td>${a.valueConfigId != null ? a.valueConfigId : '—'}</td><td>${a.attrId}</td></tr>`;
+        return `<tr><td>${esc(a.name || String(a.attrId))}</td><td>${a.stacks}</td><td>${esc(atName)}</td><td>${esc(stName)}</td><td>${val}</td><td>${a.valueConfigId != null ? a.valueConfigId : '-'}</td><td>${a.attrId}</td></tr>`;
     }).join('') || '';
 }
 
@@ -218,7 +218,7 @@ function hitBody(ev, oi, subOpenStates) {
         const recRows = ev.AttackerRecord.effects.filter(e => e.source === 'Discs' || e.source === 'Record Stats');
         const embRows = ev.AttackerRecord.effects.filter(e => e.source !== 'Discs' && e.source !== 'Record Stats');
         const recRowHtml = (e) => {
-            const atName = e.attrType != null ? attrName(e.attrType) : '\u2014';
+            const atName = e.attrType != null ? attrName(e.attrType) : '-';
             const raw = e.value;
             const val = raw != null ? (Math.abs(raw) < 15 ? (raw * 100).toFixed(2) + '%' : raw.toLocaleString()) : '';
             return `<tr><td>${esc(e.name)}</td><td>${esc(atName)}</td><td>${val}</td></tr>`;
@@ -362,7 +362,7 @@ function createEventDiv(ev, filteredIdx) {
     } else if (ev.Type === 'Reset') {
         desc = 'battle restarted';
     } else if (ev.Type === 'Record') {
-        desc = `record entered — team ${(ev.team || []).join(', ')}`;
+        desc = `record entered - team ${(ev.team || []).join(', ')}`;
     }
     h3.innerHTML += `<span class="desc">${desc}</span>`;
     header.appendChild(h3);

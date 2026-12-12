@@ -28,15 +28,30 @@ export function resetRecordIdSeq() { _nextRecordId = 1; }
 export const STAT_SLOTS = 98;
 export const STAT_BUF_LEN = STAT_SLOTS * 4;
 
+// Stat IDs whose base/unmodified multiplier in-game is 1.0 (not 0). Older
+// logs omitted unmodified stats, which would otherwise zero out calcDamage.
+const DEFAULT_ONE_STAT_SET = new Set([
+    17, 18, 19, 20, 21, 22,
+    35, 36, 37, 38, 39, 40,
+    48, 49, 51, 53,
+    56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69,
+    86, 87, 88, 96,
+]);
+
 export function packStatsToFloat64(attrList) {
     const buf = new Float64Array(STAT_BUF_LEN);
+    for (const id of DEFAULT_ONE_STAT_SET) {
+        buf[id << 2] = 1;
+    }
     if (!attrList || !attrList.length) return buf;
     let s = 0;
     for (let i = 0; i < STAT_SLOTS; i++) {
         const cur = attrList[s];
         if (cur !== undefined && cur !== null && !(cur.id != null && cur.id > i)) {
             const off = i << 2;
-            buf[off] = cur.origin || 0;
+            buf[off] = (cur.origin != null && cur.origin !== 0)
+                ? cur.origin
+                : (DEFAULT_ONE_STAT_SET.has(i) ? 1 : 0);
             buf[off + 1] = cur.base || 0;
             buf[off + 2] = cur.pct || 0;
             buf[off + 3] = cur.abs || 0;

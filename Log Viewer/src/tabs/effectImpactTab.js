@@ -246,7 +246,7 @@ function eiPackHtml(items) {
         + `</div>`;
 }
 
-// ─── DOM Rendering (reads precomputed worker results only — zero math!) ───────
+// ─── DOM Rendering (reads precomputed worker results only - zero math!) ───────
 export function renderEiTable() {
     const panel = document.getElementById('eiPanel');
     if (!panel || !eiLastData) return;
@@ -340,7 +340,7 @@ export function renderEiTable() {
     const rowName = (r, unit) => eiTalentRowName({ name: stripUnitName(r.ef.name, unit) }) + eiNoteLevelTag(r.ef);
 
     const rowHtml = (r, nameOverride, unit, reserveIcon) => {
-        const added = r.isAdded ? ` <span class="ei-added-badge" title="Toggled OFF in Dmg Calc — this is what adding it back contributes">+added</span>` : '';
+        const added = r.isAdded ? ` <span class="ei-added-badge" title="Toggled OFF in Dmg Calc - this is what adding it back contributes">+added</span>` : '';
         const shown = nameOverride ?? r.ef.name;
         const icon = eiShowPotImg ? potIconHtml(potIdOfRow(r.ef, unit ?? eiUnitOf(r), shown)) : '';
         const keepIconCol = !!(icon || reserveIcon);
@@ -358,7 +358,7 @@ export function renderEiTable() {
         if (String(name).trim().toLowerCase() !== String(label || '').trim().toLowerCase()) {
             return rowHtml(r, name, unit);
         }
-        const added = r.isAdded ? ` <span class="ei-added-badge" title="Toggled OFF in Dmg Calc — this is what adding it back contributes">+added</span>` : '';
+        const added = r.isAdded ? ` <span class="ei-added-badge" title="Toggled OFF in Dmg Calc - this is what adding it back contributes">+added</span>` : '';
         const cov = eiShowCoverage ? `<span class="ei-ucov">${r.affectedHits}/${r.hitCount}</span>` : '';
         return `<div class="ei-urow is-flat ei-fold-child">`
             + `<span class="ei-ugain ${cls(pct(r))}">${fPct(pct(r))}</span>`
@@ -650,6 +650,7 @@ export function abortEffectImpact() {
 
 export function resetEffectImpactTab() {
     abortEffectImpact();
+    document.getElementById('eiPanel')?.replaceChildren();
     eiLastData = [];
     eiDiscWholePcts = {};
     eiGroupPcts = {};

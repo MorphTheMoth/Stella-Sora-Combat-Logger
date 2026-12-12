@@ -8,7 +8,7 @@ How to get the boss hurtbox radius for a new Blitz / Finale Echoing boss.
 - `Link to StellaSoraData/EN/bin/ScoreBossLevel.json`: match `Id` in that group -> `MonsterId` (e.g. floor 24 = `6310220`).
 - `Link to StellaSoraData/EN/bin/Monster.json`: `MonsterId` -> `FAId` (e.g. `3130101`).
 - `Link to StellaSoraData/EN/bin/MonsterSkin.json`: `FAId` -> `Model` (e.g. `Actor/Monster/31301JiJuXie/31301JiJuXie_Actor`), plus `ModelScale` and `ColliderScale` (in myriad, /10000).
-- Bundle name is `mons_<3rd model path segment lowercased>.unity3d` (e.g. `mons_31301jijuxie.unity3d`) in `Link to YostarGames/StellaSora_EN/StellaSora_Data/StreamingAssets/InstallResource/`.
+- Bundle name is `mons_<3rd model path segment lowercased>.unity3d` (e.g. `mons_31301jijuxie.unity3d`) in `Link to Stella Sora/StellaSora_Data/StreamingAssets/InstallResource/`.
 
 ## 2. Read the collider
 
@@ -16,7 +16,7 @@ The hurtbox is the `CapsuleCollider` on the GameObject whose name equals the las
 
 ```python
 import UnityPy, os
-base="Link to YostarGames/StellaSora_EN/StellaSora_Data/StreamingAssets/InstallResource"
+base="Link to Stella Sora/StellaSora_Data/StreamingAssets/InstallResource"
 env=UnityPy.load(os.path.join(base,"mons_31301jijuxie.unity3d"))
 gname={o.path_id:o.read().m_Name for o in env.objects if o.type.name=="GameObject"}
 for o in env.objects:

@@ -13,152 +13,18 @@ import { esc, dtName, parseTimeToMs, fillSelectOptions } from '../core/utils.js'
 import { uiPrefGet, uiPrefSet } from '../core/prefs.js';
 import { getActiveTab } from '../core/tabs.js';
 import { DATA_ROOT, actorNameMap } from '../data/tables.js';
-import { getEventByOrigIndex } from '../data/logLoader.js';
+import { CHAR_BG_COLORS } from '../data/colorData.js';
+import { getEventByOrigIndex, getCurrentHubLog, getAllEvents } from '../data/logLoader.js';
+import { getOriginRecord } from '../data/recordEffects.js';
 import { getFilteredHits } from '../state/calcStore.js';
 import { calcClient } from '../worker/calcClient.js';
 import { BP_SRC_PFX } from '../engine/analyticsBuffs.js';
+import { dcCharSlotOrder } from '../engine/simulations.js';
 
 // ─── Character color system (exported for sidebar Damage Share ring) ──────────
 const charColorCache = {};
-const charDomCache = {};
-const charResolveCache = {};
-const charColorAttempts = {};
-let _honorPathsPromise = null;
-let _onColorsResolved = null;
 
-export function setOnColorsResolved(fn) { _onColorsResolved = fn; }
-
-function loadImg(url) {
-    return new Promise((resolve, reject) => {
-        const i = new Image();
-        i.crossOrigin = 'anonymous';
-        i.onload = () => resolve(i);
-        i.onerror = reject;
-        i.src = url;
-    });
-}
-
-function honorPathsByChar() {
-    if (_honorPathsPromise) return _honorPathsPromise;
-    _honorPathsPromise = fetch(`${DATA_ROOT}EN/bin/HonorCharacter.json`, { cache: 'no-cache' })
-        .then(r => (r && r.ok) ? r.json() : {})
-        .then(j => {
-            const map = new Map();
-            for (const v of Object.values(j || {})) {
-                const path = v && v.BigBgPath;
-                const cid = v && v.CharId;
-                if (!path || cid == null) continue;
-                const key = String(cid);
-                const arr = map.get(key) || [];
-                arr.push([Number(v.Level) || 0, String(path).split('/').pop()]);
-                map.set(key, arr);
-            }
-            for (const [key, arr] of map) {
-                arr.sort((a, b) => b[0] - a[0]);
-                map.set(key, [...new Set(arr.map(x => x[1]))]);
-            }
-            return map;
-        })
-        .catch(() => new Map());
-    return _honorPathsPromise;
-}
-
-async function honorTitleUrls(charId) {
-    const base = 'https://raw.githubusercontent.com/AutumnVN/ssassets/main/export/assets/assetbundles/icon/honortitle/';
-    const map = await honorPathsByChar();
-    const names = [
-        `HonorTitle_Affinity_${charId}_L`,
-        `HonorTitle_Affinity_${charId}_L_lang`,
-        ...(map.get(String(charId)) || []),
-        `HonorTitle_Affinity_${charId}_S`,
-    ];
-    const urls = [];
-    for (const n of names) {
-        if (n.includes('_lang')) { urls.push(base + n + '.webp'); continue; }
-        urls.push(base + n + '.webp', base + n + '_lang.webp');
-    }
-    return [...new Set(urls)];
-}
-
-async function getDominantColors(charId) {
-    const CROP_W = 256, CROP_H = 58;
-    const urls = await honorTitleUrls(charId);
-
-    let img = null;
-    for (const url of urls) {
-        try { img = await loadImg(url); break; } catch {}
-    }
-    if (!img) throw new Error('not found');
-
-    const sx = Math.max(0, Math.floor((img.naturalWidth - CROP_W) / 2));
-    const sy = Math.max(0, Math.floor((img.naturalHeight - CROP_H) / 2));
-    const sw = Math.min(CROP_W, img.naturalWidth);
-    const sh = Math.min(CROP_H, img.naturalHeight);
-    if (sw <= 0 || sh <= 0) return [];
-
-    const cropCanvas = document.createElement('canvas');
-    cropCanvas.width = sw;
-    cropCanvas.height = sh;
-    const ctx2d = cropCanvas.getContext('2d');
-    ctx2d.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
-
-    const { data } = ctx2d.getImageData(0, 0, sw, sh);
-    const total = sw * sh;
-    const step = Math.max(1, Math.floor(total / 4000));
-    const pixels = [];
-    for (let i = 0; i < total; i += step) {
-        const idx = i * 4;
-        const r = data[idx], g = data[idx + 1], b = data[idx + 2], a = data[idx + 3];
-        if (a < 128) continue;
-        const max = Math.max(r, g, b), min = Math.min(r, g, b);
-        const l = (max + min) / 2 / 255 * 100;
-        const s = max === min ? 0 : (max - min) / (255 - Math.abs(max + min - 255)) * 100;
-        if (l < 5 || l > 95 || s < 5) continue;
-        pixels.push([r, g, b]);
-    }
-    // Fixed bug: guard against monochrome/transparent image yielding 0 pixels
-    if (!pixels.length) return [];
-
-    const k = Math.min(10, pixels.length);
-    const pstep = Math.max(1, Math.floor(pixels.length / k));
-    let centroids = Array.from({ length: k }, (_, i) => [...pixels[Math.min(i * pstep, pixels.length - 1)]]);
-    const assignments = new Array(pixels.length).fill(0);
-
-    for (let iter = 0; iter < 25; iter++) {
-        let changed = false;
-        for (let i = 0; i < pixels.length; i++) {
-            let best = 0, bestD = Infinity;
-            for (let j = 0; j < k; j++) {
-                const dr = pixels[i][0] - centroids[j][0];
-                const dg = pixels[i][1] - centroids[j][1];
-                const db = pixels[i][2] - centroids[j][2];
-                const d = dr * dr + dg * dg + db * db;
-                if (d < bestD) { bestD = d; best = j; }
-            }
-            if (assignments[i] !== best) { assignments[i] = best; changed = true; }
-        }
-        const sums = Array.from({ length: k }, () => [0, 0, 0, 0]);
-        for (let i = 0; i < pixels.length; i++) {
-            const c = assignments[i];
-            sums[c][0] += pixels[i][0];
-            sums[c][1] += pixels[i][1];
-            sums[c][2] += pixels[i][2];
-            sums[c][3]++;
-        }
-        for (let j = 0; j < k; j++) {
-            if (sums[j][3] > 0) centroids[j] = [0, 1, 2].map(ch => Math.round(sums[j][ch] / sums[j][3]));
-        }
-        if (!changed) break;
-    }
-
-    const counts = new Array(k).fill(0);
-    for (const a of assignments) counts[a]++;
-    return centroids
-        .map((c, i) => ({ hex: '#' + c.map(v => v.toString(16).padStart(2, '0')).join(''), count: counts[i] }))
-        .filter(c => c.count > 0)
-        .sort((a, b) => b.count - a.count)
-        .slice(0, 4);
-}
+export function setOnColorsResolved(_fn) {}
 
 function getCharName(ev) {
     return (ev.HitConfig && ev.HitConfig.charName)
@@ -198,28 +64,21 @@ function getCharId(charName) {
 }
 
 export async function resolveCharColors(charNames) {
-    const names = [...new Set((charNames || []).filter(Boolean))];
-    const toResolve = names.filter(n => !charColorCache[n] && !charResolveCache[n] && (charColorAttempts[n] || 0) < 3);
-    for (const n of toResolve) charColorAttempts[n] = (charColorAttempts[n] || 0) + 1;
-    for (const name of toResolve) {
-        charResolveCache[name] = (async () => {
-            const id = getCharId(name);
-            if (!id) return;
-            if (!charDomCache[id]) {
-                charDomCache[id] = getDominantColors(id)
-                    .then(list => { if (!list || !list.length) delete charDomCache[id]; return list || []; })
-                    .catch(() => { delete charDomCache[id]; return []; });
-            }
-            const list = await charDomCache[id];
-            if (list && list.length) charColorCache[name] = list[0].hex;
-        })().finally(() => { if (!charColorCache[name]) delete charResolveCache[name]; });
+    for (const name of (charNames || [])) {
+        if (name) charColor(name);
     }
-    await Promise.all(names.map(n => charResolveCache[n]).filter(Boolean));
-    if (_onColorsResolved) _onColorsResolved();
 }
 
 export function charColor(name) {
-    return charColorCache[name] || '#888888';
+    if (!name) return '#888888';
+    if (charColorCache[name]) return charColorCache[name];
+    const id = getCharId(name);
+    const hex = id ? CHAR_BG_COLORS[Number(id)] : null;
+    if (hex) {
+        charColorCache[name] = hex;
+        return hex;
+    }
+    return '#888888';
 }
 
 const dmgTypePalette = {
@@ -396,7 +255,17 @@ function buildSlices() {
     });
 
     if (sortBy === 'value') slices.sort((a, b) => b.value - a.value);
-    else if (sortBy === 'char') slices.sort((a, b) => a.char.localeCompare(b.char) || b.value - a.value);
+    else if (sortBy === 'char') {
+        const order = dcCharSlotOrder(getOriginRecord(), {
+            hubTeamOrder: getCurrentHubLog()?.team_order || null,
+            events: getAllEvents(),
+        });
+        slices.sort((a, b) => {
+            const oa = order.has(a.char) ? order.get(a.char) : Infinity;
+            const ob = order.has(b.char) ? order.get(b.char) : Infinity;
+            return (oa !== ob ? oa - ob : a.char.localeCompare(b.char)) || b.value - a.value;
+        });
+    }
     else if (sortBy === 'dmgtype') slices.sort((a, b) => a.dmgtype.localeCompare(b.dmgtype) || b.value - a.value);
     else if (sortBy === 'skill') slices.sort((a, b) => a.skillTitle.localeCompare(b.skillTitle) || b.value - a.value);
     return slices;
@@ -647,7 +516,7 @@ function updateBpPickButton() {
         lbl.title = `${it.sourceLabel ? it.sourceLabel + ' · ' : ''}${it.name}${it.tag ? ' [' + it.tag + ']' : ''} (${it.count} hits)`;
         lbl.classList.remove('bp-pick-placeholder');
     } else {
-        lbl.textContent = '— pick one —';
+        lbl.textContent = '- pick one -';
         lbl.title = '';
         lbl.classList.add('bp-pick-placeholder');
     }
@@ -860,7 +729,7 @@ export async function refreshCritDist() {
             sortKey: p,
             label: p + 'th',
             dmg: totalAtP,
-            vs: p === 50 ? '—' : (vsExp >= 100 ? '+' : '') + (vsExp - 100).toFixed(1) + '%',
+            vs: p === 50 ? '-' : (vsExp >= 100 ? '+' : '') + (vsExp - 100).toFixed(1) + '%',
             cls: p === 50 ? '' : vsExp > 100 ? 'ei-pos' : 'ei-neg',
             isExpected: p === 50,
         });

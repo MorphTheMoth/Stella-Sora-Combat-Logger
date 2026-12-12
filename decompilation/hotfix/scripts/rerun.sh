@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# rerun.sh — decrypt Hotfix.dll and decompile it to C#.
+# rerun.sh - decrypt Hotfix.dll and decompile it to C#.
 #
 # Usage:
 #   ./rerun.sh [GameAssembly.dll] [Hotfix.dll] [--opstable RVA] [--dummy DIR] [-o outdir]

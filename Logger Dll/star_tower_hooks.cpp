@@ -1,5 +1,5 @@
 // =============================================================================
-//  star_tower_hooks.cpp — Star Tower network message logging
+//  star_tower_hooks.cpp - Star Tower network message logging
 // =============================================================================
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -47,7 +47,7 @@ static void LogStarJson(const char* prefix, const json& j) {
 }
 
 // =============================================================================
-//  ChangeInfo parser (simplified — extracts type_urls from Any entries)
+//  ChangeInfo parser (simplified - extracts type_urls from Any entries)
 // =============================================================================
 static json ParseChangeInfo(ProtoReader r) {
     json result = json::object();
@@ -133,7 +133,7 @@ static json ParseTowerChangeData(ProtoReader r) {
     return j;
 }
 
-// {tid: uint32, qty: int32} — shared by ItemTpl, TowerItemInfo and TowerResInfo.
+// {tid: uint32, qty: int32} - shared by ItemTpl, TowerItemInfo and TowerResInfo.
 static json ParseItemTpl(ProtoReader r) {
     json j = json::object();
     int field, wire;
@@ -147,7 +147,7 @@ static json ParseItemTpl(ProtoReader r) {
     return j;
 }
 
-// {<idKey>: uint32, level: uint32} — shared by PotentialInfo (tid) and
+// {<idKey>: uint32, level: uint32} - shared by PotentialInfo (tid) and
 // BuildPotential (potentialId).
 static json ParseIdLevel(ProtoReader r, const char* idKey) {
     json j = json::object();
@@ -455,7 +455,7 @@ static json ParseRecoveryHPCase(ProtoReader r, int caseType) {
     return j;
 }
 
-// {npcId, level, rewards: repeated ItemTpl} — shared by SettleDataResp
+// {npcId, level, rewards: repeated ItemTpl} - shared by SettleDataResp
 // npcReward and GiveUpResp.reward.
 static json ParseNpcReward(ProtoReader r) {
     json rew = json::object();
@@ -956,7 +956,7 @@ static void LogStarTowerReq(int16_t sendId, System_Byte_array* body) {
         LogStarJson("SEND", j);
 
     } else {
-        // 4610 (info_req) or 4613 (give_up_req) — empty
+        // 4610 (info_req) or 4613 (give_up_req) - empty
         json j = json::object();
         j["msgId"] = (int)sendId;
         LogStarJson("SEND", j);
@@ -1139,7 +1139,7 @@ static void LogStarTowerGiveUpResp(System_Byte_array* body) {
 }
 
 // =============================================================================
-//  HandleStarTowerMsg — entry point called from http_hooks.cpp
+//  HandleStarTowerMsg - entry point called from http_hooks.cpp
 // =============================================================================
 void HandleStarTowerMsg(int16_t recvMsgId, HttpNetMsg_o* recvMsg, HttpNetMsg_o* sendMsg) {
     // Log the request first

@@ -63,7 +63,7 @@ export function snapshotRestore(snap) {
     }
     buildEmblemLineCatalog();
     console.log('[tableResolver] built tables restored from cache (' +
-        snap.tables.reduce((s, m) => s + m.length, 0) + ' entries) — datamine unchanged (ETags match)');
+        snap.tables.reduce((s, m) => s + m.length, 0) + ' entries) - datamine unchanged (ETags match)');
 }
 
 export async function snapshotPut(codeHash, etags) {

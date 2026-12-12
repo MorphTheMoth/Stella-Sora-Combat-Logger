@@ -319,7 +319,7 @@ function formatValue(v) {
     return Math.round(v).toString();
 }
 
-// BuildAttrLabel — mirrors BuildAttrLabel() from Logger Dll/http_hooks.cpp
+// BuildAttrLabel - mirrors BuildAttrLabel() from Logger Dll/http_hooks.cpp
 // attrType 12: stat boost, 37: charge efficiency, 7: ability level-up, 99: potential (needs charId)
 function buildAttrLabel(attrType, firstSubtype, secondSubtype, value) {
     const val = formatValue(value);
@@ -336,7 +336,7 @@ function buildAttrLabel(attrType, firstSubtype, secondSubtype, value) {
             return name + ' +' + val;
         }
         case 99:
-            return null; // needs charId runtime resolution — show as "Potential <firstSubtype>"
+            return null; // needs charId runtime resolution - show as "Potential <firstSubtype>"
         default:
             return 'Type' + attrType + '(' + val + ')';
     }
@@ -363,7 +363,7 @@ function buildGemAttrTable(json) {
 }
 
 // Resolve an attrId to a display name
-// For type 99 (potential), charId is needed — we show "Potential <firstSubtype>" as fallback
+// For type 99 (potential), charId is needed - we show "Potential <firstSubtype>" as fallback
 function resolveAttrLabel(attrId, charId) {
     const info = gemAttrTable[attrId];
     if (!info) return null;
@@ -440,10 +440,10 @@ function familyRarityCount(attrId) {
     if (info.attrType === 12 && ELEM_DMG_SUBTYPES.has(info.firstSubtype)) return 4;
     if (info.attrType === 12 && ELEM_PEN_SUBTYPES.has(info.firstSubtype)) return 4;
 
-    // Potential tiers: each tier is its own "family" — always 1 rarity per tier
+    // Potential tiers: each tier is its own "family" - always 1 rarity per tier
     if (info.attrType === 99) return 1;
 
-    // Skill level-up: group by firstSubtype — find distinct levels seen in rolls
+    // Skill level-up: group by firstSubtype - find distinct levels seen in rolls
     if (info.attrType === 7) {
         const subtype = info.firstSubtype;
         const cacheKey = 'skilllvl:' + subtype;
@@ -459,7 +459,7 @@ function familyRarityCount(attrId) {
         return _familyRarityCache[cacheKey];
     }
 
-    // Generic family: floor(attrId/10) — count distinct levels seen in rolls
+    // Generic family: floor(attrId/10) - count distinct levels seen in rolls
     const family = Math.floor(attrId / 10);
     const cacheKey = 'family:' + family;
     if (_familyRarityCache[cacheKey] !== undefined) return _familyRarityCache[cacheKey];
@@ -522,7 +522,7 @@ async function fetchLog() {
         const text = await res.text();
         parseLog(text, 'http_log.txt');
     } catch (err) {
-        // server not available — fall back to manual file load (already in UI)
+        // server not available - fall back to manual file load (already in UI)
     }
 }
 
@@ -679,9 +679,9 @@ function renderRollList() {
         li.innerHTML = `
             <span class="roll-idx">#${r.idx}</span>
             <span class="roll-slot ${slotCls}">${slotLabel}</span>
-            <span class="roll-char">${r.charId || '—'}</span>
+            <span class="roll-char">${r.charId || '-'}</span>
             <span class="roll-gem">slot ${r.gemIdx}</span>
-            <span class="roll-attrs">${pills || '<span style="color:#383838">—</span>'}</span>
+            <span class="roll-attrs">${pills || '<span style="color:#383838">-</span>'}</span>
         `;
         frag.appendChild(li);
     }
@@ -913,7 +913,7 @@ function refreshAttrChart() {
         const lockSet = new Set(r.lockAttrs);
         for (let i = 0; i < r.attrs.length; i++) {
             const attrId = r.attrs[i];
-            if (lockSet.has(attrId)) continue; // locked — not a fresh roll
+            if (lockSet.has(attrId)) continue; // locked - not a fresh roll
 
             let key, label;
             if (granularity === 'stat_type') {
@@ -968,12 +968,12 @@ function refreshAttrChart() {
         }
     }
 
-    // Apply stat filter — match against the bare stat name (strip slot prefix)
+    // Apply stat filter - match against the bare stat name (strip slot prefix)
     const filterRaw = (statFilterSel?.value || '').trim();
     const allEntries = Object.entries(counts).sort((a, b) => b[1] - a[1]);
 
     // An attrId belongs to a skill-level-up stat if its attrType is 7
-    // (subtypes 1=AA, 2=Skill, 3=Support Skill, 4=Ultimate — all grouped as "any skill").
+    // (subtypes 1=AA, 2=Skill, 3=Support Skill, 4=Ultimate - all grouped as "any skill").
     const isSkillEntry = ([key]) => {
         const ids = keyIds[key];
         if (!ids) return false;
@@ -1083,7 +1083,7 @@ function refreshAttrChart() {
         ? `<tr><td colspan="5" style="color:#383838;font-style:italic;padding-top:6px">…${entries.length - 40} more</td></tr>`
         : '');
 
-    // Any Skill Lvl+ distribution table — shown only when "Any Skill" grouping is selected.
+    // Any Skill Lvl+ distribution table - shown only when "Any Skill" grouping is selected.
     // Rows = +1 / +2 / +3 Lvl tiers; computed over every skill-level-up attr
     // (attrType 7, all subtypes) in the current slot, skipping locked stats.
     const skillTbl = document.getElementById('skillTable');
@@ -1118,7 +1118,7 @@ function refreshAttrChart() {
             }
             skillTbl.innerHTML =
                 `<tr><td colspan="3" style="color:#888;font-size:12px;padding-bottom:6px;">
-                    Any Skill Lvl+ — ${slotName} · ${skillAttrTotal} skill attrs across ${rollsWithSkill} rolls (${rollPct}% of rolls)
+                    Any Skill Lvl+ - ${slotName} · ${skillAttrTotal} skill attrs across ${rollsWithSkill} rolls (${rollPct}% of rolls)
                 </td></tr>` + rows;
             skillTbl.style.display = '';
         } else {

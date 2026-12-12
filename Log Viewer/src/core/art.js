@@ -22,10 +22,31 @@ export function recNoteUrl(noteId) {
     return `${REC_NEBULA}notes/note_${noteId}_S.webp`;
 }
 
+export function recElemBadgeUrl(elem) {
+    const key = elem && elem !== 'All' && elem !== '__all' ? elem : 'None';
+    return `${REC_NEBULA}disc%20badges/${encodeURIComponent(key)}.avif`;
+}
+
 export function recDiscUrl(discId) {
     const s = String(discId);
     const tid = s.length === 6 && s.startsWith('21') ? s.slice(2) : s;
     return `${REC_ASSETS}export/assets/assetbundles/icon/outfit/outfit_${tid}_a.webp`;
+}
+
+export function recMonsterUrl(iconPath) {
+    if (!iconPath || typeof iconPath !== 'string') return '';
+    const filename = iconPath.replace(/^\/+/, '').split('/').pop();
+    if (!filename) return '';
+    return `${REC_NEBULA}monsters/${filename}.webp`;
+}
+
+export function recMonsterFallbackUrl(iconPath) {
+    if (!iconPath || typeof iconPath !== 'string') return '';
+    const parts = iconPath.replace(/^\/+/, '').split('/');
+    const filename = parts.pop();
+    if (!filename) return '';
+    const dir = parts.map(p => p.toLowerCase()).join('/');
+    return `${REC_ASSETS}export/assets/assetbundles/${dir ? dir + '/' : ''}${filename}.webp`;
 }
 
 export function recDiscTag(discId) {
@@ -42,6 +63,18 @@ export const REC_ELEM_TINT = {
     Lux: 'rgba(255, 230, 70, 0.28)',
     Umbra: 'rgba(120, 80, 160, 0.22)',
 };
+
+export const ELEM_ACCENT = {
+    Ignis: '#ff6a45',
+    Aqua: '#38d9f5',
+    Terra: '#d48b4b',
+    Ventus: '#5cd67d',
+    Lux: '#f5d442',
+    Umbra: '#a97ef5',
+    Other: '#8a94a6',
+};
+
+export const ELEM_ORDER = ['Ignis', 'Aqua', 'Terra', 'Ventus', 'Lux', 'Umbra', 'Other'];
 
 export function recInitials(name) {
     const parts = String(name).replace(/[^\p{L}\p{N} ]+/gu, ' ').trim().split(/\s+/).filter(Boolean);

@@ -1,5 +1,5 @@
 // ─── core/tabs.js ─────────────────────────────────────────────────────────────
-// Central tab registry — replaces the 5-deep `window.switchTab` monkey-patch
+// Central tab registry - replaces the 5-deep `window.switchTab` monkey-patch
 // chain with explicit, deterministic enter/leave lifecycle hooks.
 
 const TABS = new Map();

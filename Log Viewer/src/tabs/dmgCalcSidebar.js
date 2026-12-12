@@ -14,8 +14,10 @@
 
 import { esc, fmtVal } from '../core/utils.js';
 import { attrName, resolveActorKey, discNoteStatOf } from '../data/tables.js';
+import { getOriginRecord } from '../data/recordEffects.js';
+import { getCurrentHubLog, getAllEvents } from '../data/logLoader.js';
 import { dcDiscLevelInfo, dcDiscPartInfo, dcGetLevelOverride } from '../engine/levelTables.js';
-import { dcTalentOfEffect, dcTalentUnitOfSource, dcPlayerCharNames } from '../engine/simulations.js';
+import { dcTalentOfEffect, dcTalentUnitOfSource, dcPlayerCharNames, dcCharSlotOrder } from '../engine/simulations.js';
 import {
     ctx,
     uiState,
@@ -158,12 +160,20 @@ export function renderDamageShare() {
         return;
     }
 
+    const order = dcCharSlotOrder(ctx.originRecord || getOriginRecord(), {
+        hubTeamOrder: getCurrentHubLog()?.team_order || null,
+        events: getAllEvents(),
+    });
     const rows = names
         .map(name => {
             const dmg = byChar.get(name) || 0;
             return { name, dmg, share: total > 0 ? dmg / total : 0 };
         })
-        .sort((a, b) => b.dmg - a.dmg);
+        .sort((a, b) => {
+            const oa = order.has(a.name) ? order.get(a.name) : Infinity;
+            const ob = order.has(b.name) ? order.get(b.name) : Infinity;
+            return oa !== ob ? oa - ob : b.dmg - a.dmg;
+        });
 
     const dcD = uiState.charDeltas.ready ? uiState.charDeltas : null;
     const R = 16, C = 2 * Math.PI * R;
@@ -182,7 +192,7 @@ export function renderDamageShare() {
         const delta = dcD ? (dcD.deltas[r.name] || 0) : 0;
         const pct = dcD && (dcD.baseTotal - delta) > 0
             ? ((dcD.baseTotal / (dcD.baseTotal - delta)) - 1) * 100 : null;
-        const gain = pct != null
+        const gain = (pct != null && r.share <= 0.85)
             ? `<span class="dc-share-gain">${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%</span>`
             : '<span class="dc-share-gain"></span>';
         return `<div class="dc-share-row${off ? ' disabled' : ''}">`

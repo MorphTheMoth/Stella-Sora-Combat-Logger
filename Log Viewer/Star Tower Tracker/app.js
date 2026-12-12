@@ -1,4 +1,4 @@
-// app.js — Core data loading, log parsing, state tracking, tab switching
+// app.js - Core data loading, log parsing, state tracking, tab switching
 
 window.ST = window.ST || {};
 
@@ -204,7 +204,7 @@ ST.leadElementTid = function(run) {
 
 // Element note tids allowed to drop in this run: the tower's pool, narrowed
 // to the lead char's element when it is one of the tower's two. Null means
-// the tower is unknown — no restriction info, keep everything.
+// the tower is unknown - no restriction info, keep everything.
 ST.runAllowedElements = function(run) {
     var towerId = ST.runTowerId(run);
     var pool = (towerId != null && ST.towerElements[towerId]) ? ST.towerElements[towerId] : null;
@@ -282,14 +282,14 @@ ST._resetState = function() {
     ST._sseCarry = '';
 };
 
-// Full (re)build from a complete event list — used for the initial load.
+// Full (re)build from a complete event list - used for the initial load.
 ST.processRuns = function(events) {
     ST._resetState();
     ST._routeEvents(events);
 };
 
 // Feed events into the persistent state. Used both by the initial load and,
-// incrementally, by live updates — so a live tick only processes new lines
+// incrementally, by live updates - so a live tick only processes new lines
 // instead of re-parsing the whole log.
 ST._routeEvents = function(events) {
     for (var i = 0; i < events.length; i++) {
@@ -309,7 +309,7 @@ ST._routeEvents = function(events) {
             ST._openRun.events.push(ev);
             ST._processEvent(ST._openRun, ev, ST._openRun._state, ST._openRun._pend);
             ST._refreshOpenSummary(ST._openRun);
-            // settle sub-message means the run ended (won tower) — no GiveUpResp follows
+            // settle sub-message means the run ended (won tower) - no GiveUpResp follows
             if (ev.type === 'RECV' && ev.data && ev.data.action === 'settle') {
                 ST._openRun.end = ev;
                 ST._closeRun(ST._openRun);
@@ -482,7 +482,7 @@ ST._refreshOpenSummary = function(run) {
 };
 
 // Final summary once the run closed (END / settle) + flush of never-answered
-// NPC events. Skip resolved ones — they were already pushed when answered;
+// NPC events. Skip resolved ones - they were already pushed when answered;
 // pushing again would double-count them (with any selectedIdx corruption).
 ST._closeRun = function(run) {
     var state = run._state;
@@ -579,7 +579,7 @@ ST._processEvent = function(run, ev, state, pendingNpcEvents) {
         Object.keys(selectNoteCountsBefore).forEach(function(k) { selectTotalBefore += selectNoteCountsBefore[k]; });
 
         // Echo pool: the server reports an NPC event reward twice in one
-        // message — once in data.infos, once in resp.items/subNoteSkills
+        // message - once in data.infos, once in resp.items/subNoteSkills
         // (identical tid+qty multisets). data.infos is recorded (and applied
         // to the bag) below, so consume matches here: each grant is recorded
         // and applied exactly once. The infos side is kept because its
@@ -651,7 +651,7 @@ ST._processEvent = function(run, ev, state, pendingNpcEvents) {
         });
         selectNoteGains.forEach(function(g) { run._noteRolls.push({ tid: g.tid, source: ST.roomTypeSource(state.roomType) }); });
 
-        // Resolve pending NPC event — only if our own SEND targeted this NPC case
+        // Resolve pending NPC event - only if our own SEND targeted this NPC case
         // (potential/hawker selects reuse case ids and have no optionsResult field)
         var pend = pendingNpcEvents[selCaseId];
         if (pend && !pend.resolved && pend.expecting && resp.optionsResult !== undefined) {
@@ -684,7 +684,7 @@ ST._processEvent = function(run, ev, state, pendingNpcEvents) {
         var src = ST.roomTypeSource(state.roomType);
         if (state._shopPending) { src = 'shop'; state._shopPending = false; }
         // NPC event resolution (select carrying optionsResult): data.infos on
-        // this message is the event reward, not floor income — source it as
+        // this message is the event reward, not floor income - source it as
         // event. (The selectResp echo of the same grant is dropped above.)
         if (json.action === 'select' && json.selectResp && json.selectResp.resp &&
             json.selectResp.resp.optionsResult !== undefined) src = 'event';
@@ -852,13 +852,13 @@ ST.fetchLog = function() {
 // ── Live reload ──
 
 // Feed one SSE message into the persistent state. Only the new lines are
-// parsed — the whole log is NOT reprocessed (that froze the page on every
+// parsed - the whole log is NOT reprocessed (that froze the page on every
 // tick with a big log). A message can start/end mid-line (server cuts at byte
 // offsets), so a trailing partial line is carried into the next chunk.
 ST.appendLiveChunk = function(chunk) {
-    // Count message bytes only — no joiners: this must stay the exact file
+    // Count message bytes only - no joiners: this must stay the exact file
     // offset for ?after= on reconnect. (TextEncoder is universal in any
-    // browser that supports EventSource/fetch; no string-length fallback —
+    // browser that supports EventSource/fetch; no string-length fallback -
     // UTF-16 units would undercount multibyte content and desync the offset.)
     ST._sseBytes = (ST._sseBytes || 0) + new TextEncoder().encode(chunk).length;
     var text = (ST._sseCarry || '') + chunk;
@@ -877,7 +877,7 @@ ST.startLiveReload = function() {
     // Tell the server our exact byte offset so it only sends unseen bytes.
     // (Blindly appending re-sent backlog used to duplicate every run in the
     // list and leave truncated 0m 0s ghost rows on top during catch-up.)
-    // NOTE: ST._sseBytes is maintained exactly by fetchLog/appendLiveChunk —
+    // NOTE: ST._sseBytes is maintained exactly by fetchLog/appendLiveChunk -
     // never derive it from string lengths (UTF-16 units undercount multibyte
     // content and an overshoot used to make the server re-stream the log).
     var after = ST._sseBytes || 0;

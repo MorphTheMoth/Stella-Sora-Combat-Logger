@@ -270,7 +270,7 @@ function recDiscLevelRows(index) {
             change: h.change || 0,
             max: h.max,
             editable: !locked,
-            lockedNote: locked ? 'not active in this record — cannot be levelled' : null,
+            lockedNote: locked ? 'not active in this record - cannot be levelled' : null,
             title: locked
                 ? `Harmony ${i + 1}` + (needTxt ? ` · needs ${needTxt}` : '')
                 : `Harmony ${i + 1} · ${layerTxt} lv ${h.level}/${h.max} (record: lv ${h.rec})`
@@ -625,8 +625,8 @@ function recRowTitle(row) {
     if (row.kind === 'note') t += ` · ±${recRowStep(row)} per step (type an exact level)`;
     if (row.editable === false) t += row.lockedNote ? ` · ${row.lockedNote}` : ' · no levelling row in the game';
     else if (row.change !== 0) t += ` · ${row.change > 0 ? '+' : ''}${row.change} edited`;
-    if (row.kind === 'pot') t += row.edit <= 0 ? ' · disabled — click to enable' : ' · click to disable';
-    else if (row.kind === 'talent') t += ` · ${row.count} effect${row.count === 1 ? '' : 's'}${row.off ? ' · disabled — click to enable' : ' · click to disable'}`;
+    if (row.kind === 'pot') t += row.edit <= 0 ? ' · disabled - click to enable' : ' · click to disable';
+    else if (row.kind === 'talent') t += ` · ${row.count} effect${row.count === 1 ? '' : 's'}${row.off ? ' · disabled - click to enable' : ' · click to disable'}`;
     return t;
 }
 
@@ -801,7 +801,7 @@ function recEmblemLinesForCard(rec, ch, slot, rows) {
 }
 
 function recEmblemStatOptions(rec, ch, slot, rows, selectedKey) {
-    let html = `<option value="">— stat —</option>`;
+    let html = `<option value="">- stat -</option>`;
     for (const line of recEmblemLinesForCard(rec, ch, slot, rows)) {
         const nm = emblemLineName(line, ch.charId);
         html += `<option value="${esc(line.key)}"${line.key === selectedKey ? ' selected' : ''}>${esc(nm)}</option>`;
@@ -810,7 +810,7 @@ function recEmblemStatOptions(rec, ch, slot, rows, selectedKey) {
 }
 
 function recEmblemLevelOptions(line, selectedId) {
-    let html = `<option value="">— lv —</option>`;
+    let html = `<option value="">- lv -</option>`;
     if (!line) return html;
     for (const e of line.entries) {
         html += `<option value="${e.id}"${String(e.id) === String(selectedId) ? ' selected' : ''}>${esc(emblemEntryLabel(line, e))}</option>`;
@@ -826,7 +826,7 @@ function recEmblemBestEntry(line) {
 }
 
 function recEmblemStatOptionsLazy(ch, line, selectedKey) {
-    let html = `<option value="">— stat —</option>`;
+    let html = `<option value="">- stat -</option>`;
     if (selectedKey && line) {
         const nm = emblemLineName(line, ch.charId);
         html += `<option value="${esc(line.key)}" selected>${esc(nm)}</option>`;
@@ -835,7 +835,7 @@ function recEmblemStatOptionsLazy(ch, line, selectedKey) {
 }
 
 function recEmblemLevelOptionsLazy(line, selectedId) {
-    let html = `<option value="">— lv —</option>`;
+    let html = `<option value="">- lv -</option>`;
     if (line && selectedId) {
         const entry = line.entries.find(e => String(e.id) === String(selectedId));
         if (entry) {
@@ -1186,7 +1186,7 @@ export function renderRecordTab() {
         recView.synSig = '';
         panel.innerHTML = `<div class="rec-empty"><div class="rec-empty-inner">`
             + `<div class="rec-empty-title">No record data yet</div>`
-            + `<div class="rec-empty-body">Enter a Boss Blitz room — the logger writes one record entry per room, right after the Reset.</div></div></div>`;
+            + `<div class="rec-empty-body">Enter a Boss Blitz room - the logger writes one record entry per room, right after the Reset.</div></div></div>`;
         return;
     }
     renderBoard(panel, rec, false);

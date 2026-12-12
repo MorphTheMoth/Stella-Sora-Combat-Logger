@@ -2,8 +2,8 @@
 // Single shared filter state + dropdown engine for the left sidebar.
 //
 // Two domains derive filtered lists and dropdown options from the same state:
-//   - 'log'  — every event (Reset and Record entries always pass).
-//   - 'hits' — Type === 'Hit' events only (Dmg Calc / Effect Impact / Analytics / Emblems).
+//   - 'log'  - every event (Reset and Record entries always pass).
+//   - 'hits' - Type === 'Hit' events only (Dmg Calc / Effect Impact / Analytics / Emblems).
 //
 // Bug fixes over legacy filterCore.js:
 //   - fcFoldEvent now gates on D.folds(ev) at entry (prevents Buff/Effect from

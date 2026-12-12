@@ -7,6 +7,7 @@ import {
     ATTR_NAMES,
     EFFECT_TYPE_NAMES,
     actorNameMap,
+    monsterIconMap,
     hitTable,
     effectTable,
     effectValueTable,
@@ -35,6 +36,7 @@ import {
     charStatLadder,
     charMeta,
     recordBuildLevelStats,
+    discF2pMap,
     effectTypeHasAttr,
     attrEffectLabel,
     emblemSlotOfTypeId,
@@ -125,6 +127,7 @@ function insertEffect(configId, charName, label, ldt, source = 'Unknown') {
 // ─── Builders ─────────────────────────────────────────────────────────────────
 function buildActorNameMap(jChar, jMonsterSkin, jMonsterManual, jMonsterManualLang) {
     actorNameMap.clear();
+    monsterIconMap.clear();
     for (const [ckey, cval] of Object.entries(jChar)) {
         if (!cval.name) continue;
         const id = parseInt(ckey, 10);
@@ -146,6 +149,9 @@ function buildActorNameMap(jChar, jMonsterSkin, jMonsterManual, jMonsterManualLa
                 name = slash !== -1 ? sval.Model.slice(slash + 1) : sval.Model;
             }
             if (name) actorNameMap.set(skinId, name);
+            if (manual?.Icon && typeof manual.Icon === 'string') {
+                monsterIconMap.set(skinId, manual.Icon);
+            }
         }
     }
 }
@@ -837,7 +843,7 @@ function buildSkillTable(jChar, jSkill, jSkillLang) {
     }
 }
 
-function buildCharStatLadder(jChar) {
+function buildCharStatLadder(jChar, jCharArchiveLang) {
     charStatLadder.clear();
     charMeta.clear();
     if (!jChar) return;
@@ -854,8 +860,12 @@ function buildCharStatLadder(jChar) {
                 sn: potIds('supportNormal'),
                 c: potIds('common'),
             } : null;
+            const shortName = (jCharArchiveLang && typeof jCharArchiveLang[`CharacterArchiveBaseInfo.${cid}01.2`] === 'string')
+                ? jCharArchiveLang[`CharacterArchiveBaseInfo.${cid}01.2`]
+                : (cval.name || null);
             charMeta.set(cid, {
                 name: cval.name || null,
+                shortName,
                 element: cval.element || null,
                 star: Number(cval.star) || 0,
                 klass: cval.class || null,
@@ -1048,6 +1058,46 @@ function buildDiscEditorTables(jDisc, jMainSkill, jSecondarySkill, jDiscExtraAtt
     }
 }
 
+// ─── Lightweight Hub Metadata Seeding ───────────────────────────────────────────
+let _hubMetaSeeded = false;
+export function isHubMetaSeeded() { return _hubMetaSeeded; }
+
+export function seedHubMeta(meta) {
+    if (!meta || typeof meta !== 'object') return;
+    _hubMetaSeeded = true;
+    if (meta.chars && typeof meta.chars === 'object') {
+        for (const [k, v] of Object.entries(meta.chars)) {
+            const cid = parseInt(k, 10);
+            if (!cid || !v || !v.name) continue;
+            if (!actorNameMap.has(cid)) actorNameMap.set(cid, v.name);
+            if (!charMeta.has(cid)) {
+                charMeta.set(cid, {
+                    name: v.name,
+                    shortName: v.name,
+                    element: v.element || null,
+                    star: 0,
+                    klass: null,
+                    potLayout: null,
+                });
+            }
+        }
+    }
+    if (meta.monsters && typeof meta.monsters === 'object') {
+        for (const [k, v] of Object.entries(meta.monsters)) {
+            const sid = parseInt(k, 10);
+            if (!sid || !v) continue;
+            if (v.name && !actorNameMap.has(sid)) actorNameMap.set(sid, v.name);
+            if (v.icon && !monsterIconMap.has(sid)) monsterIconMap.set(sid, v.icon);
+        }
+    }
+    if (Array.isArray(meta.f2p_discs)) {
+        for (const did of meta.f2p_discs) {
+            const numId = Number(did);
+            if (numId && !discF2pMap.has(numId)) discF2pMap.set(numId, true);
+        }
+    }
+}
+
 // ─── Public init ──────────────────────────────────────────────────────────────
 export async function initTables() {
     const bin = `${DATA_ROOT}EN/bin/`;
@@ -1092,6 +1142,8 @@ export async function initTables() {
         [`${bin}SubNoteSkillPromoteGroup.json`, 'subNotePromote'],
         [`${bin}MonsterManual.json`, 'monsterManual'],
         [`${lang}MonsterManual.json`, 'monsterManualLang'],
+        [`${lang}CharacterArchiveBaseInfo.json`, 'charArchiveLang'],
+        [`${DATA_ROOT}disc.json`, 'discRoot'],
     ];
 
     const codeHash = computeCodeHash([
@@ -1127,11 +1179,11 @@ export async function initTables() {
         jOnceAttr, jOnceAttrValue, jScoreBoss, jScoreBossLang,
         jPotential, jMonsterSkin, jSecSkillLang, jSecondarySkill, jMainSkill,
         jDiscExtraAttr, jAttribute, jBlitz, jDiscIP,
-        jGemAttrValue, jDisc, jSubNotePromote, jMonsterManual, jMonsterManualLang,
+        jGemAttrValue, jDisc, jSubNotePromote, jMonsterManual, jMonsterManualLang, jCharArchiveLang, jDiscRoot,
     ] = await Promise.all(responses.map((res, i) => parseJsonResponse(res, URLS[i][0], URLS[i][1])));
 
     if (!jChar || !jSkill || !jSkillLang) {
-        console.error('[tableResolver] Missing required data files — tables not built');
+        console.error('[tableResolver] Missing required data files - tables not built');
         return;
     }
 
@@ -1242,7 +1294,18 @@ export async function initTables() {
     });
 
     buildSkillTable(jChar, jSkill, jSkillLang);
-    buildCharStatLadder(jChar);
+    buildCharStatLadder(jChar, jCharArchiveLang);
+
+    discF2pMap.clear();
+    if (jDiscRoot) {
+        for (const [did, dval] of Object.entries(jDiscRoot)) {
+            const numId = Number(did);
+            if (!numId || !Array.isArray(dval?.source)) continue;
+            if (dval.source.some(s => String(s).toLowerCase() === 'f2p')) {
+                discF2pMap.set(numId, true);
+            }
+        }
+    }
 
     if (typeof indexedDB !== 'undefined' && indexedDB) {
         snapshotPut(codeHash, etags).catch(() => {});

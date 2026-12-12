@@ -1,5 +1,5 @@
 // =============================================================================
-//  dummy.cpp — ScoreBoss "dummy" test-stage entry feature
+//  dummy.cpp - ScoreBoss "dummy" test-stage entry feature
 // =============================================================================
 // Client-side entry into datamined ScoreBoss test levels, bypassing the
 // server-gated score_boss_apply_req:
@@ -52,8 +52,8 @@ void RemoveHotkeys();
 void EnsureScoreBossTestButton();
 
 // Provided by proxy.cpp: the "Dummy 1" model dropdown selection. The
-// GameDataController$$GetMonster hook rewrites that one Monster row's FAId —
-// the key the engine resolves the monster's MonsterSkin (model + scale) with —
+// GameDataController$$GetMonster hook rewrites that one Monster row's FAId -
+// the key the engine resolves the monster's MonsterSkin (model + scale) with -
 // to `skinId`; skinId 0 restores the original value, monsterId 0 is a no-op.
 void SetDummySkinOverride(int32_t monsterId, int32_t skinId);
 
@@ -67,7 +67,7 @@ void SetDummySkinOverride(int32_t monsterId, int32_t skinId);
 // (11106, see NetMsgId.lua:967). Nothing is registered for 11106 in
 // HttpNetHandler's dispatch table, while SendScoreBossSettleReq had already
 // called AdventureModuleHelper.PauseLogic() (PlayerScoreBossData.lua:515) whose
-// only ResumeLogic() lives in the *success* callback (:460) — so a rejected
+// only ResumeLogic() lives in the *success* callback (:460) - so a rejected
 // settle leaves the lock-step combat frozen forever, with no result screen.
 // For test runs we settle locally instead: compute the score, resume, fire the
 // ScoreBossSettleSuccess event (which drives ScoreBossLevel:PlaySuccessPerform →
@@ -111,7 +111,7 @@ end
 -- The boss HP bar (BossHUDCtrl:SetBossInfo/InitUI/RefreshUI) resolves its icon
 -- and name as ConfigTable.GetData('Monster', nDataId).FAId -> MonsterSkin ->
 -- MonsterManual, but ConfigTable reads _G.DataTable (pure Lua, ConfigTable.lua)
--- and never goes through the C# GameDataController the C++ hook patches — so
+-- and never goes through the C# GameDataController the C++ hook patches - so
 -- the 3D model swapped while every Lua UI kept the original FAId. Wrapping
 -- GetData('Monster', <dummy target>) to return a copy with FAId replaced fixes
 -- the boss bar, skill-hint portraits, and result/pause screens at once. Copy,
@@ -149,9 +149,9 @@ end
 -- PlayerScoreBossData.entryBuild is written by EnterScoreBossInstance (:232) and
 -- never cleared, so it is only a last-resort fallback. The team the player
 -- actually has selected lives in:
---   * RegionBossFormationCtrl.mbuildId — the live panel selection and exactly
+--   * RegionBossFormationCtrl.mbuildId - the live panel selection and exactly
 --     what Deploy passes to SendEnterScoreBossApplyReq (:528);
---   * PlayerScoreBossData.tabCachedBuildId[levelId] — written by the build
+--   * PlayerScoreBossData.tabCachedBuildId[levelId] - written by the build
 --     picker, RegionBossBuildCtrl:OnBtnClickGrid (:394).
 -- Per-level sources are used for the level being entered, not "any level with a
 -- cached team".
@@ -199,7 +199,7 @@ end
 )ssl";
 
 // Must run on the Unity main thread (xLua DoString re-entry is only safe
-// there — same constraint as PollLuaClock/RefreshOriginCatalog).
+// there - same constraint as PollLuaClock/RefreshOriginCatalog).
 static const char* kTestEntryChunkTemplate = R"ssl(
 local LEVEL = %d
 local ok, res = pcall(function()

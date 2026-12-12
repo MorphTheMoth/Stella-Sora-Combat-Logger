@@ -93,6 +93,7 @@ export const RECORD_SKEY_TO_ATTR = {
 
 // ─── Module-level datamine table Maps ─────────────────────────────────────────
 export const actorNameMap = new Map();
+export const monsterIconMap = new Map();
 export const hitTable = new Map();
 export const effectTable = new Map();
 export const effectValueTable = new Map();
@@ -122,10 +123,12 @@ export const potentialNameById = new Map();
 export const charStatLadder = new Map();
 export const charMeta = new Map();
 export const recordBuildLevelStats = new Map();
+export const discF2pMap = new Map();
 
 // Ordered list of persisted datamine tables (IndexedDB snapshot & Worker transfer).
 export const DATA_TABLE_ENTRIES = [
     ['actorNameMap', actorNameMap],
+    ['monsterIconMap', monsterIconMap],
     ['hitTable', hitTable],
     ['effectTable', effectTable],
     ['effectValueTable', effectValueTable],
@@ -154,6 +157,7 @@ export const DATA_TABLE_ENTRIES = [
     ['charStatLadder', charStatLadder],
     ['charMeta', charMeta],
     ['recordBuildLevelStats', recordBuildLevelStats],
+    ['discF2pMap', discF2pMap],
 ];
 
 // Export all engine-needed tables for Web Worker hydration (structured-clone-safe).

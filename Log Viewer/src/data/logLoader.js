@@ -5,6 +5,7 @@
 
 import { setOriginRecord, snapshotRecordGems } from './recordEffects.js';
 import { calcClient } from '../worker/calcClient.js';
+import { openSaveLogModal } from '../core/shareModal.js';
 
 export const POLL_MS = 50;
 const SSE_FALLBACK_MS = 4000;
@@ -12,6 +13,7 @@ const DETAIL_CACHE_MAX = 64;
 
 let allEvents = [];
 let currentSavedLog = null;
+let currentHubLog = null;
 let currentLogName = 'Live';
 let lastFetchCount = 0;
 let pendingAutoClear = false;
@@ -49,6 +51,7 @@ const hooks = {
     onIncrementalBatch: null,
     onBacklogDone: null,
     onStatsChange: null,
+    onHubLogChange: null,
 };
 
 export function setLoaderHooks(h) {
@@ -60,6 +63,7 @@ export function getEventByOrigIndex(oi) { return allEvents[oi]; }
 export function isBacklogDone() { return backlogDone; }
 export function getCurrentLogName() { return currentLogName; }
 export function getCurrentSavedLog() { return currentSavedLog; }
+export function getCurrentHubLog() { return currentHubLog; }
 export function isAutoClearOn() { return autoClearOnRestart; }
 
 export function clearEventDetailCache() {
@@ -115,7 +119,7 @@ function resetLoadTiming() {
 function logLoadDone() {
     if (_loadLogged || !_loadT0 || !_loadCount) return;
     _loadLogged = true;
-    console.log(`[LOG] initial backlog done: ${_loadCount} events, ${_loadFrames} frames, ${Math.round(_loadBytes / 1024)} KB — fetch+stream ${Math.round(performance.now() - _loadT0)} ms wall, parse ${Math.round(_parseMs)} ms, enrich ${Math.round(_enrichMs)} ms`);
+    console.log(`[LOG] initial backlog done: ${_loadCount} events, ${_loadFrames} frames, ${Math.round(_loadBytes / 1024)} KB - fetch+stream ${Math.round(performance.now() - _loadT0)} ms wall, parse ${Math.round(_parseMs)} ms, enrich ${Math.round(_enrichMs)} ms`);
 }
 
 export async function loadSavedLogsList() {
@@ -160,40 +164,93 @@ export async function onSavedLogChange() {
     pendingAutoClear = false;
     const val = document.getElementById('savedLogFilter')?.value || '';
     currentSavedLog = val || null;
+    currentHubLog = null;
     currentLogName = currentSavedLog || 'Live';
+    if (hooks.onHubLogChange) hooks.onHubLogChange(null);
     stopLiveUpdates();
 
     resetClientState();
     startLiveUpdates();
 }
 
-export async function saveLog() {
+export async function saveLogAs(rawName) {
+    if (currentHubLog) throw new Error('Return to a local log before saving.');
+    const trimmed = String(rawName || '').trim();
+    if (!trimmed) return false;
     pendingAutoClear = false;
-    const name = prompt('Enter a name for this saved log:');
-    if (!name || !name.trim()) return;
+    const request = overwrite => fetch('/savelog', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: trimmed, overwrite }),
+    });
+    let res = await request(false);
+    let data = await res.json().catch(() => ({}));
+    if (res.status === 409) {
+        if (!confirm(`A saved log named "${data.name || trimmed}" already exists. Replace it?`)) return false;
+        res = await request(true);
+        data = await res.json().catch(() => ({}));
+    }
+    if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'Unknown error');
+    }
+    await loadSavedLogsList();
+    const sel = document.getElementById('savedLogFilter');
+    if (sel) sel.value = data.name || trimmed;
+    await onSavedLogChange();
+    return true;
+}
+
+export function saveLog({ onShare = null } = {}) {
+    if (currentHubLog) return;
+    pendingAutoClear = false;
+    openSaveLogModal({
+        onSave: (name) => saveLogAs(name),
+        onShare,
+    });
+}
+
+export async function loadHubLog(meta, fileUrl) {
+    pendingAutoClear = false;
+    currentSavedLog = null;
+    currentHubLog = meta;
+    currentLogName = meta?.title || 'Hub Log';
+    if (hooks.onHubLogChange) hooks.onHubLogChange(meta);
+    stopLiveUpdates();
+    resetClientState();
+
+    const ac = new AbortController();
+    _savedFetchAbort = ac;
+    const gen = _sessionGen;
+    resetLoadTiming();
+    _loadT0 = performance.now();
+
     try {
-        const res = await fetch('/savelog', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name: name.trim() }),
-        });
-        const data = await res.json();
-        if (!res.ok || !data.ok) {
-            alert('Save failed: ' + (data.error || 'Unknown error'));
-            return;
-        }
-        await loadSavedLogsList();
-        const sel = document.getElementById('savedLogFilter');
-        if (sel) sel.value = name.trim();
-        // Fixed: call onSavedLogChange() once instead of both dispatchEvent('change') and awaiting it.
-        await onSavedLogChange();
+        const res = await fetch(fileUrl, { cache: 'no-cache', signal: ac.signal });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const text = await res.text();
+        if (gen !== _sessionGen) return false;
+        if (!text) throw new Error('The shared log is empty.');
+        await ingestCompactInWorker(text, true);
+        return gen === _sessionGen;
     } catch (err) {
-        console.error('Save log error', err);
-        alert('Error saving log');
+        if (err && err.name === 'AbortError') return false;
+        console.error('Hub log fetch error', err);
+        throw err;
+    } finally {
+        if (_savedFetchAbort === ac) _savedFetchAbort = null;
     }
 }
 
+export function clearFailedHubLog() {
+    stopLiveUpdates();
+    currentHubLog = null;
+    currentLogName = 'Live';
+    if (hooks.onHubLogChange) hooks.onHubLogChange(null);
+    resetClientState();
+}
+
 export async function clearLog(skipConfirm = false) {
+    if (currentHubLog) return;
     if (!skipConfirm && !confirm('Are you sure you want to clear the log?')) return;
     try {
         let url = '/clear';
@@ -219,6 +276,7 @@ export async function clearLog(skipConfirm = false) {
 }
 
 export async function lastRun() {
+    if (currentHubLog) return;
     const resetIndices = [];
     for (let i = 0; i < allEvents.length; i++) {
         if (allEvents[i].Type === 'Reset') resetIndices.push(i);
@@ -367,7 +425,7 @@ async function loadSavedLogOneShot(savedName) {
     }
 }
 
-async function ingestCompactInWorker(text) {
+async function ingestCompactInWorker(text, propagateError = false) {
     if (!text) return;
     const gen = _sessionGen;
     _inFlightBatches++;
@@ -400,8 +458,9 @@ async function ingestCompactInWorker(text) {
         if (hooks.onBacklogDone) hooks.onBacklogDone();
     } catch (err) {
         console.error('Compact log ingest error', err);
+        if (propagateError) throw err;
     } finally {
-        _inFlightBatches--;
+        if (gen === _sessionGen) _inFlightBatches = Math.max(0, _inFlightBatches - 1);
     }
 }
 

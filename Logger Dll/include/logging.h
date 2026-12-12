@@ -43,7 +43,7 @@ struct LogConfig {
     bool player_path_gizmo;
     bool camera_gizmo;
     // Hook the HybridCLR interpreter instead of the (2.0.0-removed) AOT combat
-    // methods — see include/hybrid_hooks.h.  Ignored when the interpreter is not
+    // methods - see include/hybrid_hooks.h.  Ignored when the interpreter is not
     // present in this game build.
     bool hotfix_hooks;
     // Diagnostics: dump the runtime field layout (name + offset) of every
@@ -76,7 +76,7 @@ void OnUpdateLogicTick();
 void OnBattleStart();
 void OnResetTime();
 
-// Lua game clock (Boss Blitz "ScoreBoss_Gameplay_Time" countdown) — defined in
+// Lua game clock (Boss Blitz "ScoreBoss_Gameplay_Time" countdown) - defined in
 // logging.cpp:
 //   PollLuaClock: call every Hook_UpdateLogic tick.  Installs the persistent Lua
 //     listener via xLua DoString (3 s retry), then polls it at 10 Hz.  On
@@ -86,9 +86,9 @@ void OnResetTime();
 //     seeds the pre-fight clock and emits Reset (the first Record follows from
 //     the poll once the async build data is ready).
 //   LuaClockOwnsResetLog: true while a Blitz session is alive (room entry or
-//     countdown event within a 10 min window) — gates Hook_ModuleClearData's
+//     countdown event within a 10 min window) - gates Hook_ModuleClearData's
 //     Reset/Record emission and the OnBattleStart re-seed.
-//   ResetHitSnapshots: defined in proxy.cpp — clears the per-room hit snapshot
+//   ResetHitSnapshots: defined in proxy.cpp - clears the per-room hit snapshot
 //     state (g_HaveHitSnapshot / g_SnapshotTime) on room enter.
 void PollLuaClock();
 bool LuaClockOwnsResetLog();
@@ -105,10 +105,10 @@ struct ElemDictEntry { int32_t attributeType; int32_t elementOrDamageType; bool 
 // Read a pointer-typed field by *name* from a live object, resolving the offset
 // from the object's own runtime class (walks the base chain).  Needed for classes
 // whose layout changed between versions even though the C# source only reordered
-// members — e.g. ActorAdditionalAttrInfo in 2.0.0 (dictionary declared before the
+// members - e.g. ActorAdditionalAttrInfo in 2.0.0 (dictionary declared before the
 // attributeList property), and the GameDataController object, which is actually a
 // HotfixDataController in 2.0.0.  Returns nullptr when the class has no such field
-// or the object is unusable — never a stale offset.
+// or the object is unusable - never a stale offset.
 void* ReadObjectFieldPtr(void* obj, const char* fieldName);
 json logAdventureActorAttrsJson(AttributeList_o* attrList, const std::vector<ElemDictEntry>* overlay = nullptr);
 json logAdventureActorSpecialAttrsJson(AdventureActor_o* actor);
@@ -249,8 +249,8 @@ extern const std::vector<GizmoFlag> g_GizmoFlags;
 // snapshot into damage, so we hook it and record which configIds were actually
 // applied for the in-flight hit, then filter the logged AttackerEffects list to
 // only those.
-//   MarkHittedAdditionalAttrFixApplied(configId)  — called from the Execute hook
-//   TakeAppliedHittedAttrFixSnapshot()             — copy-and-clear (start of a hit)
+//   MarkHittedAdditionalAttrFixApplied(configId)  - called from the Execute hook
+//   TakeAppliedHittedAttrFixSnapshot()             - copy-and-clear (start of a hit)
 void MarkHittedAdditionalAttrFixApplied(int32_t configId);
 std::unordered_set<int32_t> TakeAppliedHittedAttrFixSnapshot();
 
@@ -260,11 +260,11 @@ std::unordered_set<int32_t> TakeAppliedHittedAttrFixSnapshot();
 // (PlayerData.ScoreBoss, PlayerData.Equipment, PlayerData.Char, ...) and returns
 // a JSON string with, per character, the pieces that bake into the attr 'origin'
 // bucket:
-//   base  — Attribute-table row values (char base, per AllEnum.AttachAttr key)
-//   disc  — summed disc mapAttrBase contributions
-//   build — summed record/build attrs
-//   gems  — equipped gem rolls (attrs/effects/potentials/skills)
-//   pots/skills — record potential and skill levels (record vs effective)
+//   base  - Attribute-table row values (char base, per AllEnum.AttachAttr key)
+//   disc  - summed disc mapAttrBase contributions
+//   build - summed record/build attrs
+//   gems  - equipped gem rolls (attrs/effects/potentials/skills)
+//   pots/skills - record potential and skill levels (record vs effective)
 // The chunk returns "" outside Boss Blitz.  Results are cached; a refresh runs on
 // every room transition (Hook_ModuleClearData) and from the Lua-clock room-enter
 // path.  A parsed team is emitted as one "Record" entry immediately, except in
@@ -287,6 +287,6 @@ void* GetDebugHelperInstance();
 bool InstallHook(uintptr_t target, void* hook, void** original, const char* name);
 
 // Re-apply the configured gizmo flags onto the live helper (called every logic
-// tick — the engine clears the fields between frames).  No-op until the helper
+// tick - the engine clears the fields between frames).  No-op until the helper
 // exists; returns false in that case.
 bool EnableAllDebugGizmos();

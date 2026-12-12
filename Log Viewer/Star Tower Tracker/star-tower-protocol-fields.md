@@ -1,30 +1,30 @@
-# Star Tower — Client-Visible Network Protocol Fields
+# Star Tower - Client-Visible Network Protocol Fields
 
-All data the server sends to the client in the Star Tower game mode. These are the exact protobuf fields serialized in each response message. Odds and internal server logic are **not** included — only what the client receives.
+All data the server sends to the client in the Star Tower game mode. These are the exact protobuf fields serialized in each response message. Odds and internal server logic are **not** included - only what the client receives.
 
 ---
 
-## Message 4602 — `star_tower_apply_succeed_ack` (Enter Tower)
+## Message 4602 - `star_tower_apply_succeed_ack` (Enter Tower)
 
 Sent when a Star Tower run starts.
 
 ```
 StarTowerApplyResp {
   info:        StarTowerInfo  // 1 (see below)
-  lastId:      uint32         // 2 — Tower definition ID selected
-  coinQty:     uint32         // 4 — Starting tower coin balance
-  infos:       repeated SubNoteSkillInfo  // 5 — (unused by game)
-  fateCardId:  uint32         // 6 — (unused)
-  newFateCard: bool           // 7 — (unused)
-  sweepTicket: uint32         // 8 — (unused)
-  sweepTicketUndated: uint32  // 9 — (unused)
-  change:      ChangeInfo     // 15 — Item deltas (express pass consumed)
+  lastId:      uint32         // 2 - Tower definition ID selected
+  coinQty:     uint32         // 4 - Starting tower coin balance
+  infos:       repeated SubNoteSkillInfo  // 5 - (unused by game)
+  fateCardId:  uint32         // 6 - (unused)
+  newFateCard: bool           // 7 - (unused)
+  sweepTicket: uint32         // 8 - (unused)
+  sweepTicketUndated: uint32  // 9 - (unused)
+  change:      ChangeInfo     // 15 - Item deltas (express pass consumed)
 }
 ```
 
 ---
 
-## Message 4611 — `star_tower_info_succeed_ack` (Poll State)
+## Message 4611 - `star_tower_info_succeed_ack` (Poll State)
 
 Sent when the client requests current game state mid-run. Contains the same `StarTowerInfo` as above.
 
@@ -36,32 +36,32 @@ StarTowerInfo {
 }
 
 StarTowerMeta {
-  id:                 uint32  // 1 — Tower instance ID
-  charHp:             uint32  // 2 — Party HP (-1 = full)
-  teamLevel:          uint32  // 3 — Current team level
-  teamExp:            uint32  // 4 — Current team exp
-  chars:              repeated StarTowerChar  // 5 — 3 characters
-  discs:              repeated StarTowerDisc  // 6 — 6 discs
-  dateLen:            uint32  // 7 — Date info counter
-  clientData:         string  // 8 — Client state data
-  activeSecondaryIds: repeated uint32  // 9 — Active secondary skill IDs
-  nPCInteractions:    uint32  // 10 — NPC events interacted with
-  towerGrowthNodes:   repeated uint32  // 11 — Growth node bitfield
+  id:                 uint32  // 1 - Tower instance ID
+  charHp:             uint32  // 2 - Party HP (-1 = full)
+  teamLevel:          uint32  // 3 - Current team level
+  teamExp:            uint32  // 4 - Current team exp
+  chars:              repeated StarTowerChar  // 5 - 3 characters
+  discs:              repeated StarTowerDisc  // 6 - 6 discs
+  dateLen:            uint32  // 7 - Date info counter
+  clientData:         string  // 8 - Client state data
+  activeSecondaryIds: repeated uint32  // 9 - Active secondary skill IDs
+  nPCInteractions:    uint32  // 10 - NPC events interacted with
+  towerGrowthNodes:   repeated uint32  // 11 - Growth node bitfield
   resurrectionCnt:    uint32  // 12
-  totalTime:          uint32  // 14 — Accumulated battle time (ms?)
-  totalDamages:       repeated uint64  // 15 — Damage total per char
-  buildId:            uint64  // 16 — Unique build record ID (varint)
+  totalTime:          uint32  // 14 - Accumulated battle time (ms?)
+  totalDamages:       repeated uint64  // 15 - Damage total per char
+  buildId:            uint64  // 16 - Unique build record ID (varint)
   dataVersion:        uint32  // 17
 }
 
 StarTowerChar {
-  id:            uint32  // 1 — Character template ID
+  id:            uint32  // 1 - Character template ID
   gems:          repeated StarTowerCharGem  // 2
   level:         uint32  // 3
-  skillLvs:      repeated uint32  // 4 — Skill levels by slot index
+  skillLvs:      repeated uint32  // 4 - Skill levels by slot index
   affinityLevel: uint32  // 5
-  advance:       uint32  // 6 — Breakthrough rank
-  talentNodes:   bytes   // 7 — Bitfield of unlocked talent nodes
+  advance:       uint32  // 6 - Breakthrough rank
+  talentNodes:   bytes   // 7 - Bitfield of unlocked talent nodes
 }
 
 StarTowerCharGem {
@@ -83,12 +83,12 @@ StarTowerRoom {
 }
 
 StarTowerRoomData {
-  floor:      uint32  // 1 — Current floor number
-  mapId:      uint32  // 2 — Scene/map ID
+  floor:      uint32  // 1 - Current floor number
+  mapId:      uint32  // 2 - Scene/map ID
   paramId:    uint32  // 3
-  roomType:   uint32  // 4 — See RoomType enum
-  mapParam:   string  // 5 — Map parameter
-  mapTableId: uint32  // 6 — Map data table ID
+  roomType:   uint32  // 4 - See RoomType enum
+  mapParam:   string  // 5 - Map parameter
+  mapTableId: uint32  // 6 - Map data table ID
 }
 
 StarTowerBag {
@@ -105,16 +105,16 @@ TowerResInfo  { tid: uint32, qty: int32 }
 
 ---
 
-## Message 4608 — `star_tower_interact_succeed_ack` (All Interactions)
+## Message 4608 - `star_tower_interact_succeed_ack` (All Interactions)
 
 Sent for every player action in a room (battle, potential select, shop, door, NPC event, etc.).
 
 ```
 StarTowerInteractResp {
-  id:      uint32  // 1 — The case ID being interacted with
-  cases:   repeated StarTowerRoomCase  // 2 — New cases spawned by this interaction
-  change:  ChangeInfo           // 3 — All inventory deltas from the action
-  data:    TowerChangeData      // 4 — Sub-note skill / secondary skill changes
+  id:      uint32  // 1 - The case ID being interacted with
+  cases:   repeated StarTowerRoomCase  // 2 - New cases spawned by this interaction
+  change:  ChangeInfo           // 3 - All inventory deltas from the action
+  data:    TowerChangeData      // 4 - Sub-note skill / secondary skill changes
 
   // Exactly one of these response sub-messages is set:
   battleEndResp:          InteractBattleEndResp  // 8
@@ -152,8 +152,8 @@ InteractBattleEndResp {
 
 VictoryData {
   exp:        uint32  // 1
-  lv:         uint32  // 2 — New team level after level-up
-  battleTime: uint32  // 10 — Total accumulated battle time
+  lv:         uint32  // 2 - New team level after level-up
+  battleTime: uint32  // 10 - Total accumulated battle time
 }
 
 InteractEnterResp {
@@ -173,7 +173,7 @@ Success {
   optionsResult:  bool              // 2
   fateCard:       repeated FateCardInfo  // 3
   subNoteSkills:  repeated SubNoteSkillInfo  // 4
-  optionsParamId: uint32  // 5 — For question-type NPC events
+  optionsParamId: uint32  // 5 - For question-type NPC events
   affinityChange: repeated NPCAffinityChange  // 6
 }
 
@@ -195,7 +195,7 @@ SettleDataResp {
 
 ---
 
-## Message 4614 — `star_tower_give_up_succeed_ack` (Give Up)
+## Message 4614 - `star_tower_give_up_succeed_ack` (Give Up)
 
 ```
 StarTowerGiveUpResp {
@@ -225,11 +225,11 @@ Each `StarTowerRoomCase` has an `id: uint32` and **one** of these case data type
 | `FateCardSelect` (4) | `SelectFateCardCase` | (not implemented in this server) |
 | `SelectSpecialPotential` (7) | `SelectSpecialPotentialCase` | `teamLevel: uint32`, `ids: repeated uint32` (up to 3 potential IDs), `canReRoll: bool`, `reRollPrice: uint32`, `newIds: repeated uint32` |
 | `NpcEvent` (6) | `SelectOptionsEventCase` | `evtId: uint32`, `nPCId: uint32`, `options: repeated uint32` (up to 4), `infos: repeated NPCAffinityInfo`, `failedIdxes: repeated uint32`, `done: bool` |
-| `RecoveryHP` (8) | `RecoveryHPCase` | (empty — just a marker) |
+| `RecoveryHP` (8) | `RecoveryHPCase` | (empty - just a marker) |
 | `NpcRecoveryHP` (9) | `NpcRecoveryHPCase` | `effectId: uint32` (default 989970 = 50% restore) |
 | `Hawker` (10) | `HawkerCase` | `list: repeated HawkerGoods`, `canReRoll: bool`, `reRollTimes: uint32`, `reRollPrice: uint32`, `purchase: repeated uint32` (sold SIDs) |
 | `StrengthenMachine` (11) | `StrengthenMachineCase` | `firstFree: bool`, `discount: uint32`, `times: uint32` |
-| `SyncHP` (13) | `SyncHPCase` | (empty — just a marker) |
+| `SyncHP` (13) | `SyncHPCase` | (empty - just a marker) |
 
 ```
 HawkerGoods {
@@ -343,7 +343,7 @@ All fields above are traced from these source files in the Nebula server at `Lin
 | `src/generated/.../proto/StarTowerInteract.java` | `StarTowerInteractResp` message |
 | `src/generated/.../proto/StarTowerApply.java` | `StarTowerApplyResp` message |
 | `src/generated/.../proto/StarTowerGiveUp.java` | `StarTowerGiveUpResp` message |
-| `src/main/.../game/tower/StarTowerGame.java` | `toProto()` — serializes game state into the messages |
+| `src/main/.../game/tower/StarTowerGame.java` | `toProto()` - serializes game state into the messages |
 | `src/main/.../game/tower/StarTowerBuild.java` | Build record proto serialization |
 | `src/main/.../game/tower/room/StarTowerBaseRoom.java` | Room data proto |
 | `src/main/.../game/tower/cases/*.java` | Each case type's proto encoding |

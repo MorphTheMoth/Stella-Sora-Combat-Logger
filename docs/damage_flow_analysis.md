@@ -100,7 +100,7 @@ AttributeList_ChangeValue(this_00,
     val, method);
 ```
 
-### PostExecute — reverses changes
+### PostExecute - reverses changes
 
 ```c
 // decompiled.c line 3637237
@@ -118,9 +118,9 @@ Each `AttributeEntry` is **0x20 (32) bytes**, with fields at offsets:
 | Offset | Field | Modified by |
 |--------|-------|-------------|
 | `+0x00` | `origin` (base stat) | never |
-| `+0x08` | `baseAmend` | `secondSubType == 1` (BASE_VALUE) — `+= val` |
-| `+0x10` | `percentAmend` | `secondSubType == 2` (PERCENTAGE) — `+= val` |
-| `+0x18` | `absAmend` | `secondSubType == 3` (ABSOLUTE_VALUE) — `+= val` |
+| `+0x08` | `baseAmend` | `secondSubType == 1` (BASE_VALUE) - `+= val` |
+| `+0x10` | `percentAmend` | `secondSubType == 2` (PERCENTAGE) - `+= val` |
+| `+0x18` | `absAmend` | `secondSubType == 3` (ABSOLUTE_VALUE) - `+= val` |
 
 (`AttributeEntry_ChangeValue`, decompiled.c line 4105627.)
 
@@ -169,7 +169,7 @@ ActorAdditionalAttrInfo_AddFrom(
     method);
 ```
 
-Reads from the WEAPON's cached copies — NOT from the actor's live `attributeList`. The weapon's `attributeList` / dict were populated at `Setup` time.
+Reads from the WEAPON's cached copies - NOT from the actor's live `attributeList`. The weapon's `attributeList` / dict were populated at `Setup` time.
 
 ### Area hits (`damageTypeTemp == 5`)
 
@@ -256,7 +256,7 @@ AreaEffectEntity_CopyAttributeWithElementOrDamageType(area);
 SkillSlotLevelInfo_CopyValueFrom(area->bindSkillSlotLevelInfo, source->PlayerSkillCd);
 ```
 
-**Important:** the source is `_owner_k__BackingField` — NOT `_fxPlayer_k__BackingField`. Since the update, `_fxPlayer` holds a real `AdventureFXPlayer` (MonoBehaviour, not an AdventureActor); only the owner has an `attributeList`. (Old build used `_fxPlayer`, which used to point at the owner actor.)
+**Important:** the source is `_owner_k__BackingField` - NOT `_fxPlayer_k__BackingField`. Since the update, `_fxPlayer` holds a real `AdventureFXPlayer` (MonoBehaviour, not an AdventureActor); only the owner has an `attributeList`. (Old build used `_fxPlayer`, which used to point at the owner actor.)
 
 ---
 
@@ -264,9 +264,9 @@ SkillSlotLevelInfo_CopyValueFrom(area->bindSkillSlotLevelInfo, source->PlayerSki
 
 | Hit type | Attribute source | Refresh timing |
 |----------|-----------------|----------------|
-| **Actor** (`1`) | `fromActorTemp->attributeList` (+ `actorInfo` dict) | **Every hit** — live read |
-| **Weapon** (`2`) | `fromWeaponTemp->attributeList` + `attributeWithElementOrDamageTypeDict` | **At `Setup` time** — when weapon spawns/activates |
-| **Area** (`5`) | `fromAreaTemp->attributeList` + `attributeWithElementOrDamageTypeDict` | **At `CopyBattleData` time** — on owner-change events or `copyBattleDataBeforeAttack` |
+| **Actor** (`1`) | `fromActorTemp->attributeList` (+ `actorInfo` dict) | **Every hit** - live read |
+| **Weapon** (`2`) | `fromWeaponTemp->attributeList` + `attributeWithElementOrDamageTypeDict` | **At `Setup` time** - when weapon spawns/activates |
+| **Area** (`5`) | `fromAreaTemp->attributeList` + `attributeWithElementOrDamageTypeDict` | **At `CopyBattleData` time** - on owner-change events or `copyBattleDataBeforeAttack` |
 
 Actor hits always get the latest stats. Weapon and area hits get a **cached snapshot** from the moment the entity was created or refreshed. If the owner's stats change between those moments and the hit, the cached copy is stale.
 
@@ -278,9 +278,9 @@ To correctly match the effect list with the `fromAdditionalAttrInfo` used for da
 
 | Hit type | Snapshot hook | When captured |
 |----------|--------------|---------------|
-| **Actor** (`1`) | `GetBothAllInfo` | Hit time — attacker's `effectsDict`, filtered by `_effectStack->fields._size > 0` |
-| **Weapon** (`2`) | `AdventureWeapon::Setup` (RVA `0x1727CC0`) | Weapon spawn/activation — owner/summoner's `effectsDict`, all non-removed effects |
-| **Area** (`5`) | `AreaEffectEntity::CopyBattleData` (RVA `0x16AADA0`) | Area creation/refresh — **owner** (fxPlayer fallback only for legacy layouts), all non-removed effects |
+| **Actor** (`1`) | `GetBothAllInfo` | Hit time - attacker's `effectsDict`, filtered by `_effectStack->fields._size > 0` |
+| **Weapon** (`2`) | `AdventureWeapon::Setup` (RVA `0x1727CC0`) | Weapon spawn/activation - owner/summoner's `effectsDict`, all non-removed effects |
+| **Area** (`5`) | `AreaEffectEntity::CopyBattleData` (RVA `0x16AADA0`) | Area creation/refresh - **owner** (fxPlayer fallback only for legacy layouts), all non-removed effects |
 
 Selection priority in `Hook_CalcNormalDamage`:
 
@@ -320,7 +320,7 @@ The snapshots are copied into a **local** `hitSnapshot` before being passed to `
 
 ## 8. Key struct locations in decompiled.c (new binary)
 
-Function names in the current `decompiled.c` use the **Il2CppInspectorRedux** naming style: `Namespace_Class_Method` (single underscore, GNU-demangled). The older decompile used `Class__Method` (double underscore, Il2CppDumper-era) — older docs may cite that style. See `docs/il2cpp-ghidra-pipeline.md`.
+Function names in the current `decompiled.c` use the **Il2CppInspectorRedux** naming style: `Namespace_Class_Method` (single underscore, GNU-demangled). The older decompile used `Class__Method` (double underscore, Il2CppDumper-era) - older docs may cite that style. See `docs/il2cpp-ghidra-pipeline.md`.
 
 | Line | Function |
 |------|----------|
@@ -364,6 +364,6 @@ FDP attributeValue = fromAdditionalAttrInfo.GetAttributeValue(
     (HotfixEnum.effectAttributeType)hitDamageConfig.DamageBonusType);
 ```
 
-(`decompilation/hotfix/2.0.1/Hotfix.decompiled.cs:52845`; the DOT path at `41426`/`12738` — identical in 2.0.0 and 2.0.1, both before the first hunk — does the same). `HitDamage.DamageBonusType` is an `effectAttributeType` — `1` ATK (2515 of 2545 hits in the 2.0.0 `EN/bin/HitDamage.json`), `3` MAXHP (all 29 `162*` hits — Firstlight Noya), `2` DEF (unused), `0` on one monster hit (`50111010`). Everything else in the formula (amend tables, element/damage-type/resistance stats, crit, DEF) is attribute-independent, so only the base term changes.
+(`decompilation/hotfix/2.0.1/Hotfix.decompiled.cs:52845`; the DOT path at `41426`/`12738` - identical in 2.0.0 and 2.0.1, both before the first hunk - does the same). `HitDamage.DamageBonusType` is an `effectAttributeType` - `1` ATK (2515 of 2545 hits in the 2.0.0 `EN/bin/HitDamage.json`), `3` MAXHP (all 29 `162*` hits - Firstlight Noya), `2` DEF (unused), `0` on one monster hit (`50111010`). Everything else in the formula (amend tables, element/damage-type/resistance stats, crit, DEF) is attribute-independent, so only the base term changes.
 
 The logger records the per-hit `damageBonusType` in `HitConfig`; the Log Viewer (`dmgCalc.calc.js`) selects the base attribute with `dcHitBaseAttr()` and patches the character-level ladder delta into both ATK (attr 1) and MAXHP (attr 3) origin slots.

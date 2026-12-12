@@ -35,7 +35,7 @@ struct Il2CppRuntimeInterfaceOffsetPair
     int32_t offset;
 };
 
-// Google protobuf RepeatedField<int> — { array: System_Int32_array*, count }
+// Google protobuf RepeatedField<int> - { array: System_Int32_array*, count }
 // (il2cpp.h: Google_Protobuf_Collections_RepeatedField_int__Fields). Used to
 // read HitDamage's per-level value arrays (skillPercentAmend_ etc.).
 struct Google_Protobuf_Collections_RepeatedField_int__c;
@@ -2112,7 +2112,7 @@ struct System_Collections_Generic_Dictionary_Entry_TKey__TValue__array {
 
 // The generic Entry above is for reference-typed values (key/value are pointers).
 // Value-type dictionaries (Dictionary<int,int>, Dictionary<int,FDP>) use these
-// mirrored layouts instead — key/value are stored inline, not boxed.
+// mirrored layouts instead - key/value are stored inline, not boxed.
 struct System_Collections_Generic_Dictionary_Entry_int__int__Fields {
 	int32_t hashCode;
 	int32_t next;
@@ -2391,7 +2391,7 @@ struct AdventureActor_StaticFields {
 	struct System_Collections_Generic_List_GameEnum_stateAttributeType__o* weakControlStatusEffects;
 };
 
-// MonsterSummonInfo / SummonCfg — copied from the il2cpp dump (only these three
+// MonsterSummonInfo / SummonCfg - copied from the il2cpp dump (only these three
 // classes are needed by the summon hooks).
 struct __declspec(align(8)) SummonCfg_Fields {
 	int32_t summonType;
@@ -2472,7 +2472,7 @@ struct ActorElementInfo_c {
 	void* static_fields;
 	Il2CppRGCTXData* rgctx_data;
 	Il2CppClass_2 _2;
-	struct { VirtualInvokeData _0; } vtable; // layout only — vtable unused
+	struct { VirtualInvokeData _0; } vtable; // layout only - vtable unused
 };
 struct ActorElementInfo_o {
 	ActorElementInfo_c *klass;
@@ -2496,7 +2496,7 @@ struct ActorShield_c {
 	void* static_fields;
 	Il2CppRGCTXData* rgctx_data;
 	Il2CppClass_2 _2;
-	struct { VirtualInvokeData _0; } vtable; // layout only — vtable unused
+	struct { VirtualInvokeData _0; } vtable; // layout only - vtable unused
 };
 struct ActorShield_o {
 	ActorShield_c *klass;
@@ -2546,7 +2546,7 @@ struct MonsterSummonInfo_o {
 };
 
 struct __declspec(align(8)) ActorAdditionalAttrInfo_Fields {
-	// Runtime-verified (2.0.0): same order as 1.15 — attributeList at 0x10, the
+	// Runtime-verified (2.0.0): same order as 1.15 - attributeList at 0x10, the
 	// element/damage dictionary at 0x20.  ILSpy prints `attributeList` as a
 	// property, so the declaration order in Hotfix.decompiled.cs says nothing
 	// about the metadata field order.
@@ -3583,7 +3583,7 @@ struct IHitBoxContext_o {
 };
 
 struct DeterministicCollider_Fields {
-	// We never read or write any field of this struct from the hook —
+	// We never read or write any field of this struct from the hook -
 	// the engine passes it through unchanged to the original function.
 	// Defined as a single byte to give the struct a non-zero size.
 	uint8_t _opaque[1];
@@ -3605,12 +3605,12 @@ struct DeterministicRaycastHit_o {
 // Transform's get_position returns a Vector3 by value (returned in XMM0 on
 // x64).  Only a few fields of UnityEngine_Transform are useful for the hook
 // (we call get_transform on a Component, then get_position on the Transform).
-// We don't need the full Transform layout — just the klass pointer and monitor
+// We don't need the full Transform layout - just the klass pointer and monitor
 // are required to be at the right offsets to make the type a valid il2cpp obj.
 struct UnityEngine_Transform_o {
 	void* klass;
 	void* monitor;
-	// ...rest of fields elided — we only ever treat this as opaque
+	// ...rest of fields elided - we only ever treat this as opaque
 };
 struct UnityEngine_Component_o {
 	void* klass;

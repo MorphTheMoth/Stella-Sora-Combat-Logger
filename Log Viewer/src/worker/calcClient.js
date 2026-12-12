@@ -5,6 +5,7 @@
 // resolves, the older promise resolves to null so callers can cleanly bail out.
 
 import { exportTablesForWorker } from '../data/tables.js';
+import { auditCompactLog } from '../data/logAudit.js';
 
 let worker = null;
 let nextId = 1;
@@ -143,6 +144,14 @@ export const calcClient = {
         return post('COMPUTE_CHAR_DELTAS', opts, 'deltas');
     },
 
+    computeEmblemGain() {
+        return post('COMPUTE_EMBLEM_GAIN', {}, 'emblemGain');
+    },
+
+    computeCharGainsAll() {
+        return post('COMPUTE_CHAR_GAINS_ALL', {}, 'charGainsAll');
+    },
+
     computeEffectImpact(groupEffectKeys) {
         return post('COMPUTE_EFFECT_IMPACT', { groupEffectKeys }, 'ei');
     },
@@ -167,3 +176,48 @@ export const calcClient = {
         channelSeq.set(channel, (channelSeq.get(channel) || 0) + 1);
     },
 };
+
+export function createCharGainsSession() {
+    const w = new Worker(new URL('./calcWorker.js', import.meta.url), { type: 'module' });
+    let seq = 1;
+    const inflight = new Map();
+    w.onmessage = (e) => {
+        const { id, ok, result, error } = e.data;
+        const p = inflight.get(id);
+        if (!p) return;
+        inflight.delete(id);
+        if (ok) p.resolve(result);
+        else p.reject(new Error(error || 'Worker computation failed'));
+    };
+    w.onerror = (err) => {
+        for (const [, p] of inflight) p.reject(new Error(err.message || 'Worker error'));
+        inflight.clear();
+    };
+    const call = (type, payload) => new Promise((resolve, reject) => {
+        const id = seq++;
+        inflight.set(id, { resolve, reject });
+        w.postMessage({ id, type, payload });
+    });
+
+    let initDone = false;
+    return {
+        async computeFromBlob(blob) {
+            if (!initDone) {
+                await call('INIT_TABLES', exportTablesForWorker());
+                initDone = true;
+            }
+            if (typeof DecompressionStream !== 'function')
+                throw new Error('This browser cannot decompress logs for contribution calculation.');
+            const text = await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).text();
+            const audit = auditCompactLog(JSON.parse(text));
+            await call('RESET', {});
+            await call('INGEST_COMPACT_LOG', { text });
+            const gains = await call('COMPUTE_CHAR_GAINS_ALL', {});
+            return { ...(gains || {}), audit };
+        },
+        close() {
+            w.terminate();
+            inflight.clear();
+        },
+    };
+}

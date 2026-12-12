@@ -26,18 +26,18 @@ class Fenwick {
 
 export class VirtList {
     // cfg:
-    //   est          — estimated closed-row height
-    //   buffer       — rows rendered beyond the viewport on either side
-    //   container    — scrolling container element
-    //   content      — positioned row container inside the container
-    //   spacer       — element kept at totalHeight (optional)
-    //   spacerHeight — enables the per-row spacer feature (optional)
-    //   getEvent     — (origIndex) => event object
-    //   buildBody    — (ev) => innerHTML for an open row's body
-    //   createRow    — (ev, filteredIdx) => fresh row element
-    //   refreshRow   — (el, ev) => refresh computed values on an existing row (optional)
-    //   decorate     — () => per-row decoration sweep after render (optional)
-    //   subKeyPrefix — prefix for subOpenStates keys ('' or 'dc_')
+    //   est          - estimated closed-row height
+    //   buffer       - rows rendered beyond the viewport on either side
+    //   container    - scrolling container element
+    //   content      - positioned row container inside the container
+    //   spacer       - element kept at totalHeight (optional)
+    //   spacerHeight - enables the per-row spacer feature (optional)
+    //   getEvent     - (origIndex) => event object
+    //   buildBody    - (ev) => innerHTML for an open row's body
+    //   createRow    - (ev, filteredIdx) => fresh row element
+    //   refreshRow   - (el, ev) => refresh computed values on an existing row (optional)
+    //   decorate     - () => per-row decoration sweep after render (optional)
+    //   subKeyPrefix - prefix for subOpenStates keys ('' or 'dc_')
     constructor(cfg) {
         this.cfg = cfg;
         this.filtered = [];

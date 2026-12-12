@@ -75,7 +75,7 @@
 .ei-td-side { padding: 6px 6px; }
 .ei-td-stat { white-space: nowrap; }
 
-/* Source column cell — spans all rows of group */
+/* Source column cell - spans all rows of group */
 .ei-td-source {
     vertical-align: top; padding: 8px 8px 8px 10px;
     border-right: 1px solid #252525;
@@ -116,7 +116,7 @@
 .ei-val { color: var(--rec-pos); font-size: 11px; }
 /* A disc part's live level ("Copies 4/6", "Harmony 1 2/5") rides after the
    stat line as plain dim text, the same reading the Record tab's stepper
-   shows — a reading, not a control (the steppers live in Record and the
+   shows - a reading, not a control (the steppers live in Record and the
    Dmg Calc sidebar). */
 .ei-lvl-chip {
     display: inline-block; margin-left: 5px; padding: 0 4px;
@@ -136,7 +136,7 @@
     justify-content: center; gap: 2px;
 }
 /* Stack count: plain dim text after the value ("Atk +60 base ×3"), no
-   chip — it is a reading, not a control. */
+   chip - it is a reading, not a control. */
 .ei-stacks {
     color: var(--rec-fg-3); font-size: 9px;
     margin-left: 3px; font-variant-numeric: tabular-nums;
@@ -162,7 +162,7 @@
    section (Potentials / Skills / Talents / Emblems) inside it. */
 #eiPanel .ei-cards { flex: 1; overflow-y: auto; padding: 12px 14px 20px;
     /* Width of every row's gain column (left of the name) and the
-       potential icon slot between them — the icon fills the row's
+       potential icon slot between them - the icon fills the row's
        content height (33px row − 2 × 4px padding). */
     --ei-gain-w: 54px;
     --ei-icon-w: 24px;
@@ -185,9 +185,9 @@
     font-size: 11px; font-weight: bold; letter-spacing: 0;
     text-transform: none; font-variant-numeric: tabular-nums;
 }
-/* Rows are Record's rows: 30px minimum, 4px/8px, laid out as a grid —
+/* Rows are Record's rows: 30px minimum, 4px/8px, laid out as a grid -
    gain over coverage, the potential's icon, then name over the stat
-   line — so the numbers keep one column down the card. Rows with no
+   line - so the numbers keep one column down the card. Rows with no
    potential (skills, discs, talents) drop the icon column entirely
    (.is-flat), so their names start right after the gain. */
 #eiPanel .ei-urow {
@@ -213,7 +213,7 @@
     font-variant-numeric: tabular-nums; }
 /* Potential icon slot: centred across both lines and sized to the row's
    own content height. The art is portrait (180×230), so the image is
-   scaled to FIT the slot (max-width/max-height, no object-fit: cover) —
+   scaled to FIT the slot (max-width/max-height, no object-fit: cover) -
    never cropped, letterboxed inside the slot instead. */
 #eiPanel .ei-icon {
     grid-column: 2; grid-row: 1 / span 2; align-self: center;
@@ -238,8 +238,8 @@
     font-style: italic; color: var(--rec-fg-3); }
 /* Sub-header bars are 26px in all three tabs: Record's .rec-sec-head,
    the Emblems table's .ei-th and both of Effect Impact's levels. The
-   team divider carried its own 14px+6px padding and ran 32px — the one
-   sub-header that broke the line — so the gap above it is a margin now
+   team divider carried its own 14px+6px padding and ran 32px - the one
+   sub-header that broke the line - so the gap above it is a margin now
    and the bar itself is the usual 26px. */
 #eiPanel .ei-team-h { display: flex; align-items: center; gap: 8px; margin: 14px 0 10px;
     padding: 7px 8px; min-height: 26px; box-sizing: border-box;
@@ -256,8 +256,8 @@
 #eiPanel .ei-pack-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 #eiPanel .ei-disc-card .rec-col-head { gap: 10px; }
 /* Talent fold (Effect Impact): the talent's header is one more row of
-   the card's list, not a section bar — same 30px row, same 11px name
-   and right-aligned gain, same second line — so a character's talents
+   the card's list, not a section bar - same 30px row, same 11px name
+   and right-aligned gain, same second line - so a character's talents
    read like the effects around them. Only the caret (leading) and the
    body's one-level step mark the fold. */
 #eiPanel .ei-talent-head {
@@ -271,7 +271,7 @@
 #eiPanel .ei-talent-head:hover { background: #262626; }
 #eiPanel .ei-talent-head:focus-visible { outline: 1px solid #555; outline-offset: -1px; }
 #eiPanel .ei-talent.is-open > .ei-talent-head { background: #232323; }
-/* Open fold: the header's own percentage steps aside — the rows it
+/* Open fold: the header's own percentage steps aside - the rows it
    unfolds carry the per-effect numbers, and the talent's whole share is
    what the closed header summarises. Its coverage goes with it for the
    same reason. Both hidden by visibility, not display, so the columns
@@ -288,7 +288,7 @@
 }
 #eiPanel .ei-talent-body { display: none; }
 #eiPanel .ei-talent.is-open .ei-talent-body { display: block; }
-/* The talent's own rows step in one level under their header — a step
+/* The talent's own rows step in one level under their header - a step
    past the header's name (8px row padding + 8px caret + the 7px gap),
    so the child list reads as nested. */
 #eiPanel .ei-talent-body .ei-urow { padding-left: 26px; }
@@ -296,7 +296,7 @@
 /* A fold body row whose title became its reading is ONE line (the fold's
    header already names the group), so the value keeps the stat line's
    non-bold tabular treatment in the name slot and the row is not padded
-   out to the two-line height — a nested list of readings sits tighter
+   out to the two-line height - a nested list of readings sits tighter
    than the rows above it. */
 #eiPanel .ei-fold-child { min-height: 24px; }
 /* With coverage on the row grows to two lines (counter under the gain);
@@ -310,7 +310,7 @@
    #1c1c1c with 2px corners, a single 24px control bar, 9-10px uppercase
    micro-labels and hairline rows. The comparison stays a table (so the
    ×1/×2/×3 gain columns keep one right edge) and keeps every row it had
-   — only the chrome changed. */
+   - only the chrome changed. */
 #ecPanel {
     display: none; flex: 1; flex-direction: column; overflow: hidden;
     background: #1a1a1a;
@@ -389,8 +389,8 @@
 
 /* Column head is the Record tab's own .rec-col-head (portrait 60px,
    13px bold name, element tint) so every tab shows an identical header.
-   The scope control takes the slot Record's header stepper fills — the
-   column's right edge inside the head padding — so both tabs' controls
+   The scope control takes the slot Record's header stepper fills - the
+   column's right edge inside the head padding - so both tabs' controls
    end on the same vertical line. Its label is body text, not a
    micro-label: mixed case, no tracking, the EFFECTS rows' size. */
 .ec-scope-btn {
@@ -427,7 +427,7 @@
 }
 .ec-table-col thead { position: sticky; top: 0; z-index: 2; }
 /* Header bar is Record's section head: 10px/700, 0.5px tracking, 7px 8px
-   padding. No line-height or height override — inside a collapsed table
+   padding. No line-height or height override - inside a collapsed table
    border the cell then paints 25px of background plus the shared 1px
    hairline, which is exactly Record's 26px bar (an 11.5px line box made
    it paint 26px + border and pushed every row down 1px). */
@@ -445,7 +445,7 @@
    the table stops jumping while it recomputes. */
 .ec-table-col .ei-th-num, .ec-table-col .ei-td-num { white-space: nowrap; width: 64px; }
 .ec-table-col .ec-base-th, .ec-table-col .ec-base-td { width: 40px; }
-/* A pinned row shows a droplist where an unpinned one has nothing —
+/* A pinned row shows a droplist where an unpinned one has nothing -
    strip the cell padding so the row keeps the same height either way. */
 .ec-table-col .ei-row .ec-base-td,
 .ec-table-col .ei-row .ec-base-td select { padding-top: 0; padding-bottom: 0; }
@@ -456,7 +456,7 @@
 .ec-table-col .ei-row:hover { background: #262626; }
 /* Rows are tight: one 11px line with 5px of air above and below (24px
    with the hairline) against the header's 26px block. The header is
-   left alone — it is the label row, not a data row. */
+   left alone - it is the label row, not a data row. */
 .ec-table-col .ei-td {
     padding: 5px 8px; vertical-align: middle;
     color: var(--rec-fg-2); overflow-wrap: break-word;
@@ -481,9 +481,9 @@
 /* Tier wash (Show colors): the tint is keyed off the *lowest* tier a
    line can roll on, so a 70/80/90 line is untinted, an 80+90 line
    reads as 80, and only 90-exclusive lines get the 90 tint. Give the
-   two tiers different weight — a cool wash plus a 2px left edge marker
+   two tiers different weight - a cool wash plus a 2px left edge marker
    for 80 (the same edge idiom the Record tab uses), a faint neutral
-   lift for 90 — so the two are actually tellable apart at a glance. */
+   lift for 90 - so the two are actually tellable apart at a glance. */
 .ec-tables.ec-show-colors .ec-table-col tr.ec-tier-80 {
     background: #222c2d; box-shadow: inset 2px 0 0 #4d7d7d;
 }

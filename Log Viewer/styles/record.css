@@ -1,7 +1,7 @@
 /* ── Record panel ──
    Three fixed character columns (the Boss Blitz team is always three
    units) with a level stepper on every skill and potential, then the
-   record-wide discs and build. Type comes from the app's body font —
+   record-wide discs and build. Type comes from the app's body font -
    this page does not override it; only colour, hairlines and 2px
    corners are local to the panel. */
 /* Palette shared by the tabular tabs (Record, Emblems): one set of
@@ -15,7 +15,7 @@
     --rec-fg-2: #b4b4b4;
     --rec-fg-3: #8f8f8f;
     /* Edited state: a neutral grey wash over the row (plus a 2px grey
-       edge marker) and a brighter number — deliberately not the amber
+       edge marker) and a brighter number - deliberately not the amber
        used elsewhere for "enabled" toggles. */
     --rec-edit: #e8e8e8;
     --rec-edit-bg: #383838;
@@ -65,7 +65,7 @@
     font-variant-numeric: tabular-nums;
 }
 .rec-top-count strong { color: var(--rec-fg); font-weight: 700; }
-/* The bar's controls sit in the flow next to each other — no group is
+/* The bar's controls sit in the flow next to each other - no group is
    pushed to the right edge any more (Record's Reset all, Effect
    Impact's row options, Emblems' column menu all read left to right). */
 .rec-top-actions { display: flex; align-items: center; gap: 6px; }
@@ -73,7 +73,7 @@
    not the uppercase micro-headings the boards use. */
 /* Every tab's bar speaks the tables' language: 11px mixed case in the
    app's own sans, no micro-label tracking. Buttons, the rarity select
-   and the totals are all row labels, so they share one line box — a bare
+   and the totals are all row labels, so they share one line box - a bare
    <select> otherwise centres its own line and sits a couple of pixels
    lower than the buttons beside it. */
 .rec-top .rec-btn,
@@ -202,7 +202,7 @@
     border-bottom: 1px solid #262626;
     background: var(--rec-row);
 }
-/* Potentials carry the page's main interaction — give them more air
+/* Potentials carry the page's main interaction - give them more air
    than the fixed four skill rows. */
 .rec-sec-pots .rec-row { min-height: 36px; padding: 6px 8px; }
 .rec-sec-body .rec-row:last-child { border-bottom: none; }
@@ -216,7 +216,7 @@
 /* ── Potentials: the whole row is the off switch ──
    A potential at level 0 is disabled: its level ladder resolves to 0,
    so every effect it grants drops out of the calculation. The row dims,
-   the name is struck through, and a click anywhere on it toggles back —
+   the name is struck through, and a click anywhere on it toggles back -
    the ± buttons, the level field and the ↺ keep their own handlers. */
 .rec-row.is-toggle { cursor: pointer; }
 .rec-row.is-toggle:hover { background: #262626; }
@@ -450,7 +450,7 @@
 .rec-emb-card.is-empty { opacity: 0.75; }
 /* Fixed height: the "back to the logged emblem" button (.rec-emb-reset,
    15px) is injected into this row the moment a card is edited, and a
-   row that sized itself to the label would grow by 5px — shifting the
+   row that sized itself to the label would grow by 5px - shifting the
    whole board below it. Reserve the 15px up front instead. */
 .rec-emb-card-head {
     display: flex; align-items: center; gap: 4px; margin-bottom: 4px;
@@ -487,7 +487,7 @@
 .rec-emb-stat:focus, .rec-emb-lv:focus { border-color: var(--rec-focus); }
 .rec-emb-row.is-changed .rec-emb-stat,
 .rec-emb-row.is-changed .rec-emb-lv { border-color: #454545; color: #c8c8c8; }
-/* The select popup is drawn by the OS — keep its list dark. */
+/* The select popup is drawn by the OS - keep its list dark. */
 .rec-emb-stat option, .rec-emb-lv option { background: #242424; color: #ddd; }
 
 

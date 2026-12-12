@@ -1,7 +1,7 @@
-# Skill-slot level scaling — how effects/hits pick the "Main" vs "Support" skill level
+# Skill-slot level scaling - how effects/hits pick the "Main" vs "Support" skill level
 
 
-> **Export / version note.** `decompiled.c:<line>` citations in this file are anchored to the **1.15** export (`decompilation/versions/1.15/decompiled.c`). `decompilation/current` now points at **2.0.0**, whose AOT image no longer contains the combat classes (they moved to the HybridCLR hotfix, `decompilation/hotfix/2.0.0/Hotfix.decompiled.cs`) — locate a symbol by name (`Namespace_Class_Method`, single underscore) instead of by line number. See `docs/hybrid_hooks.md`.
+> **Export / version note.** `decompiled.c:<line>` citations in this file are anchored to the **1.15** export (`decompilation/versions/1.15/decompiled.c`). `decompilation/current` now points at **2.0.0**, whose AOT image no longer contains the combat classes (they moved to the HybridCLR hotfix, `decompilation/hotfix/2.0.0/Hotfix.decompiled.cs`) - locate a symbol by name (`Namespace_Class_Method`, single underscore) instead of by line number. See `docs/hybrid_hooks.md`.
 
 Written after investigating Tilia's effects `10795002` / `10793005` both being
 controlled by the Main Skill level in the Log Viewer for saved logs without a
@@ -11,21 +11,21 @@ record log.
 
 Both the main skill and the support skill share ONE level slot in combat:
 `ActionKey.B` ("skill slot 1"). Which skill that slot holds depends on how the
-character is deployed — `SkillId` (main skill) when the character is the
+character is deployed - `SkillId` (main skill) when the character is the
 on-stage main (slot 1), `AssistSkillId` (support skill) when it is a support
 (slot 2/3). Any effect or hit with `levelTypeData = 3` (SkillSlot) and
 `LevelData = 2` therefore scales with the **main** skill level while its owner
 is main-deployed, and with the **support** skill level while its owner is
 support-deployed. The `MainOrSupport` field on the config only says which
-skill the effect was authored under — combat ignores it; the Lua UI uses it
+skill the effect was authored under - combat ignores it; the Lua UI uses it
 purely for display.
 
 ## The shared B slot
 
 Character table (`Link to StellaSoraData/EN/bin/Character.json`, char 107 Tilia):
 
-- `SkillId: 10731000` — main skill (used when Tilia is in slot 1)
-- `AssistSkillId: 10732000` — support skill (used when Tilia is in slot 2/3)
+- `SkillId: 10731000` - main skill (used when Tilia is in slot 1)
+- `AssistSkillId: 10732000` - support skill (used when Tilia is in slot 2/3)
 
 Skill binding at battle setup, `PlayerAdventureActor_SetSkillBind`
 (`decompiled.c:4320783`):
@@ -39,7 +39,7 @@ The level the player buys per skill comes from Lua
 (`Link to Makostar/Lua/GameCore/Data/DataClass/PlayerCharData.lua`):
 
 - `GetSkillIds` (line 296): `[NormalAtkId, SkillId, AssistSkillId, UltimateId]`
-  — index 2 = main skill level, index 3 = support skill level, upgraded
+  - index 2 = main skill level, index 3 = support skill level, upgraded
   independently (`tbSkillLvs[2]` vs `tbSkillLvs[3]`).
 - `CalCharacterAttrBattle` (line 1704) strips the unused one before passing
   `SkillLevel` into the engine:
@@ -65,9 +65,9 @@ Effects (`Effect.json` rows = `ScriptParameter`, id/`levelTypeData`/`LevelData`
   `level = CommonHelper_GetLevelByLevelType(actorDataId, levelTypeData,
   ownerSkillCd, LevelData)`, and the value id is `mainConfigId + level*10`.
 - `GetLevelByLevelType` (`decompiled.c:3615154`): `SkillSlot` (3) →
-  `PlayerSkillCd_GetSkillLevel(skillCd, LevelData)` — LevelData is an
+  `PlayerSkillCd_GetSkillLevel(skillCd, LevelData)` - LevelData is an
   `ActionKey` (`il2cppDumper_out/dump.cs:142467`: A=1 dodge, **B=2 技能1**,
-  C=3 技能2, D=4 大招, Normal=5 普攻). MainOrSupport is **not passed** — combat
+  C=3 技能2, D=4 大招, Normal=5 普攻). MainOrSupport is **not passed** - combat
   ignores it.
 - The resolution happens ONCE at effect creation with the origin actor's skill
   dict (`ActorEffectManage_AddEffect`, `decompiled.c:3433232`); copies carry
@@ -117,7 +117,7 @@ i.e. the main-skill-authored effect took the support skill's level.
 
 The Lua UI disambiguates the display by MainOrSupport instead of role
 (`PlayerCharData.lua:1596`, `QueryLevelInfo`): `LevelData == 2 →
-MainOrSupport == SUPPORT ? tbSkillLevel[3] : tbSkillLevel[2]` — so the game's
+MainOrSupport == SUPPORT ? tbSkillLevel[3] : tbSkillLevel[2]` - so the game's
 own tooltips always show SUPPORT-authored effects against the support skill
 level, even for a main-deployed character (where combat would use the main
 skill). The viewer follows combat, not the tooltip.
@@ -132,7 +132,7 @@ skill). The viewer follows combat, not the tooltip.
      authored configs always ride the support-skill row (they only ever run
      on a support-deployed owner);
    - `dcInferredRole`: when there is no record log, the owner's deployment
-     role is inferred from the log's own evidence — a Skill Cast / hit
+     role is inferred from the log's own evidence - a Skill Cast / hit
      `skillId` equal to the char's `skill.id` proves MAIN, `supportSkill.id`
      proves SUPPORT (`skillRoleOwner`, built from the served
      `character.json`; boot binding `PlayerAdventureActor_SetSkillBind`).

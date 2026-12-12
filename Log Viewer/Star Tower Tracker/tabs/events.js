@@ -1,4 +1,4 @@
-// tabs/events.js — NPC Event catalog + random-outcome tracking
+// tabs/events.js - NPC Event catalog + random-outcome tracking
 //
 // Static catalog sources:
 //   - Event text:        StellaSoraData EN/language/en_US/EventOptions.json,
@@ -14,7 +14,7 @@ ST.NPC_NAMES = { 9133: 'Portia', 9172: 'Beatrixa', 9173: 'Bernina', 9174: 'Virig
 
 ST.EVENT_CATALOG = {
   "101": {
-    "name": "Trade — Potential",
+    "name": "Trade - Potential",
     "prompts": { "9133": "I've still got some stuff on me... Do you want them?", "9172": "Want to get stronger?", "9173": "Wanna try your luck and see if you can score something good?", "9174": "Wanna test your luck?" },
     "options": [
       { "id": 10101, "text": "Spend Stella Coin ×100 to obtain random Common Potential ×1", "resp": { "9133": "Yes. Do you have anything cheaper?", "9172": "Yes.", "9173": "Choose carefully and wisely.", "9174": "Choose carefully and wisely." } },
@@ -23,7 +23,7 @@ ST.EVENT_CATALOG = {
     ]
   },
   "102": {
-    "name": "Trade — Potential",
+    "name": "Trade - Potential",
     "prompts": { "9133": "I've still got some stuff on me... Do you want them?", "9172": "You can become even stronger...", "9173": "Come on... Wanna bet with your luck?", "9174": "So, what decision will your rational mind make right now?" },
     "options": [
       { "id": 10201, "text": "Spend Stella Coin ×120 to obtain random Support Potential ×1", "resp": { "9133": "Okay, I'll take this one.", "9172": "Get stronger!", "9173": "Choose carefully and wisely.", "9174": "Choose carefully and wisely." } },
@@ -41,7 +41,7 @@ ST.EVENT_CATALOG = {
     ]
   },
   "104": {
-    "name": "Trade — Potential (Rare)",
+    "name": "Trade - Potential (Rare)",
     "prompts": { "9133": "This is a limited item! As for the price, well...", "9172": "I can help you, but you'll have to give something...", "9173": "How much are you willing to pay for a gift from Destiny?", "9174": "Destiny is ready to favor you. How will you show gratitude?" },
     "options": [
       { "id": 10401, "text": "Spend random Musical Note ×10 to obtain random Rare Potential ×1", "resp": { "9133": "Hand over the Musical Note.", "9172": "Hand over the Musical Note.", "9173": "Hand over the Musical Note.", "9174": "Hand over the Musical Note." } },
@@ -138,7 +138,7 @@ ST.EVENT_CATALOG = {
     ]
   },
   "114": {
-    "name": "Quiz — Notes",
+    "name": "Quiz - Notes",
     "prompts": { "9133": "What time do you think counts as \"staying up late\"?", "9172": "Which of the following helps with maintaining your health?", "9173": "Being true to your desire... What do you think that means?", "9174": "How would you define aiming high?" },
     "options": [
       { "id": 11401, "text": "Choose the correct answer to obtain random Musical Note ×10!", "resp": { "9133": "Eight o'clock?", "9172": "Stay up every night?", "9173": "Work hard to learn knowledge!", "9174": "Live however you please." } },
@@ -149,7 +149,7 @@ ST.EVENT_CATALOG = {
     ]
   },
   "115": {
-    "name": "Quiz — Potential",
+    "name": "Quiz - Potential",
     "prompts": { "9133": "Take a guess... What's the Monolith's favorite number?", "9172": "Which food is better for your health?", "9173": "Take a guess... Which kind of Trekker do I admire more?", "9174": "Take a guess... Which kind of Trekker do I prefer to talk with?" },
     "options": [
       { "id": 11501, "text": "Choose the correct answer to obtain random Potential ×1!", "resp": { "9133": "1? Because there's only one path...", "9172": "Eat more Stellaroid?", "9173": "Someone clever and sharp.", "9174": "Someone who complains nonstop." } },
@@ -160,7 +160,7 @@ ST.EVENT_CATALOG = {
     ]
   },
   "116": {
-    "name": "Quiz — Rare Potential",
+    "name": "Quiz - Rare Potential",
     "prompts": { "9133": "Quiz time: What is 2 to the power of 10?", "9172": "Which of the following should you do less of for the sake of your health?", "9173": "Quiz time: How many notes are in an octave?", "9174": "Quiz time: How many faces does a cube have?" },
     "options": [
       { "id": 11601, "text": "Choose the correct answer to obtain random Rare Potential ×1!", "resp": { "9133": "64?", "9172": "Eat less breakfast?", "9173": "5?", "9174": "4?" } },
@@ -171,24 +171,24 @@ ST.EVENT_CATALOG = {
     ]
   },
   "117": {
-    "name": "Magic Machine — Coin or HP",
-    "prompts": { "9133": "This is a magical game machine... Wanna try it?", "9172": "This potion—who knows what will happen. Want to try it?", "9173": "The Gamble of Destiny is lighting up for you!", "9174": "You, too, want to step into destiny's mirror... Don't you?" },
+    "name": "Magic Machine - Coin or HP",
+    "prompts": { "9133": "This is a magical game machine... Wanna try it?", "9172": "This potion-who knows what will happen. Want to try it?", "9173": "The Gamble of Destiny is lighting up for you!", "9174": "You, too, want to step into destiny's mirror... Don't you?" },
     "options": [
       { "id": 11701, "text": "Stella Coin or HP randomly changes!", "resp": { "9133": "... Can I play it?", "9172": "Just a try!", "9173": "Alright, light it up!", "9174": "Magic Mirror... Please!" } },
       { "id": 11702, "text": "Obtain Stella Coin ×30", "resp": { "9133": "No, I don't want to.", "9172": "Maybe next time!", "9173": "Looks quite dangerous...", "9174": "No, this looks quite dangerous..." } }
     ]
   },
   "118": {
-    "name": "Magic Machine — Coin/HP/Potential",
-    "prompts": { "9133": "This is a magical game machine... Wanna try it?", "9172": "This potion—who knows what will happen. Want to try it?", "9173": "The Gamble of Destiny is lighting up for you!", "9174": "You, too, want to step into destiny's mirror... Don't you?" },
+    "name": "Magic Machine - Coin/HP/Potential",
+    "prompts": { "9133": "This is a magical game machine... Wanna try it?", "9172": "This potion-who knows what will happen. Want to try it?", "9173": "The Gamble of Destiny is lighting up for you!", "9174": "You, too, want to step into destiny's mirror... Don't you?" },
     "options": [
       { "id": 11801, "text": "Stella Coin, HP, or Potentials randomly changes!", "resp": { "9133": "... Can I play it?", "9172": "Just a try!", "9173": "Alright, light it up!", "9174": "Magic Mirror... Please!" } },
       { "id": 11802, "text": "Obtain Stella Coin ×30", "resp": { "9133": "No, I don't want to.", "9172": "Maybe next time!", "9173": "Looks quite dangerous...", "9174": "No, this looks quite dangerous..." } }
     ]
   },
   "119": {
-    "name": "Magic Machine — Coin/Potential",
-    "prompts": { "9133": "This is a magical game machine... Wanna try it?", "9172": "This potion—who knows what will happen. Want to try it?", "9173": "The Gamble of Destiny is lighting up for you!", "9174": "You, too, want to step into destiny's mirror... Don't you?" },
+    "name": "Magic Machine - Coin/Potential",
+    "prompts": { "9133": "This is a magical game machine... Wanna try it?", "9172": "This potion-who knows what will happen. Want to try it?", "9173": "The Gamble of Destiny is lighting up for you!", "9174": "You, too, want to step into destiny's mirror... Don't you?" },
     "options": [
       { "id": 11901, "text": "Stella Coin or Potential randomly changes!", "resp": { "9133": "... Can I play it?", "9172": "Just a try!", "9173": "Alright, light it up!", "9174": "Magic Mirror... Please!" } },
       { "id": 11902, "text": "Obtain Stella Coin ×30", "resp": { "9133": "No, I don't want to.", "9172": "Maybe next time!", "9173": "Looks quite dangerous...", "9174": "No, this looks quite dangerous..." } }
@@ -228,7 +228,7 @@ ST.EVENT_CATALOG = {
   },
   "124": {
     "name": "Random Potential",
-    "prompts": { "9133": "This is a magical game machine... Wanna try it?", "9172": "This potion—who knows what will happen. Want to try it?", "9173": "The Gamble of Destiny is lighting up for you!", "9174": "You, too, want to step into destiny's mirror... Don't you?" },
+    "prompts": { "9133": "This is a magical game machine... Wanna try it?", "9172": "This potion-who knows what will happen. Want to try it?", "9173": "The Gamble of Destiny is lighting up for you!", "9174": "You, too, want to step into destiny's mirror... Don't you?" },
     "options": [
       { "id": 12401, "text": "33% chance to obtain Potential ×1, 33% chance to restore 20% HP, 33% chance to lose 30% HP", "resp": { "9133": "... Can I play it?", "9172": "Just a try!", "9173": "Alright, light it up!", "9174": "Magic Mirror... Please!" } },
       { "id": 12402, "text": "Obtain Stella Coin ×30", "resp": { "9133": "No, I don't want to.", "9172": "Maybe next time!", "9173": "Looks quite dangerous...", "9174": "No, this looks quite dangerous..." } }
@@ -236,7 +236,7 @@ ST.EVENT_CATALOG = {
   },
   "125": {
     "name": "Random Potential",
-    "prompts": { "9133": "This is a magical game machine... Wanna try it?", "9172": "This potion—who knows what will happen. Want to try it?", "9173": "The Gamble of Destiny is lighting up for you!", "9174": "You, too, want to step into destiny's mirror... Don't you?" },
+    "prompts": { "9133": "This is a magical game machine... Wanna try it?", "9172": "This potion-who knows what will happen. Want to try it?", "9173": "The Gamble of Destiny is lighting up for you!", "9174": "You, too, want to step into destiny's mirror... Don't you?" },
     "options": [
       { "id": 12501, "text": "33% chance to obtain Common Potential ×1, 33% chance to restore 20% HP, 33% chance to lose 20% HP", "resp": { "9133": "I've wanted to play this for a long time!", "9172": "Here's to our friendship!", "9173": "Bring on the storm!", "9174": "I am the master of my own destiny!" } },
       { "id": 12502, "text": "33% chance to obtain Rare Potential ×1, 33% chance to restore 30% HP, 33% chance to lose 50% HP", "resp": { "9133": "I've wanted to play this for a long time!", "9172": "Here's to our friendship!", "9173": "Bring on the storm!", "9174": "I am the master of my own destiny!" } },
@@ -244,7 +244,7 @@ ST.EVENT_CATALOG = {
     ]
   },
   "126": {
-    "name": "Friendship — Support Potential",
+    "name": "Friendship - Support Potential",
     "prompts": { "9133": "It's so great to have friends...", "9172": "On the climb up the Monolith, don't forget the companions who support each other.", "9173": "Destiny has tied you together...", "9174": "You're all chasing the same thing..." },
     "options": [
       { "id": 12601, "text": "Obtain random Common Potential ×1 for a support Trekker", "resp": { "9133": "All of us can be your friends!", "9172": "Let's help each other!", "9173": "Our teamwork is perfect.", "9174": "We are kindred spirits." } },
@@ -252,7 +252,7 @@ ST.EVENT_CATALOG = {
     ]
   },
   "127": {
-    "name": "Friendship — Potential & Notes",
+    "name": "Friendship - Potential & Notes",
     "prompts": { "9133": "It's so great to have friends...", "9172": "On the climb up the Monolith, don't forget the companions who support each other.", "9173": "Destiny has tied you together...", "9174": "You're all chasing the same thing..." },
     "options": [
       { "id": 12701, "text": "Obtain random Potential ×1 for a support Trekker", "resp": { "9133": "All of us can be your friends!", "9172": "Let's help each other!", "9173": "Our teamwork is perfect.", "9174": "We are kindred spirits." } },
@@ -260,7 +260,7 @@ ST.EVENT_CATALOG = {
     ]
   },
   "128": {
-    "name": "Friendship — Rare Potential & Coins",
+    "name": "Friendship - Rare Potential & Coins",
     "prompts": { "9133": "It's so great to have friends...", "9172": "On the climb up the Monolith, don't forget the companions who support each other.", "9173": "Destiny has tied you together...", "9174": "You're all chasing the same thing..." },
     "options": [
       { "id": 12801, "text": "Obtain random Rare Potential ×1 for a support Trekker", "resp": { "9133": "All of us can be your friends!", "9172": "It's important to share the rewards.", "9173": "Our friendship will last forever.", "9174": "Nothing can come between us." } },
@@ -294,8 +294,8 @@ ST.RANDOM_OPTIONS = {
 ST.ROLLED_REWARD_OPTIONS = [10101, 10102, 10201, 10202, 10203, 10301, 10401, 10402, 10602];
 
 // Note-dropping event options split by RNG vs player choice.
-// RNG_NOTE_OPTIONS: the note TYPE is rolled by the game — usable for weight fitting.
-// CHOSEN_NOTE_OPTIONS: the player picks the note — selection-biased, excluded
+// RNG_NOTE_OPTIONS: the note TYPE is rolled by the game - usable for weight fitting.
+// CHOSEN_NOTE_OPTIONS: the player picks the note - selection-biased, excluded
 // from the Notes page "RNG event" source filter.
 ST.RNG_NOTE_OPTIONS = [10708, 10808, 11401, 11402, 11403, 11404, 11405, 12001, 12002, 12702];
 ST.CHOSEN_NOTE_OPTIONS = [10701, 10702, 10703, 10704, 10705, 10706, 10707,
@@ -310,7 +310,7 @@ ST.selectedEventOption = function(e) {
 };
 
 // Picked event option behind an event-room note gain, via (runId, floor).
-// Null when no resolved event is found there — caller keeps the drop.
+// Null when no resolved event is found there - caller keeps the drop.
 ST.noteGainEventOption = function(e) {
     var opt = null;
     var list = ST.allEventRng || [];
@@ -361,7 +361,7 @@ ST.renderEvents = function() {
         '<p style="font-size:11px;color:#666;">Stated odds come from the in-game option text (EventOptions.json). Observed counts come from your logged runs.</p></div>';
 
     // ── 1. Random-outcome options: documented vs observed ──
-    html += '<div class="chart-card"><h3>Random-Outcome Options — documented odds vs observed</h3>';
+    html += '<div class="chart-card"><h3>Random-Outcome Options - documented odds vs observed</h3>';
     html += '<table class="data-table"><tr><th>Event</th><th>Option</th><th>Documented outcome</th><th>Observed outcomes</th><th class="num">Picks</th></tr>';
 
     var randomIds = Object.keys(ST.RANDOM_OPTIONS).map(Number).sort(function(a, b) { return a - b; });
@@ -391,7 +391,7 @@ ST.renderEvents = function() {
 
         var optText = cat ? cat.text : ('Option ' + optId);
         html += '<tr onclick="ST.toggleEventDetail(\'rnd' + optId + '\',this)" style="cursor:pointer">' +
-            '<td>' + evtId + ' — ' + (ST.EVENT_CATALOG[evtId] ? ST.EVENT_CATALOG[evtId].name : '?') + '</td>' +
+            '<td>' + evtId + ' - ' + (ST.EVENT_CATALOG[evtId] ? ST.EVENT_CATALOG[evtId].name : '?') + '</td>' +
             '<td style="max-width:220px">' + ST._escape(optText) + '</td>' +
             '<td style="font-size:11px;color:#888;max-width:220px">' + meta.doc + '</td>' +
             '<td>' + observed + '</td>' +
@@ -453,7 +453,7 @@ ST.renderEvents = function() {
         var rooms = roomVisits[f] || 0;
         var withEv = evRooms[f] ? evRooms[f].roomCount : 0;
         if (ST.eventFloorFilter.hideEmpty && withEv === 0) return;
-        var pct = rooms > 0 ? (withEv / rooms * 100).toFixed(0) + '%' : '—';
+        var pct = rooms > 0 ? (withEv / rooms * 100).toFixed(0) + '%' : '-';
         html += '<tr><td class="num">' + f + '</td><td class="num">' + rooms + '</td><td class="num">' + withEv + '</td><td class="pct">' + pct + '</td></tr>';
     });
     html += '</table></div>';
@@ -466,14 +466,14 @@ ST.renderEvents = function() {
         var rooms = roomVisits[f] || 0;
         var info = evRooms[f];
         var withEv = info ? info.roomCount : 0;
-        var pct = rooms > 0 ? (withEv / rooms * 100).toFixed(0) + '%' : '—';
+        var pct = rooms > 0 ? (withEv / rooms * 100).toFixed(0) + '%' : '-';
         var evLines = '';
         if (info) {
             evLines = Object.keys(info.byEvt).map(Number).sort(function(a, b) { return a - b; }).map(function(evtId) {
                 var n = Object.keys(info.byEvt[evtId]).length;
-                var p = rooms > 0 ? (n / rooms * 100).toFixed(0) + '%' : '—';
+                var p = rooms > 0 ? (n / rooms * 100).toFixed(0) + '%' : '-';
                 var name = ST.EVENT_CATALOG[evtId] ? ST.EVENT_CATALOG[evtId].name : '';
-                return '<div style="font-size:11px;">' + evtId + (name ? ' ' + name : '') + ' — ' + n + ' <span style="color:#888">(' + p + ')</span></div>';
+                return '<div style="font-size:11px;">' + evtId + (name ? ' ' + name : '') + ' - ' + n + ' <span style="color:#888">(' + p + ')</span></div>';
             }).join('');
         }
         html += '<tr><td class="num">' + f + '</td><td class="num">' + rooms + '</td><td class="num">' + withEv + ' <span style="color:#888">(' + pct + ')</span></td><td>' + (evLines || '<span style="color:#555">none</span>') + '</td></tr>';
@@ -490,7 +490,7 @@ ST.renderEvents = function() {
         var key = 'cat' + evtId;
         html += '<div style="border:1px solid #2a2a2a;border-radius:6px;margin-bottom:8px;padding:8px 12px;' + (seen > 0 ? '' : 'opacity:0.75;') + '">';
         html += '<div style="cursor:pointer" onclick="ST.toggleEventDetail(\'' + key + 'body\')">' +
-            '<b>' + evtId + ' — ' + evt.name + '</b>' +
+            '<b>' + evtId + ' - ' + evt.name + '</b>' +
             ' <span style="color:#888;font-size:11px;">(' + seen + ' seen)</span>' +
             '<span style="float:right;color:#666;font-size:10px;">show/hide</span></div>';
         html += '<div id="evt-detail-' + key + 'body" style="display:none;margin-top:8px;">';
@@ -518,7 +518,7 @@ ST.renderEvents = function() {
     if (pendingList.length > 0) {
         html += '<div class="chart-card"><h3>Unresolved Events</h3><table class="data-table"><tr><th>Event</th><th>NPC</th><th>Options offered</th><th>Run</th><th>Floor</th></tr>';
         pendingList.forEach(function(e) {
-            html += '<tr><td>' + e.evtId + (ST.EVENT_CATALOG[e.evtId] ? ' — ' + ST.EVENT_CATALOG[e.evtId].name : '') + '</td><td>' + (ST.NPC_NAMES[e.npcId] || e.npcId) + '</td><td><span style="font-size:10px;color:#555">[' + (e.options || []).join(', ') + ']</span></td><td class="num">' + e.runId + '</td><td class="num">' + e.floor + '</td></tr>';
+            html += '<tr><td>' + e.evtId + (ST.EVENT_CATALOG[e.evtId] ? ' - ' + ST.EVENT_CATALOG[e.evtId].name : '') + '</td><td>' + (ST.NPC_NAMES[e.npcId] || e.npcId) + '</td><td><span style="font-size:10px;color:#555">[' + (e.options || []).join(', ') + ']</span></td><td class="num">' + e.runId + '</td><td class="num">' + e.floor + '</td></tr>';
         });
         html += '</table></div>';
     }
@@ -527,7 +527,7 @@ ST.renderEvents = function() {
 };
 
 // Classify the visible outcome of one resolved NPC event pick.
-// Potentials and notes are not differentiated by type/subtype — just "potential" / "note".
+// Potentials and notes are not differentiated by type/subtype - just "potential" / "note".
 ST._eventOutcomeLabel = function(e, optId) {
     if (!e.resolved) return 'pending';
     if (e.optionsResult === false) return 'fail';
@@ -565,7 +565,7 @@ ST._deltaStr = function(e) {
     (e.potSelectors || []).forEach(function(s) {
         parts.push('potential' + (s.tids && s.tids.length ? '(' + s.tids.join(',') + ')' : ''));
     });
-    return parts.join(', ') || '—';
+    return parts.join(', ') || '-';
 };
 
 ST._escape = function(s) {

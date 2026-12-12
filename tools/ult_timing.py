@@ -43,10 +43,10 @@ DEFAULT_NAMES = os.path.join(
     os.path.dirname(os.path.dirname(REPO)), "Nebula-Record-Builder", "data", "characterid.json"
 )
 DEFAULT_BUNDLE_DIRS = [
-    "/home/morph/.steam/Link to compatdata/3296660908/pfx/drive_c/YostarGames/"
-    "StellaSora_EN/Persistent_Store/AssetBundles",
-    "/home/morph/.steam/Link to compatdata/3296660908/pfx/drive_c/YostarGames/"
-    "StellaSora_EN/StellaSora_Data/StreamingAssets/InstallResource",
+    "/home/morph/.steam/debian-installation/steamapps/common/Stella Sora/"
+    "Persistent_Store/AssetBundles",
+    "/home/morph/.steam/debian-installation/steamapps/common/Stella Sora/"
+    "StellaSora_Data/StreamingAssets/InstallResource",
 ]
 
 # variant suffixes that are conditional branches, not the base ult animation
@@ -233,9 +233,9 @@ PlayableDirector cinematic (`char_<id>_timeline.unity3d`); `timelineAliasN` is t
 short-mode alternative and is empty for every 2.0.x character, so `none` skips the
 cinematic entirely and plays the `_NoTL` combo.
 
-- **Full path** — `AdventureSkillTimelinePlayer.Play` pauses the lockstep
+- **Full path** - `AdventureSkillTimelinePlayer.Play` pauses the lockstep
   (`ModuleController.PauseLogic`), then `BeginAttack("<id>_Ultra_TL")`.
-- **Short path** — `BeginAttack("<id>_Ultra_NoTL")` immediately. Every `_NoTL` ult
+- **Short path** - `BeginAttack("<id>_Ultra_NoTL")` immediately. Every `_NoTL` ult
   clip carries a `Combo.Event` of type 10 (`FrozenTime`, designers' tag `大招黑屏`)
   that calls `EnterWitchTime(duration)` -> `LogicTimeScale(Config.FrozenTime_Scale = 0)`,
   freezing every actor except the caster (who has `ignoreGlobalLogicTimeScale`).

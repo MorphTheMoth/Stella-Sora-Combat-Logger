@@ -4,7 +4,7 @@
 // field toggles, pots toggles). Single synchronous implementation (runs in
 // Web Worker or Node; zero DOM, zero *Chunked duplicates).
 
-import { effectTable } from '../data/tables.js';
+import { effectTable, resolveActorKey, skillRoleOwner } from '../data/tables.js';
 import { isPlayerHit } from '../core/utils.js';
 
 import {
@@ -97,9 +97,76 @@ export function dcGroupSourceMatcher(groupKey) {
         const re = new RegExp(`Talent ${idx}: `);
         return (src, name) => src === `${unit} Talents` && re.test(String(name || ''));
     }
+    if (groupKey === 'emblems') {
+        return (src) => typeof src === 'string' && src.endsWith(' Emblems');
+    }
     return groupKey === 'bossblitz'
         ? (src) => src === 'Boss Blitz'
         : (src) => typeof src === 'string' && src.includes('Talents');
+}
+
+export function dcCharSlotOrder(rec, { hubTeamOrder = null, events = null } = {}) {
+    const order = new Map();
+    let i = 0;
+    const add = (rawId) => {
+        if (rawId == null) return;
+        const s = String(rawId);
+        const key = s.includes(':') ? s : 'p:' + s;
+        const nm = resolveActorKey(key);
+        if (nm && nm !== '?' && !order.has(String(nm))) order.set(String(nm), i++);
+    };
+    if (rec && Array.isArray(rec.team) && rec.team.length) {
+        for (const id of rec.team) add(Number(id));
+        return order;
+    }
+    if (Array.isArray(hubTeamOrder) && hubTeamOrder.length) {
+        for (const id of hubTeamOrder) add(id);
+        return order;
+    }
+    if (Array.isArray(events) && events.length) {
+        const mainScore = new Map();
+        const suppScore = new Map();
+        for (let k = 0; k < events.length; k++) {
+            const ev = events[k];
+            if (!ev) continue;
+            let cid = null, sid = null;
+            if (ev.Type === 'Skill Cast') {
+                sid = ev.SkillId;
+            } else if (ev.Type === 'Hit' && ev.HitConfig?.skillId) {
+                const m = String(ev.Attacker || '').match(/^p:(\d+)/);
+                if (m) { cid = Number(m[1]); sid = ev.HitConfig.skillId; }
+            }
+            if (sid == null) continue;
+            const info = skillRoleOwner.get(Number(sid));
+            if (info && (cid == null || info.charId === cid)) {
+                if (info.role === 2) mainScore.set(info.charId, (mainScore.get(info.charId) || 0) + 10);
+                else if (info.role === 3) suppScore.set(info.charId, (suppScore.get(info.charId) || 0) + 10);
+                continue;
+            }
+            const nSid = Number(sid);
+            if (nSid > 0) {
+                const uCid = Math.floor(nSid / 100000);
+                const rem = nSid % 100000;
+                if (uCid > 0 && (cid == null || uCid === cid)) {
+                    if ((rem >= 31000 && rem <= 31999) || rem === 20000 || rem === 70000) {
+                        mainScore.set(uCid, (mainScore.get(uCid) || 0) + 5);
+                    } else if (rem >= 32000 && rem <= 33999) {
+                        suppScore.set(uCid, (suppScore.get(uCid) || 0) + 5);
+                    }
+                }
+            }
+        }
+        let bestMain = null, bestScore = 0;
+        for (const [c, m] of mainScore) {
+            const net = m - (suppScore.get(c) || 0);
+            if (net > bestScore) { bestScore = net; bestMain = c; }
+        }
+        if (bestMain != null) add(bestMain);
+    }
+    if (rec && Array.isArray(rec.chars)) {
+        for (const c of rec.chars) add(Number(c.charId));
+    }
+    return order;
 }
 
 export function dcPlayerCharNames(hits) {

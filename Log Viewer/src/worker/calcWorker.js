@@ -29,6 +29,8 @@ import {
     computeTotalsPass,
     computeAnalyticsHits,
     computeCharDeltas,
+    simulateGroupToggle,
+    dcPlayerCharNames,
 } from '../engine/simulations.js';
 import { createEiComputeSession } from '../engine/effectImpact.js';
 import { ecComputeBase, ecRefreshPinnedBase, ecComputeAllTables } from '../engine/emblems.js';
@@ -543,6 +545,75 @@ function handleMessage(type, payload) {
                 quickToggleSpecs: payload.quickToggleSpecs || [],
             };
             return computeCharDeltas(ctx, filteredHits, hitCache, sharedBase, collectedEffects, opts);
+        }
+
+        case 'COMPUTE_CHAR_GAINS_ALL': {
+            let hits = allHits;
+            if (allEvents.length) {
+                let lastResetIdx = -1;
+                for (let i = allEvents.length - 1; i >= 0; i--) {
+                    if (allEvents[i]?.Type === 'Reset') { lastResetIdx = allEvents[i]._origIndex; break; }
+                }
+                if (lastResetIdx >= 0) {
+                    hits = allHits.filter(h => h._origIndex > lastResetIdx);
+                }
+            }
+            if (!hits.length) return null;
+            // Hub upload gains always use Env Amend disabled + Average Crit Rate enabled,
+            // isolated from the user's current UI toggles and caches.
+            const uploadCtx = createCalcState();
+            uploadCtx.originRecord = ctx.originRecord;
+            uploadCtx.disabled.add('critRate');
+            uploadCtx.disabled.add('envAmend');
+            const uploadHitCache = createHitCalcCache();
+            const uploadSharedBase = createSharedBaselineCache();
+            dcEnsureHitLevels(uploadCtx, hits);
+            const collectedEffects = dcCollectAttrFixEffects(uploadCtx, hits);
+            const charList = dcPlayerCharNames(hits);
+            const hasEmblems = collectedEffects.some(ef => typeof ef.source === 'string' && ef.source.endsWith(' Emblems'));
+            const res = computeCharDeltas(uploadCtx, hits, uploadHitCache, uploadSharedBase, collectedEffects, {
+                charList,
+                charEffectKeysMap: new Map(),
+                groupEffectKeysMap: new Map(),
+                potsMaxState: { active: false, prev: new Map() },
+                potsAllState: { active: false, prev: new Map() },
+                quickToggleSpecs: hasEmblems ? [{ kind: 'group', groupKey: 'emblems', label: 'emblems' }] : [],
+            });
+            if (!res || !res.deltas) return null;
+            const out = [];
+            for (const [name, delta] of Object.entries(res.deltas)) {
+                const denom = res.baseTotal - delta;
+                if (denom > 0) {
+                    const gain_pct = ((res.baseTotal / denom) - 1) * 100;
+                    if (Number.isFinite(gain_pct)) {
+                        out.push({ name, gain_pct: Math.round(gain_pct * 10) / 10 });
+                    }
+                }
+            }
+            let emblemGainPct = null;
+            if (hasEmblems && res.quick && Number.isFinite(res.quick.emblems)) {
+                const embDenom = res.baseTotal - res.quick.emblems;
+                if (embDenom > 0) {
+                    const g = ((res.baseTotal / embDenom) - 1) * 100;
+                    if (Number.isFinite(g)) emblemGainPct = Math.round(g * 10) / 10;
+                }
+            }
+            return { charGains: out.length ? out : null, emblemGainPct };
+        }
+
+        case 'COMPUTE_EMBLEM_GAIN': {
+            if (!filteredHits.length) return null;
+            const collectedEffects = getCollectedEffects();
+            const hasEmblems = collectedEffects.some(ef => typeof ef.source === 'string' && ef.source.endsWith(' Emblems'));
+            if (!hasEmblems) return null;
+            const wi = sharedBase.get(ctx, filteredHits, hitCache);
+            let baseTotal = 0;
+            for (let i = 0; i < filteredHits.length; i++) baseTotal += hitCache.get(ctx, filteredHits[i]).d;
+            if (baseTotal <= 0) return null;
+            const totalIf = simulateGroupToggle(ctx, filteredHits, hitCache, collectedEffects, new Map(), 'emblems', false, baseTotal, wi);
+            if (totalIf <= 0) return null;
+            const g = ((baseTotal / totalIf) - 1) * 100;
+            return Number.isFinite(g) ? Math.round(g * 10) / 10 : null;
         }
 
         case 'COMPUTE_EFFECT_IMPACT': {

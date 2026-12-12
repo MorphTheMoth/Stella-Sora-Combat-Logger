@@ -1,4 +1,4 @@
-// tabs/potentials.js — Potential RNG analysis
+// tabs/potentials.js - Potential RNG analysis
 
 ST.potFilters = { unit: 0, status: 'all', source: 'all', boost: 'all', group: 'id' };
 
@@ -153,7 +153,7 @@ ST.renderPotentials = function() {
     var gKeys = Object.keys(groups);
     gKeys.sort(function(a, b) { return groups[b].count - groups[a].count; });
 
-    var tableHtml = '<div class="chart-card"><h3>Potential Distribution — ' +
+    var tableHtml = '<div class="chart-card"><h3>Potential Distribution - ' +
         ({ id:'Potential ID', char:'Character', main_support:'Main / Support', index:'Offer Slot' }[ST.potFilters.group] || '?') +
         '</h3>';
     if (gKeys.length === 0) {

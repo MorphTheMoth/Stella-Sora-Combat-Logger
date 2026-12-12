@@ -44,7 +44,7 @@ export const DC_PCT_FIELDS = new Set([
 ]);
 
 export function fmtVal(v, key) {
-    if (v == null || isNaN(v)) return '—';
+    if (v == null || isNaN(v)) return '-';
     if (key && DC_PCT_FIELDS.has(key)) {
         const pct = v * 100;
         const str = Number.isInteger(pct)

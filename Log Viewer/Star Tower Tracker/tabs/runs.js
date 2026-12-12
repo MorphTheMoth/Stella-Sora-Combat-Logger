@@ -1,4 +1,4 @@
-// tabs/runs.js — Runs list with summaries and expandable timelines
+// tabs/runs.js - Runs list with summaries and expandable timelines
 
 ST.renderRuns = function() {
     var panel = document.getElementById('panel-runs');
@@ -24,7 +24,7 @@ ST.renderRuns = function() {
                     charHtml += '<img loading="lazy" src="' + ST.charPortrait(c.id) + '" class="portrait-sm" title="' + ST.charName(c.id) + '" onerror="this.style.display=\'none\'">';
                 }
             });
-            if (!charHtml) charHtml = '<span style="color:#555">—</span>';
+            if (!charHtml) charHtml = '<span style="color:#555">-</span>';
 
             var timeStr = '';
             if (run.totalTime != null) {
@@ -35,11 +35,11 @@ ST.renderRuns = function() {
 
             html += '<tr>' +
                 '<td class="expand-btn" onclick="ST.toggleRun(' + i + ',this)">&#9654;</td>' +
-                '<td>' + (ST.runTowerId(run) || '—') + '</td>' +
+                '<td>' + (ST.runTowerId(run) || '-') + '</td>' +
                 '<td><div class="char-cell">' + charHtml + '</div></td>' +
                 '<td>' + run.floorReached + '</td>' +
                 '<td>' + run.potentialCnt + '</td>' +
-                '<td>' + (timeStr || '—') + '</td>' +
+                '<td>' + (timeStr || '-') + '</td>' +
                 '<td>' + (run.npcInteraction || 0) + '</td>' +
                 '</tr>';
 
@@ -79,7 +79,7 @@ ST.toggleRun = function(idx, btn) {
             if (ev.type === 'SEND') {
                 var d = ev.data;
                 var action = d.action || '';
-                detail = 'msgId=' + d.msgId + ' caseId=' + (d.caseId || '—');
+                detail = 'msgId=' + d.msgId + ' caseId=' + (d.caseId || '-');
                 if (action) detail += ' action=' + action;
                 if (d.select) detail += ' idx=' + d.select.index + (d.select.reRoll ? ' reroll' : '');
                 if (d.hawker) detail += ' sid=' + d.hawker.sid + (d.hawker.reRoll ? ' reroll' : '');
@@ -87,11 +87,11 @@ ST.toggleRun = function(idx, btn) {
             } else if (ev.type === 'RECV') {
                 var d = ev.data;
                 var action = d.action || '';
-                detail = 'caseId=' + (d.caseId || '—') + ' action=' + action;
+                detail = 'caseId=' + (d.caseId || '-') + ' action=' + action;
 
                 if (action === 'battle') {
                     detail += ' ' + (d.victory ? 'VICTORY' : d.defeat ? 'DEFEAT' : '?');
-                    detail += ' exp=' + (d.exp || 0) + ' lvl=' + (d.level || '—');
+                    detail += ' exp=' + (d.exp || 0) + ' lvl=' + (d.level || '-');
                 } else if (action === 'enter') {
                     var rd = d.room ? d.room.data : null;
                     if (rd) detail += ' floor=' + rd.floor + ' type=' + (ST.ROOM_NAMES[rd.roomType] || rd.roomType);
@@ -152,7 +152,7 @@ ST.toggleRun = function(idx, btn) {
                 var s = ed.settle;
                 html += '<div class="tl-event"><span class="tl-type">END</span><span class="tl-detail">' +
                     'Floor=' + (run.floorReached || '?') + ', Potentials=' + (run.potentialCnt || 0) +
-                    ' — Cleared</span></div>';
+                    ' - Cleared</span></div>';
             } else {
                 var t = ed.totalTime || 0;
                 html += '<div class="tl-event"><span class="tl-type">END</span><span class="tl-detail">' +
@@ -268,8 +268,8 @@ ST._renderRunEconomy = function(run) {
         totalOffers += fd.potentialOffers;
         totalPicks += fd.picked.length;
         totalNpc += fd.npcEvents;
-        html += '<tr><td>' + f + '</td><td>' + (fd.roomType != null ? (ST.ROOM_NAMES[fd.roomType] || fd.roomType) : '—') + '</td>' +
-            '<td>' + (noteList || '—') + '</td><td class="num">' + fd.potentialOffers + '</td>' +
+        html += '<tr><td>' + f + '</td><td>' + (fd.roomType != null ? (ST.ROOM_NAMES[fd.roomType] || fd.roomType) : '-') + '</td>' +
+            '<td>' + (noteList || '-') + '</td><td class="num">' + fd.potentialOffers + '</td>' +
             '<td class="num">' + fd.picked.length + '</td><td class="num">' + fd.npcEvents + '</td></tr>';
     });
 

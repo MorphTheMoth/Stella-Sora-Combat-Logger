@@ -1,5 +1,5 @@
 // =============================================================================
-//  http_hooks.cpp — HTTP-layer hooks, proto parsing, gem attr logging
+//  http_hooks.cpp - HTTP-layer hooks, proto parsing, gem attr logging
 // =============================================================================
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -111,7 +111,7 @@ static void LogGemRefreshResp(System_Byte_array* body) {
         }
     }
 
-    // Raw attr IDs — no label resolution
+    // Raw attr IDs - no label resolution
     std::string attrs = FormatU32List(attributes);
     std::string olock = FormatU32List(overlockCount);
     LogHttp("RESP %s %s", attrs.c_str(), olock.c_str());
@@ -144,7 +144,7 @@ static void __fastcall Hook_DispatchMsgToLua(
 }
 
 // =============================================================================
-//  RVA — HTTP layer
+//  RVA - HTTP layer
 // =============================================================================
 // HttpNetworkManager$$DispatchMsgToLua is the only AOT method the logger still
 // hooks (everything combat-related is HybridCLR-interpreted since 2.0.0).
@@ -168,7 +168,7 @@ void InstallHttpHooks(uintptr_t base) {
     const uintptr_t target = FindDispatchMsgToLua(base);
     if (!target) {
         log("[init] HttpNetworkManager$$DispatchMsgToLua not found at 0x12F7060 "
-            "(prologue mismatch) — HTTP/Star Tower message logs disabled");
+            "(prologue mismatch) - HTTP/Star Tower message logs disabled");
         return;
     }
     InstallHook(target, reinterpret_cast<void*>(&Hook_DispatchMsgToLua),

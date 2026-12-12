@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-cdph_dump.py — full decryption of CodePhilosophy "Obfuz" + HybridCLR protected
+cdph_dump.py - full decryption of CodePhilosophy "Obfuz" + HybridCLR protected
 .NET hot-update assemblies (the `CDPH` container format).
 
 Reverses the scheme this game (Stella Sora) uses for `Persistent_Store/Scripts/Hotfix.dll`:

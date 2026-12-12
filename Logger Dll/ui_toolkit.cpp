@@ -1,9 +1,9 @@
 // =============================================================================
-//  ui_toolkit.cpp — reusable game-UI cloning toolkit (Lua, via xLua DoString)
+//  ui_toolkit.cpp - reusable game-UI cloning toolkit (Lua, via xLua DoString)
 // =============================================================================
 // __SSL_UI: clone/fit/wire buttons + dropdowns off a panel's own templates.
 // Feature chunks (dummy.cpp, future menus) use it through `local UI = __SSL_UI`
-// — see the recipe comment at the top of the chunk. Everything is defensive
+// - see the recipe comment at the top of the chunk. Everything is defensive
 // (pcall inside) and idempotent: a 0.5 s pump can re-run it while panels
 // rebuild themselves underneath.
 // No top-level return: this chunk is concatenated in front of feature chunks.
@@ -69,7 +69,7 @@ UI.renameTree = function(go)
     end
   end)
 end
--- Reuse a same-named sibling (survives hiding — GameObject.Find skips inactive
+-- Reuse a same-named sibling (survives hiding - GameObject.Find skips inactive
 -- objects, which would otherwise spawn duplicates), else instantiate fresh.
 -- Caller keeps the ref and re-checks UI.alive each tick.
 UI.clone = function(tplGo, parentTr, name)
@@ -127,7 +127,7 @@ end
 -- panel close) and return one node from it. Cached: the asset outlives panels.
 -- The cache self-heals: a scene transition (battle enter/exit) can still
 -- unload the asset, leaving a dead ref that would make every later instantiate
--- throw — so a cached hit is touched before use and reloaded on failure.
+-- throw - so a cached hit is touched before use and reloaded on failure.
 UI.evictNode = function(path)
   __SSL_UI.tplCache[path] = nil
 end

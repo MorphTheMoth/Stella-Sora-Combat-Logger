@@ -6,26 +6,52 @@
     <title>Stella Sora Logs</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
     <link rel="icon" type="image/png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAAACXBIWXMAAC4jAAAuIwF4pT92AAAFG0lEQVRoBe1Yv6ucVRDNvrxUWhgttbBImiAIEq0FUwtCtIyVRvEfSCo7EVsL7ewEIX+CppZEwdbEkCK1PxAbjXnrObMzs3Pnzr27axbMk1zYd2fmnDkz9353v/d9e+LE4/E/3oHlcvkxPjYWx26p6Hxh3WN+/zgu4GpYwPLYLEB3/mJsXu29H6PDfe4KG4fe0UST2HQRXKjmHywWC7OHkgdD5F8AWnCqqYvcRv21bUjTYlmAxWcNKCZXAIvhTt/IGvCPTAPzF/h8hY+PwD8f7Ic3UeGCV1kdlU7U8A7QAHC7K9lsKdV8a6Szcxzq16oKg9jwjIMfG38n+Z3czo1uSkCFd7sqfaBcAGjWfHOsEL/VS6wim/rZGYfsuVGxGM/CwKz5axmjD/xmzDe74uZYuVuZZD6FzS5muyHEL7HQkMY6R/rFLlJlEcJJ4MZbqRXlLhxqoaSxcieYNMZbqH5kU8DnsA3iol4vhTVoubpI76vKCbprWMqtLqUVXYOwFM/TiGtHplpMo1s5bFALdfqIv0Csy9METj92IAKIn8fnExIwOuGYQ1xYy+VVxtWe5gzymxzovKpa5QLis8vPUdDsYbIRdAbPFiCF4MtjdaQhdin60Qb2Hj5Nk3A/YEzH7ch321Cd/3JADcNzvPKV+7th8PNumhzn34zHGf4V82FzM77EJ45Gy7h2qSMx78JpBWsBVQLHrsBJF09GU0SdRBEX0PXMrXhGtsJNTkxQ4GKMZRsc6nzNOWP0EY/HFa6Pho/oPUfWRlO7SVDxZtdDA6dwi/s7+EMTtajL43ManweByCtyP/jZ9Ps+NP4A+EQm6G3Ww9X7AM/jU85YGyzcLXgNd9aTiMya7RIswM02e9Nc/cN4epQE3bibHY2FOfhPCeCdjrBFgPkTWtdvF9DirqGX7DsNdHz2y6IclkQbeWfM33bOtZHX1Cvw+kig/vdIfomFdQE0u8E+EZRnnw5EcRbkKLAyVNWK+RV+AMKvkaTK/jYE7O2qGuKz5pnCN68LmJtdrLRGMeQ/H7BGB5g8hvOW5kcAto1nzOAcRNyM+Ab7JpPA+XMDj3Bzk4B/I+RUfXKDRHz6xiWk8AeiLwfhbU02UDWR830RGch+aEkWkXH3GyIcB3Y35IuNtNlC4mPEsELuSfwRO5IHxeXhapRfxOVqmC5w+R4q7wHmz4kVeRbyq2QaPhsDM4vILxEOrkTfChwzD41jgcksxYHbVbhC2/LjrBqCB72S63kg2nPKTx4MBvDq/dVFgVtjoaabn5nUiGd4nMG1X7nlhhCx0vZyxc4Amy6AguB8GDTcjMUQLBcaOarlvIwN/SieScDskdobg3G94EWctl8lcuHzHbwbE50m33hlUAsQK39JYFUTsDn+lwQsuYbp7E+a9CsNhBtO4HVxYhzNf7dVaPWXjwGwns2FtLlIFZs8jI8UiI8Xd2MMHPlxrBMoAhRE+E3tpWCkEBMwTuHDcze8OkwjcTDuI858eXJV+6zOz2Eeje4LCqK/0cGWnjS57k1JyvGpeQOyNTtaGy+mRfLFZrbo7kgqP/6gbJWa5psjpJfqGyaHcQaZTZJiTW7g0/yB1ULsl+QHSMxOS2uezcStjhOS38iJI5+NPcwY6eY4arySY3vzIf5tWEQ8qyHcnGGJ762BfQihIzbOUR03KUFMGBPOrr10Z29XAePHs4kmT2qjcfrUuI/sHLtV247T5YQNr9J/ujg0KQ2PmtiEj/Iexx/lHfgHSeXGJcFC2O4AAAAASUVORK5CYII=">
-    <link rel="stylesheet" href="styles/base.css">
-    <link rel="stylesheet" href="styles/analytics.css">
-    <link rel="stylesheet" href="styles/dmgcalc.css">
-    <link rel="stylesheet" href="styles/record.css">
-    <link rel="stylesheet" href="styles/impact.css">
+    <link rel="stylesheet" href="/styles/base.css">
+    <link rel="stylesheet" href="/styles/analytics.css">
+    <link rel="stylesheet" href="/styles/dmgcalc.css">
+    <link rel="stylesheet" href="/styles/record.css">
+    <link rel="stylesheet" href="/styles/impact.css">
+    <link rel="stylesheet" href="/styles/hub.css">
 </head>
 <body>
+<script>
+    if (location.protocol !== 'file:' && location.hostname !== '127.0.0.1' && location.hostname !== 'localhost') {
+        document.body.classList.add('hub-hosted');
+        if (!/^\/log\/[A-Za-z0-9_-]+\/?$/.test(location.pathname)) {
+            document.body.classList.add('hub-page-open');
+            document.title = 'Mog Hub';
+        }
+    }
+</script>
 <div class="app-layout">
 
     <!-- ── Left Sidebar ── -->
     <div class="sidebar sidebar-left" id="sidebar">
         <div class="sidebar-section">
+            <button type="button" id="openHubPageBtn">
+                <span id="openHubPageBtnLabel">Mog Hub</span>
+            </button>
+        </div>
+        <div class="sidebar-section viewer-update" id="viewerUpdate" hidden role="status">
+            <span>Your log viewer differs from the latest release.</span>
+            <a href="https://github.com/MorphTheMoth/Stella-Sora-Combat-Logger/releases/latest" target="_blank" rel="noopener noreferrer">View release</a>
+            <button type="button" id="viewerUpdateDismiss" aria-label="Dismiss update notice">×</button>
+        </div>
+        <div class="sidebar-section viewer-update" id="dllUpdate" hidden role="status">
+            <span id="dllUpdateText"></span>
+            <a id="dllUpdateLink" href="https://github.com/MorphTheMoth/Stella-Sora-Combat-Logger/releases/latest" target="_blank" rel="noopener noreferrer" hidden>View release</a>
+            <button type="button" id="dllUpdateDismiss" aria-label="Dismiss DLL notice">×</button>
+        </div>
+        <div class="sidebar-section">
             <div class="sidebar-label">Controls</div>
-            <button id="autoClearBtn">Auto Clear</button>
-            <select id="savedLogFilter">
+            <button id="autoClearBtn" class="local-only">Auto Clear</button>
+            <select id="savedLogFilter" class="local-only">
                 <option value="">Live</option>
             </select>
-            <button id="saveLogBtn">Save Log</button>
-            <button class="clear-btn" id="clearLogBtn">Clear Log</button>
-            <button id="lastRunBtn">Last Run</button>
+            <button id="saveLogBtn" class="local-only">Save Log</button>
+            <button id="shareLogBtn" class="local-only">Share to Hub</button>
+            <button class="clear-btn local-only" id="clearLogBtn">Clear Log</button>
+            <button id="lastRunBtn" class="local-only">Last Run</button>
         </div>
         <div class="sidebar-section" id="sidebarFilters">
             <div class="sidebar-label">Filters</div>
@@ -76,6 +102,16 @@
             <div class="stats" id="stats"></div>
         </div>
 
+        <div id="hubActiveBanner" class="hub-active-banner hidden">
+            <div class="hub-active-banner-info">
+                <span id="hubBannerText"></span>
+            </div>
+            <div class="hub-active-banner-actions">
+                <button type="button" id="hubBannerCopyBtn" class="hub-btn">Copy Link</button>
+                <button type="button" id="hubBannerReturnBtn" class="hub-btn">Back</button>
+            </div>
+        </div>
+
         <div id="logPanel">
             <div class="search-bar" id="searchBar">
                 <input type="text" id="searchInput" placeholder="Search events… (Ctrl+F)" autocomplete="off" spellcheck="false">
@@ -105,7 +141,7 @@
 
                         <label style="margin-left:8px">Granularity:</label>
                         <select id="dsGranularity">
-                            <option value="none">—</option>
+                            <option value="none">-</option>
                             <option value="skill">› Skill</option>
                             <option value="hit">› Skill › Hit #</option>
                         </select>
@@ -163,7 +199,7 @@
 
                         <label style="margin-left:8px">Granularity:</label>
                         <select id="mtGranularity">
-                            <option value="none">—</option>
+                            <option value="none">-</option>
                             <option value="skill">› Skill</option>
                             <option value="hit">› Skill › Hit #</option>
                         </select>
@@ -216,7 +252,7 @@
                         <label style="margin-left:8px">Pick:</label>
                         <div class="bp-pick" id="bpPick">
                             <button type="button" class="bp-pick-btn" id="bpPickBtn">
-                                <span class="bp-pick-label bp-pick-placeholder" id="bpPickLabel">— pick one —</span>
+                                <span class="bp-pick-label bp-pick-placeholder" id="bpPickLabel">- pick one -</span>
                                 <span class="bp-pick-caret">▾</span>
                             </button>
                             <div class="bp-pick-panel" id="bpPickPanel">
@@ -313,8 +349,9 @@
         </div>
     </div>
 
-    <script type="module" src="src/main.js"></script>
+    <script type="module" src="/src/main.js"></script>
 </div>
+<div id="hubPage" class="hub-page hidden"></div>
 <div id="quickSwap">
     <a class="qs-btn emblems" href="/emblems/">Emblems</a>
     <a class="qs-btn ascension" href="/ascension/">Ascension</a>

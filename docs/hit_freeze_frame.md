@@ -1,4 +1,4 @@
-# Hit freeze frames — which hits stop time and for how long
+# Hit freeze frames - which hits stop time and for how long
 
 Per-hit "hit-stop". It is **not** in `HitDamage.json`: the values live on the clip's `Hit` `Combo.Event`, in `hitFeatureData`, and they only do anything when a flag bit is set on the same event. Numbers below are 2.0.x `char_*_combos.unity3d` (53 character bundles, 4,894 hit events); code anchors are `decompilation/hotfix/2.0.1/Hotfix.decompiled.cs`.
 
@@ -19,7 +19,7 @@ if ((hitboxTemp.featureFlags & HitBox.FeatureFlag.DamageFreezeFrame) == HitBox.F
 
 Consequences:
 
-- The `_freezeFrameType` enum's zero value (`Local`) is meaningless on its own — a hit with `Local` and no flag freezes nothing. 4,704 of the 4,894 hit events are in that state, so **only 3.9 % of hits freeze at all**. A lot of the filled-in Personalize weights in the assets (162 events) are inert for the same reason; only 24 of them carry the flag.
+- The `_freezeFrameType` enum's zero value (`Local`) is meaningless on its own - a hit with `Local` and no flag freezes nothing. 4,704 of the 4,894 hit events are in that state, so **only 3.9 % of hits freeze at all**. A lot of the filled-in Personalize weights in the assets (162 events) are inert for the same reason; only 24 of them carry the flag.
 - A player must be on one side. Player minions are `MonsterAdventureActor` instances (`IsPlayerMinion`, `:760766`), so a summon hitting a monster never triggers a freeze.
 - Values are `FP` (2^32 == 1.0). `-1` means "use the shared default".
 
@@ -38,7 +38,7 @@ LogicDeltaTime = (ignoreGlobalLogicTimeScale ? LockStepManager.unscaledDeltaTime
                                              : (LockStepManager.deltaTime * TSMath.Max(0f, logicTimeScale)));
 ```
 
-With `logicTimeScale == 0` that actor's `buffComponent.LogicUpdate`, `effectManage.LogicUpdate`, `actorSkillManage.LogicUpdate`, `playerSkillCd.UpdateSkillCD`, `_primeFSM`, `_attackFSM`, `_movementFSM` and AI all receive `0`, so its buffs, DoTs, cooldowns, animation, movement and AI stop. Other actors are untouched, and so is the level: `LevelLogicUpdate()` feeds `levelInstance.UpdateLogic(LockStepManager.deltaTime)` (`:31751`), which a per-actor freeze never changes. `Global` is the exception — it scales `deltaTime` itself.
+With `logicTimeScale == 0` that actor's `buffComponent.LogicUpdate`, `effectManage.LogicUpdate`, `actorSkillManage.LogicUpdate`, `playerSkillCd.UpdateSkillCD`, `_primeFSM`, `_attackFSM`, `_movementFSM` and AI all receive `0`, so its buffs, DoTs, cooldowns, animation, movement and AI stop. Other actors are untouched, and so is the level: `LevelLogicUpdate()` feeds `levelInstance.UpdateLogic(LockStepManager.deltaTime)` (`:31751`), which a per-actor freeze never changes. `Global` is the exception - it scales `deltaTime` itself.
 
 Defaults when the field is `-1` (`:28596`): damage 0.1 s, crit 0.2 s, toughness break 0.2 s, kill 0.2 s at scale 0.1. Branch precedence is kill > toughness break > crit > plain damage (`:13672-13721`); a crit value of exactly `0.0` fails the `!= FP.Zero` test and falls through to the damage value. The B/last freeze duration is also subtracted from the victim's stagger, `EnterStiff(hitStrenth, StiffDuration - fP, …)` (`:13724`), so the flinch is not spent inside the freeze.
 
@@ -73,18 +73,18 @@ Precedence means a crit-specific value wins over the plain one, and `-1` resolve
 |---|---|---|---|
 | explicit crit values | Shimiao `XAA` 1130101 / `YAB` 1130102 / `XAC` 1130103 | 0.05 / 0.12 / 0.15 | 0.08 / 0.15 / 0.18 |
 | field `-1` on both | Tilia all lights + both ults, Iris special, Ann dodge, Minova S3 jump-cut, Shimiao skill/ult hits (and her `AC` on X/Y variants) | 0.1 (default) | 0.2 (default) |
-| crit `0.0` | Firenze `Skill2_3` / `Skill2_4` | 0.1 | 0.1 — branch skipped |
+| crit `0.0` | Firenze `Skill2_3` / `Skill2_4` | 0.1 | 0.1 - branch skipped |
 | identical values | everything else, including all 24 Personalize rows: Freesia, Chixia, Coronis, Minova lights, Teresa, Noya, Mistique | unchanged | unchanged |
 
 Toughness-break durations are never different from the damage duration, so that branch never changes the outcome.
 
 ## Freesia (125)
 
-- `Attack_1` / `Attack_2` / `Attack_3` (125100011 / 125100021 / 125100031, flags `0x10001001` = `KnockBack|Stiff|DamageFreezeFrame`): `Personalize`, **A 0.166 s / B 0.266 s**, both at scale 0 — the target loses 16 frames, the player 10, per swing.
+- `Attack_1` / `Attack_2` / `Attack_3` (125100011 / 125100021 / 125100031, flags `0x10001001` = `KnockBack|Stiff|DamageFreezeFrame`): `Personalize`, **A 0.166 s / B 0.266 s**, both at scale 0 - the target loses 16 frames, the player 10, per swing.
 - `Attack_4`, `Attack_5`, `Attack_Rage_1`, `Attack_Rage_2` (flags `0x1001`): no freeze bit, so their `FreezeFrameWhenDamage = 0.166` and `b = 0.266` are dead data; they only stagger and knock back.
 - `Attack_Rage_3`: 125100081 flags `0x10001002` → `0.166 / 0.266`; 125100082 and 125100084 flags `0x10001000` → `0.05 / 0.15`.
 - `Dodge_Rage` 125200001 flags `0x10001001`, `_freezeFrameType = Global`, value `-1` → 0.1 s through `LockStepManager.globalTimeScale`; the only `Global` freeze on the roster.
-- Ultimate (125400001-3, flags `0x1002` / `0x1000`): no freeze. Its impact comes from the clip's type-10 `FrozenTime` event instead, which is a different mechanism — see `ult_animations.md`.
+- Ultimate (125400001-3, flags `0x1002` / `0x1000`): no freeze. Its impact comes from the clip's type-10 `FrozenTime` event instead, which is a different mechanism - see `ult_animations.md`.
 - Crit is irrelevant for her: the Personalize crit values equal the damage values.
 
 ## Re-deriving the table

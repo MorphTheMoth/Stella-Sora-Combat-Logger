@@ -111,10 +111,10 @@ export const uiState = {
 
 // Subscriber hooks registered by UI modules (wired in main.js)
 const hooks = {
-    onImmediateChange: null,  // () => void — paint Record, FormulaBar, Effects, CharList, visible VL
+    onImmediateChange: null,  // () => void - paint Record, FormulaBar, Effects, CharList, visible VL
     onTotalsUpdated: null,    // (totals) => void
     onDeltasUpdated: null,    // (charDeltas) => void
-    onAfterWorkerSync: null,  // (opts) => void — trigger active tab (EI / Emblems / Analytics)
+    onAfterWorkerSync: null,  // (opts) => void - trigger active tab (EI / Emblems / Analytics)
     onUpdatingChange: null,   // (isUpdating) => void
 };
 
@@ -464,7 +464,7 @@ export function applyCalcMutation(changedKeys = null, opts = {}) {
     bumpLevelState(ctx);
     dcRefreshDiscOverrides(ctx);
     // Keep collectedCache warm across level/toggle edits (unique effect list only
-    // changes on refilter or emblem restamp — avoids synchronous O(hits) scan!).
+    // changes on refilter or emblem restamp - avoids synchronous O(hits) scan!).
 
     if (opts.hideDeltas) hideCharDeltas();
     syncStateToWorker(changedKeys);
@@ -1138,7 +1138,7 @@ export function commitRecordEmblemEdit(rec) {
     applyCalcMutation(null, { hideDeltas: true });
 }
 
-// Batched Reset All on Record tab — resets all level edits + emblem edits +
+// Batched Reset All on Record tab - resets all level edits + emblem edits +
 // disabled talents in ONE single restamp/worker sync/recalc (fixes 3x recalc bug!).
 export function resetAllRecordEdits(rec, restoreGemsFn, reenableTalentsFn) {
     let touchedLevels = false;

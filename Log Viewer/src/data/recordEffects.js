@@ -90,7 +90,7 @@ export function emblemEntryLabel(line, entry) {
     if (!entry) return '';
     if (line && (line.kinds === 7 || line.kinds === 99)) return `+${entry.value}`;
     const v = entry.value;
-    if (v == null || !Number.isFinite(v)) return '—';
+    if (v == null || !Number.isFinite(v)) return '-';
     if (Math.abs(v) < 1) {
         const pct = v * 100;
         return `${Math.abs(pct) < 10 ? +pct.toFixed(2) : +pct.toFixed(1)}%`;

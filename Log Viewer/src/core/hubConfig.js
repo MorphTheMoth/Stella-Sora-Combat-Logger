@@ -1,0 +1,282 @@
+// ─── core/hubConfig.js ────────────────────────────────────────────────────────
+// Central configuration and API client for the Stella Sora Log Hub.
+// When running locally (via log_viewer.exe / log_viewer_linux), requests go to
+// DEFAULT_HUB_URL (the Raspberry Pi on LAN; swap to your public URL later).
+// When served directly by the Pi Hub server, it automatically uses same-origin.
+
+export const DEFAULT_HUB_URL = 'https://hub.morphina.moe';
+
+const LS_AUTHOR_KEY = 'ss_hub_author';
+const LS_TOKENS_KEY = 'ss_hub_delete_tokens';
+
+let _isHosted = false;
+let _hubBaseUrl = DEFAULT_HUB_URL;
+let _maxUploadBytes = 10 * 1024 * 1024;
+let _backupQueue = Promise.resolve();
+
+export function isHostedHub() { return _isHosted; }
+export function getHubBaseUrl() { return _hubBaseUrl; }
+export function getMaxUploadBytes() { return _maxUploadBytes; }
+
+export function getShareableUrl(log) {
+    const reference = typeof log === 'string' ? log : (log.slug || log.id);
+    return `${_hubBaseUrl}/log/${encodeURIComponent(reference)}`;
+}
+
+export function getSavedAuthor() {
+    try { return localStorage.getItem(LS_AUTHOR_KEY) || ''; } catch { return ''; }
+}
+
+export function setSavedAuthor(name) {
+    try { localStorage.setItem(LS_AUTHOR_KEY, String(name || '').trim()); } catch {}
+}
+
+export function getDeleteTokens() {
+    try {
+        const raw = localStorage.getItem(LS_TOKENS_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        return (parsed && typeof parsed === 'object') ? parsed : {};
+    } catch {
+        return {};
+    }
+}
+
+export function getDeleteToken(logId) {
+    return getDeleteTokens()[logId] || null;
+}
+
+export function saveDeleteToken(logId, token) {
+    if (!logId || !token) return false;
+    try {
+        const map = getDeleteTokens();
+        map[logId] = token;
+        localStorage.setItem(LS_TOKENS_KEY, JSON.stringify(map));
+        return true;
+    } catch { return false; }
+}
+
+export function removeDeleteToken(logId) {
+    try {
+        const map = getDeleteTokens();
+        delete map[logId];
+        localStorage.setItem(LS_TOKENS_KEY, JSON.stringify(map));
+    } catch {}
+}
+
+export function exportDeleteTokensHash() {
+    const map = getDeleteTokens();
+    const keys = Object.keys(map);
+    if (!keys.length) return '';
+    try {
+        const json = JSON.stringify(map);
+        const bytes = new TextEncoder().encode(json);
+        let bin = '';
+        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+        const b64 = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        return `#tokens=${b64}`;
+    } catch {
+        return '';
+    }
+}
+
+export function importDeleteTokensFromHash() {
+    try {
+        const h = window.location.hash || '';
+        const m = /^#tokens=([A-Za-z0-9\-_]+)/.exec(h);
+        if (!m) return 0;
+        let b64 = m[1].replace(/-/g, '+').replace(/_/g, '/');
+        while (b64.length % 4) b64 += '=';
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const incoming = JSON.parse(new TextDecoder().decode(bytes));
+        let added = 0;
+        if (incoming && typeof incoming === 'object') {
+            const cur = getDeleteTokens();
+            for (const [id, tok] of Object.entries(incoming)) {
+                if (typeof id === 'string' && typeof tok === 'string' && id && tok && cur[id] !== tok) {
+                    cur[id] = tok;
+                    added += 1;
+                }
+            }
+            localStorage.setItem(LS_TOKENS_KEY, JSON.stringify(cur));
+        }
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+        return added;
+    } catch {
+        return 0;
+    }
+}
+
+// The viewer keeps a second copy beside the saved logs folder, independent of
+// browser storage. Serialize writes so uploads cannot overwrite each other's backup.
+function backupToken(id, token) {
+    if (_isHosted) return Promise.resolve(false);
+    const operation = _backupQueue.catch(() => {}).then(async () => {
+        const res = await fetch('/api/hub-tokens', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id, token }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return true;
+    });
+    _backupQueue = operation;
+    return operation;
+}
+
+async function restoreTokenBackup() {
+    try {
+        const res = await fetch('/api/hub-tokens', { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const backup = await res.json();
+        for (const [id, token] of Object.entries(backup)) {
+            if (typeof token === 'string' && !getDeleteToken(id)) saveDeleteToken(id, token);
+        }
+        for (const [id, token] of Object.entries(getDeleteTokens())) {
+            if (backup[id] !== token) await backupToken(id, token);
+        }
+    } catch (err) {
+        console.warn('[hub] Token backup unavailable:', err);
+    }
+}
+
+/**
+ * Probes same-origin `/api/hub/info` to determine whether this page is being
+ * served by the hosted Pi Hub server or by the local C++ log_viewer.
+ */
+export async function detectHubMode() {
+    importDeleteTokensFromHash();
+    if (location.protocol === 'file:') {
+        _isHosted = false;
+        _hubBaseUrl = DEFAULT_HUB_URL;
+        return false;
+    }
+    try {
+        const res = await fetch('/api/hub/info', { cache: 'no-cache' });
+        if (res.ok) {
+            const ct = res.headers.get('Content-Type') || '';
+            if (ct.includes('application/json')) {
+                const data = await res.json();
+                if (data && data.hosted === true) {
+                    _isHosted = true;
+                    _hubBaseUrl = window.location.origin;
+                    if (data.max_upload_bytes) _maxUploadBytes = data.max_upload_bytes;
+                    return true;
+                }
+            }
+        }
+    } catch {
+        // Not hosted on the hub server -> local mode
+    }
+    _isHosted = false;
+    _hubBaseUrl = DEFAULT_HUB_URL;
+    await restoreTokenBackup();
+    return false;
+}
+
+export async function fetchHubMeta() {
+    try {
+        const res = await fetch(`${_hubBaseUrl}/api/hub/meta`, { cache: 'no-cache' });
+        if (!res.ok) return null;
+        return await res.json();
+    } catch {
+        return null;
+    }
+}
+
+export async function fetchHubLogs({ q = '', author = '', sort = 'newest', limit = 100, offset = 0 } = {}) {
+    const params = new URLSearchParams();
+    if (q) params.set('q', q);
+    if (author) params.set('author', author);
+    if (sort) params.set('sort', sort);
+    params.set('limit', String(limit));
+    params.set('offset', String(offset));
+    const res = await fetch(`${_hubBaseUrl}/api/hub/logs?${params.toString()}`, { cache: 'no-cache' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    return data;
+}
+
+export async function fetchAllHubLogs() {
+    const logs = [];
+    const seen = new Set();
+    let offset = 0;
+    for (;;) {
+        const page = await fetchHubLogs({ limit: 200, offset, sort: 'newest' });
+        const batch = Array.isArray(page.logs) ? page.logs : [];
+        for (const log of batch) {
+            if (!seen.has(log.id)) { seen.add(log.id); logs.push(log); }
+        }
+        offset += batch.length;
+        if (!batch.length || offset >= page.total) break;
+    }
+    return { logs };
+}
+
+export async function fetchHubLogMeta(id) {
+    const res = await fetch(`${_hubBaseUrl}/api/hub/logs/${encodeURIComponent(id)}`, { cache: 'no-cache' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    return data;
+}
+
+export async function uploadHubLog({ blob, filename = 'log.sslog.gz', title, author, notes = '', tags = '', charGains = null, emblemGainPct = null }) {
+    const fd = new FormData();
+    fd.append('title', title);
+    fd.append('author', author);
+    if (notes) fd.append('notes', notes);
+    if (tags) fd.append('tags', tags);
+    if (Array.isArray(charGains) && charGains.length) {
+        fd.append('char_gains', JSON.stringify(charGains));
+    }
+    if (Number.isFinite(emblemGainPct)) {
+        fd.append('emblem_gain_pct', String(emblemGainPct));
+    }
+    fd.append('file', blob, filename);
+
+    const res = await fetch(`${_hubBaseUrl}/api/hub/logs`, {
+        method: 'POST',
+        body: fd,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Upload failed (HTTP ${res.status})`);
+    if (data.id && data.delete_token) {
+        const saved = saveDeleteToken(data.id, data.delete_token);
+        let backedUp = false;
+        try { backedUp = await backupToken(data.id, data.delete_token); } catch {}
+        if (!saved || (!_isHosted && !backedUp)) {
+            alert(`Upload succeeded, but its edit/delete token could not be ${!saved ? 'saved in browser storage' : 'backed up beside the saved logs folder'}. Keep this token safe:\n\nLog ID: ${data.id}\nToken: ${data.delete_token}`);
+        }
+    }
+    setSavedAuthor(author);
+    return data;
+}
+
+export async function renameHubLog(id, title, token) {
+    const res = await fetch(`${_hubBaseUrl}/api/hub/logs/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-Delete-Token': token,
+        },
+        body: JSON.stringify({ title }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Rename failed (HTTP ${res.status})`);
+    return data;
+}
+
+export async function deleteHubLog(id, token) {
+    const res = await fetch(`${_hubBaseUrl}/api/hub/logs/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: { 'X-Delete-Token': token },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Delete failed (HTTP ${res.status})`);
+    removeDeleteToken(id);
+    try { await backupToken(id, null); } catch (err) {
+        console.warn('[hub] Could not remove token from backup:', err);
+    }
+    return data;
+}

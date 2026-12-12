@@ -1,6 +1,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <objbase.h>
+#include <shlobj.h>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -70,7 +71,7 @@ static std::unordered_map<uintptr_t, SnapshotEntry> g_WeaponSnapshots;
 //  Snapshot time for GetBothAllInfo (actor hits)
 static std::string g_SnapshotTime;
 
-// Per-room hit snapshot state, cleared on room change — shared with the Lua
+// Per-room hit snapshot state, cleared on room change - shared with the Lua
 // clock's run-start path (LuaClockRunStart in logging.cpp).
 void ResetHitSnapshots() {
     g_HaveHitSnapshot = false;
@@ -80,7 +81,7 @@ void ResetHitSnapshots() {
 // =============================================================================
 //  Boss Blitz floor-enter hook (room-enter signal for the Lua game clock)
 //  AdventureModuleHelper.EnterScoreBossFloor is called from ScoreBossLevel.lua:76
-//  on every Blitz floor entry — first entry and retry — so it works on the first
+//  on every Blitz floor entry - first entry and retry - so it works on the first
 //  combat after game start, before the Lua clock listener has been installed.
 //  Room-enter processing (clock seed + Reset) runs synchronously here, before the
 //  scene load starts, so it precedes the actor-spawn setup logs; the origin
@@ -175,10 +176,10 @@ static inline void CaptureGdc(GameDataController_o* __this) {
 //  A monster's combat model is MonsterSkin[Monster.FAId]: both the preload pass
 //  (AdventureModulePreloadAssetsMrg$$PreloadMonster) and the actual spawn
 //  (AdventureLevelController$$SpawnMonster) read the row's fAId_.  We rewrite
-//  fAId_ in place for the one row the test UI targets — model only, since stats,
+//  fAId_ in place for the one row the test UI targets - model only, since stats,
 //  AI (fCId_) and skills are untouched.
 //  NOTE: this only covers the C# engine path (preload/spawn). Lua UI (boss HP
-//  bar, result/pause screens) reads _G.DataTable via ConfigTable, never GDC —
+//  bar, result/pause screens) reads _G.DataTable via ConfigTable, never GDC -
 //  its mirror patch (__SSL_MONPATCH wrapping ConfigTable.GetData) lives in
 //  kScoreBossSettlePatch in dummy.cpp.
 // =============================================================================
@@ -190,7 +191,7 @@ static std::atomic<int32_t> g_DummySkinId{0};      // MonsterSkin.Id to substitu
 static std::mutex g_DummyOrigMutex;
 static std::unordered_map<int32_t, int32_t> g_DummyOrigFAId;
 
-// Nova.Client.Monster (dump.cs:233375) — one row of the 'Monster' bin table.
+// Nova.Client.Monster (dump.cs:233375) - one row of the 'Monster' bin table.
 // Only id_/fCId_/fAId_ are read; the other fields keep the offsets right.
 struct Nova_Client_Monster_o {
     void* klass;             // 0x00
@@ -222,7 +223,7 @@ void SetDummySkinOverride(int32_t monsterId, int32_t skinId) {
 
 // Rewrite (or restore) fAId_ on the targeted table row. The engine re-reads the
 // row from the GDC dictionary on every preload/spawn, so the value only has to be
-// current by the time the level spawns its monsters — which the pump guarantees
+// current by the time the level spawns its monsters - which the pump guarantees
 // (the dropdown is picked while the formation panel is open, seconds before the
 // entry, and the pump runs during the level load too).
 static void ApplyDummySkin(void* monster) {
@@ -394,7 +395,7 @@ static int64_t __fastcall Hook_CalcNormalDamage(
 }
 
 // =============================================================================
-//  AreaEffectEntity::CopyBattleData — snapshot effects when area snapshots stats
+//  AreaEffectEntity::CopyBattleData - snapshot effects when area snapshots stats
 // =============================================================================
 // Resolve the real stats source: if the actor is a summoned entity, use the
 // summoner instead (ActorHelper.IsUseHitFromSummon).
@@ -411,10 +412,10 @@ static AdventureActor_o* ResolveHitSource(AdventureActor_o* source) {
 }
 
 // Collect the live effect instance IDs registered on `source`'s effectsDict.
-// requireStackAlive=false: deliberately NOT stack-filtered — the snapshot only
+// requireStackAlive=false: deliberately NOT stack-filtered - the snapshot only
 // defines the lookup candidates; per-hit payloads (Hitted*) write into the
 // shared static overlay and their stack may already be popped when an
-// area/weapon calc consumes that overlay — the row gate in BuildEffectListJson
+// area/weapon calc consumes that overlay - the row gate in BuildEffectListJson
 // combines the stack check with the executed-since-last-calc record instead.
 // requireStackAlive=true: only effects with a currently pushed payload.
 static EffectSnapshot CollectEffectIds(AdventureActor_o* source, bool requireStackAlive) {
@@ -460,7 +461,7 @@ static void __fastcall Hook_CopyBattleData(void* areaEntity, bool force, void* m
 }
 
 // =============================================================================
-//  AdventureWeapon::Setup — snapshot effects when weapon copies owner stats
+//  AdventureWeapon::Setup - snapshot effects when weapon copies owner stats
 // =============================================================================
 static void __fastcall Hook_WeaponSetup(AdventureWeapon_o* weapon, LogicEntity_o* owner,
                                          void* pos, void* posY, void* dir, void* target,
@@ -515,7 +516,7 @@ static void __fastcall Hook_SetPlayerSummonSnap(AdventureActor_o* self, Adventur
 {
     // Store minion→player mapping for inherited effect tracking.
     // Snapshot path (summonAttrType=2): the minion's stats come from the
-    // player's battle-start snapshot, so no per-minion capture is stored here —
+    // player's battle-start snapshot, so no per-minion capture is stored here -
     // BuildEffectListJson resolves the player's snapshot via playerId.
     if (self && player) {
         MinionLink link;
@@ -529,7 +530,7 @@ static void __fastcall Hook_SetPlayerSummonSnap(AdventureActor_o* self, Adventur
 }
 
 // =============================================================================
-//  Player snapshot stat capture — shared by the battle-start save hook and the
+//  Player snapshot stat capture - shared by the battle-start save hook and the
 //  live-inherit summon hook (SetPlayerSummonAttrInfo).
 // =============================================================================
 
@@ -801,7 +802,7 @@ static void __fastcall Hook_EffectOnClear(AdventureEffectBase_o* effectBase, Met
 }
 
 // =============================================================================
-//  HittedAdditionalAttriFix::Execute — record that this HITTED effect was applied
+//  HittedAdditionalAttriFix::Execute - record that this HITTED effect was applied
 //  to the per-hit fromAdditionalAttrInfo snapshot for the in-flight hit.
 // =============================================================================
 static void __fastcall Hook_HittedAdditionalAttrFixExecute(AdventureEffectBase_o* effectBase, void* method)
@@ -822,7 +823,7 @@ static void __fastcall Hook_UpdateLogic(void* self, TrueSync_FP_o logicDeltaTime
     g_GameTimeFP.fetch_add(logicDeltaTime.fields._serializedValue, std::memory_order_relaxed);
     PollLuaClock();   // Boss Blitz countdown sync (10 Hz internally throttled)
 
-    // Re-apply gizmo flags every tick — the engine clears them between frames,
+    // Re-apply gizmo flags every tick - the engine clears them between frames,
     // so a one-shot write at DllMain is not enough.
     EnableAllDebugGizmos();
 }
@@ -839,7 +840,7 @@ void* GetDebugHelperInstance() {
         if (g_Cfg.*(g.enabled)) { anyGizmo = true; break; }
     if (!anyGizmo) return nullptr;
 
-    // Rate-limited diagnostics — log the first ~20 attempts and every 300th
+    // Rate-limited diagnostics - log the first ~20 attempts and every 300th
     // after that; the loop retries every logic tick until the level scene is up.
     static int64_t s_attempts = 0;
     s_attempts++;
@@ -874,7 +875,7 @@ static void* __fastcall Hook_SpawnSkill(void* self, int32_t skillId, void* metho
 }
 
 // AdventurePlayerController.AddEnergy(int uniqueAttackId, FP energy, AdventureActor actor, int skillId)
-// Mode::Entry — mirrors Hotfix.decompiled.cs:94251-94267 without mutating game state,
+// Mode::Entry - mirrors Hotfix.decompiled.cs:94251-94267 without mutating game state,
 // stashing the post-dedupe, post-cap energy + SkillEnergyInfo pool state for BuildHitJson.
 static void __fastcall Hook_AddEnergy(
     void* controller, int32_t uniqueAttackId, TrueSync_FP_o energy,
@@ -1233,7 +1234,7 @@ static const hybrid::TargetDesc g_HybridTargets[] = {
 // there are no combat hooks at all (the legacy AOT path no longer exists).
 static bool InstallHybridLayer() {
     if (!hybrid::Detect(g_base)) {
-        log("[init] HybridCLR interpreter not found — this is not a 2.0.0+ build; "
+        log("[init] HybridCLR interpreter not found - this is not a 2.0.0+ build; "
             "no combat hooks installed");
         return false;
     }
@@ -1241,10 +1242,10 @@ static bool InstallHybridLayer() {
     const int count = (int)(sizeof(g_HybridTargets) / sizeof(g_HybridTargets[0]));
     hybrid::InstallAll(g_HybridTargets, count);
     if (hybrid::Active()) {
-        log("[init] hotfix attach layer active — %d combat methods hooked by name", count);
+        log("[init] hotfix attach layer active - %d combat methods hooked by name", count);
         return true;
     }
-    log("[init] hotfix attach layer detected but hotfix_hooks is disabled in the config — "
+    log("[init] hotfix attach layer detected but hotfix_hooks is disabled in the config - "
         "no combat hooks");
     return false;
 }
@@ -1261,9 +1262,49 @@ bool InstallHook(uintptr_t target, void* hook, void** original, const char* name
     return true;
 }
 
-static DWORD WINAPI InitThread(LPVOID) {
+// Record where this DLL was loaded from, not a version number that would go
+// stale when the file is replaced before the next game launch.
+static void RecordDllPath(HMODULE module) {
+    HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+    if (ntdll && GetProcAddress(ntdll, "wine_get_version")) return;
+    wchar_t path[32768];
+    DWORD len = GetModuleFileNameW(module, path, static_cast<DWORD>(sizeof(path) / sizeof(path[0])));
+    if (!len || len >= sizeof(path) / sizeof(path[0])) return;
+    int utf8Len = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, path, len, nullptr, 0, nullptr, nullptr);
+    if (!utf8Len) return;
+    std::string utf8Path(utf8Len, '\0');
+    WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, path, len, &utf8Path[0], utf8Len, nullptr, nullptr);
+    json record = {{"path_windows", utf8Path},
+#ifdef WINHTTP_PROXY
+                   {"asset", "stellaCombatLogger-Linux.dll"}
+#else
+                   {"asset", "stellaCombatLogger.dll"}
+#endif
+    };
+    std::string body;
+    try { body = record.dump(); } catch (...) { return; }
+    auto writeRecord = [&](const std::wstring& filename) {
+        std::wstring temp = filename + L"." + std::to_wstring(GetCurrentProcessId()) + L".tmp";
+        HANDLE file = CreateFileW(temp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (file == INVALID_HANDLE_VALUE) return;
+        DWORD written = 0;
+        bool ok = WriteFile(file, body.data(), static_cast<DWORD>(body.size()), &written, nullptr) && written == body.size();
+        CloseHandle(file);
+        if (!ok || !MoveFileExW(temp.c_str(), filename.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+            DeleteFileW(temp.c_str());
+    };
+    wchar_t appdata[MAX_PATH];
+    if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_LOCAL_APPDATA, nullptr, 0, appdata))) {
+        std::wstring dir = std::wstring(appdata) + L"\\Stella Sora Combat Logger";
+        CreateDirectoryW(dir.c_str(), nullptr);
+        writeRecord(dir + L"\\logger-dll-path.json");
+    }
+}
+
+static DWORD WINAPI InitThread(LPVOID module) {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     InitializeLogger();
+    RecordDllPath(static_cast<HMODULE>(module));
     if (!g_Log) { CoUninitialize(); return 1; }
 
     std::string logDir = GetLocalAppDataPath() + "\\Stella Sora Combat Logger";
@@ -1299,7 +1340,7 @@ static DWORD WINAPI InitThread(LPVOID) {
 BOOL APIENTRY DllMain(HMODULE hInst, DWORD reason, LPVOID reserved) {
     if (reason == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(hInst);
-        HANDLE h = CreateThread(nullptr, 0, InitThread, nullptr, 0, nullptr);
+        HANDLE h = CreateThread(nullptr, 0, InitThread, hInst, 0, nullptr);
         if (h) CloseHandle(h);
     }
     else if (reason == DLL_PROCESS_DETACH) {
