@@ -418,12 +418,14 @@ function isHubPageOpen() {
     return _hubPageOpen;
 }
 
-function openHubPage({ skipFetch = false } = {}) {
+function openHubPage({ skipFetch = false, historyMode = 'push' } = {}) {
     _hubPageOpen = true;
     document.body.classList.add('hub-page-open');
     document.getElementById('hubPage')?.classList.remove('hidden');
     if (isHostedHub()) {
-        try { history.replaceState(null, '', '/'); } catch {}
+        if (historyMode !== 'none' && location.pathname !== '/') {
+            try { history[historyMode === 'replace' ? 'replaceState' : 'pushState'](null, '', '/'); } catch {}
+        }
         document.title = 'Mog Hub';
     }
     syncHubHostedUi({ canReturnToViewer: !isHostedHub() || Boolean(getCurrentHubLog()) });
@@ -472,7 +474,7 @@ function updateSaveEditsButton() {
     btn.classList.toggle('hidden', !changed);
 }
 
-async function openHubLog(meta) {
+async function openHubLog(meta, { historyMode = 'push' } = {}) {
     const fileUrl = `${getHubBaseUrl()}/api/hub/logs/${encodeURIComponent(meta.id)}/file`;
     const loading = loadHubLog(meta, fileUrl);
     closeHubPage();
@@ -497,7 +499,10 @@ async function openHubLog(meta) {
         }
         updateSaveEditsButton();
         if (isHostedHub()) {
-            try { history.replaceState(null, '', new URL(getShareableUrl(meta)).pathname); } catch {}
+            const path = new URL(getShareableUrl(meta)).pathname;
+            if (historyMode !== 'none' && location.pathname !== path) {
+                try { history[historyMode === 'replace' ? 'replaceState' : 'pushState'](null, '', path); } catch {}
+            }
             document.title = `${meta.title} - Mog Hub`;
         }
         switchTab('effectimpact');
@@ -698,7 +703,17 @@ async function bootstrap() {
             renderRecordTab();
             return recOpenBuilder(targetWindow);
         },
-        onBackToViewer: closeHubPage,
+        onBackToViewer: () => {
+            const meta = getCurrentHubLog();
+            if (isHostedHub() && meta) {
+                closeHubPage();
+                const path = new URL(getShareableUrl(meta)).pathname;
+                if (location.pathname !== path) history.pushState(null, '', path);
+                document.title = `${meta.title} - Mog Hub`;
+            } else {
+                closeHubPage();
+            }
+        },
         onShareLocal: () => {
             openShareModal({
                 savedLogName: getCurrentSavedLog(),
@@ -754,7 +769,7 @@ async function bootstrap() {
         if (deepLinkMatch) {
             try {
                 const meta = await fetchHubLogMeta(deepLinkMatch[1]);
-                await openHubLog(meta);
+                await openHubLog(meta, { historyMode: 'replace' });
             } catch (err) {
                 console.error('[main] Failed to load deep-linked hub log:', err);
                 alert('Shared log not found: ' + (err?.message || deepLinkMatch[1]));
@@ -764,6 +779,20 @@ async function bootstrap() {
             // Re-render hub list only if lightweight hub meta wasn't already seeded
             if (!isHubMetaSeeded()) renderHubList();
         }
+        window.addEventListener('popstate', async () => {
+            const match = location.pathname.match(/^\/log\/([A-Za-z0-9_-]+)\/?$/);
+            if (!match) {
+                openHubPage({ historyMode: 'none' });
+                return;
+            }
+            try {
+                const meta = await fetchHubLogMeta(match[1]);
+                await openHubLog(meta, { historyMode: 'none' });
+            } catch (err) {
+                console.error('[main] Failed to load history-linked hub log:', err);
+                openHubPage({ historyMode: 'none' });
+            }
+        });
     } else {
         const savedList = await loadSavedLogsList();
         if (savedList?.uncompressed?.length > 0) {

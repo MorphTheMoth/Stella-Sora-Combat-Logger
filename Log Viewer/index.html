@@ -16,6 +16,9 @@
 <body>
 <script>
     if (location.protocol !== 'file:' && location.hostname !== '127.0.0.1' && location.hostname !== 'localhost') {
+        const favicon = document.querySelector('link[rel="icon"]');
+        favicon.type = 'image/webp';
+        favicon.href = '/src/mog-hub-favicon.webp';
         document.body.classList.add('hub-hosted');
         if (!/^\/log\/[A-Za-z0-9_-]+\/?$/.test(location.pathname)) {
             document.body.classList.add('hub-page-open');

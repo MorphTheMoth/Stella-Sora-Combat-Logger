@@ -335,7 +335,18 @@ export function initHubTab(hooks = {}) {
         renderHubList();
     });
 
-    page.querySelector('#hubContent').addEventListener('click', async e => {
+    const hubContent = page.querySelector('#hubContent');
+    hubContent.addEventListener('auxclick', e => {
+        if (e.button !== 1 || e.target.closest('button, a, input, [data-pick-author], [data-hub-action]')) return;
+        const row = e.target.closest('.hub-row[data-log-id]');
+        if (!row) return;
+        const meta = _logs.find(l => l.id === row.dataset.logId);
+        if (!meta) return;
+        e.preventDefault();
+        window.open(getShareableUrl(meta), '_blank', 'noopener');
+    });
+
+    hubContent.addEventListener('click', async e => {
         const authorLink = e.target.closest('[data-pick-author]');
         if (authorLink) {
             _selectedAuthor = authorLink.dataset.pickAuthor || '';
