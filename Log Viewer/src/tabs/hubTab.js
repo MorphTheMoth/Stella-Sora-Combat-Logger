@@ -38,6 +38,8 @@ let _hooks = {
 
 let _logs = [];
 let _loading = false;
+let _refreshInFlight = null;
+let _pollTimer = null;
 let _hasLoadedLogs = false;
 let _searchQuery = '';
 let _sortBy = 'newest';
@@ -246,6 +248,7 @@ export function initHubTab(hooks = {}) {
                         <option value="damage">Highest Damage</option>
                         <option value="oldest">Oldest</option>
                     </select>
+                    <button type="button" id="hubRefreshBtn" class="hub-top-btn" title="Refresh logs">Refresh</button>
                     <button type="button" id="hubOpenWebBtn" class="hub-top-btn local-only" title="Open Mog Hub in browser and sync your edit/delete tokens">Web Hub</button>
                 </div>
             </div>
@@ -258,6 +261,23 @@ export function initHubTab(hooks = {}) {
     const backBtn = page.querySelector('#hubBackBtn');
     const searchInput = page.querySelector('#hubSearchInput');
     const sortSelect = page.querySelector('#hubSortSelect');
+    const refreshBtn = page.querySelector('#hubRefreshBtn');
+
+    refreshBtn.addEventListener('click', async () => {
+        refreshBtn.disabled = true;
+        refreshBtn.textContent = 'Refreshing…';
+        const ok = await refreshHubLogs();
+        refreshBtn.textContent = ok ? 'Refresh' : 'Retry';
+        refreshBtn.title = ok ? 'Refresh logs' : 'Refresh failed; try again';
+        refreshBtn.disabled = false;
+    });
+
+    if (_pollTimer !== null) clearInterval(_pollTimer);
+    _pollTimer = setInterval(() => {
+        if (document.hidden || page.classList.contains('hidden') || _loading
+            || page.querySelector('.hub-title-input')) return;
+        refreshHubLogs();
+    }, 30_000);
 
     backBtn.addEventListener('click', () => {
         if (typeof _hooks.onBackToViewer === 'function') _hooks.onBackToViewer();
@@ -457,8 +477,19 @@ export function syncHubHostedUi({ canReturnToViewer } = {}) {
 }
 
 export async function refreshHubLogs() {
+    while (_refreshInFlight) await _refreshInFlight;
+    const request = refreshHubLogsNow();
+    _refreshInFlight = request;
+    try {
+        return await request;
+    } finally {
+        if (_refreshInFlight === request) _refreshInFlight = null;
+    }
+}
+
+async function refreshHubLogsNow() {
     const contentEl = document.getElementById('hubContent');
-    if (!contentEl) return;
+    if (!contentEl) return false;
 
     syncHubHostedUi();
     _loading = true;
@@ -471,6 +502,10 @@ export async function refreshHubLogs() {
             fetchAllHubLogs(),
             charMeta.size === 0 ? fetchHubMeta() : Promise.resolve(null),
         ]);
+        if (document.querySelector('#hubPage .hub-title-input')) {
+            _loading = false;
+            return true;
+        }
         if (meta) seedHubMeta(meta);
         const nextLogs = Array.isArray(data.logs) ? data.logs : [];
         const changed = !_hasLoadedLogs || Boolean(meta) || JSON.stringify(nextLogs) !== JSON.stringify(_logs);
@@ -488,6 +523,7 @@ export async function refreshHubLogs() {
         _hasLoadedLogs = true;
         _loading = false;
         if (changed) renderHubList();
+        return true;
     } catch (err) {
         _loading = false;
         if (!_hasLoadedLogs) {
@@ -499,6 +535,7 @@ export async function refreshHubLogs() {
         } else {
             console.warn('[hub] Could not refresh shared logs:', err);
         }
+        return false;
     }
 }
 

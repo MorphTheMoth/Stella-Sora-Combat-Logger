@@ -446,7 +446,6 @@ function updateHubBanner(meta) {
 
 async function openHubLog(meta) {
     const fileUrl = `${getHubBaseUrl()}/api/hub/logs/${encodeURIComponent(meta.id)}/file`;
-    document.body.classList.add('hub-log-loading');
     const loading = loadHubLog(meta, fileUrl);
     closeHubPage();
     try {
@@ -461,8 +460,6 @@ async function openHubLog(meta) {
         if (!isHostedHub()) await onSavedLogChange();
         openHubPage();
         alert(`Could not open "${meta.title}": ${err?.message || 'Unknown error'}`);
-    } finally {
-        document.body.classList.remove('hub-log-loading');
     }
 }
 

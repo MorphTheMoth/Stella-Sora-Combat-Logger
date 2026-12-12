@@ -132,6 +132,12 @@ export function openShareModal({ savedLogName = null, onSaveLive = null, onUploa
     backdrop.addEventListener('click', e => {
         if (e.target === backdrop) close();
     });
+    backdrop.addEventListener('keydown', e => {
+        if (e.key === 'Enter' && !e.isComposing && e.target.tagName === 'INPUT') {
+            e.preventDefault();
+            submitBtn.click();
+        }
+    });
 
     if (saveNameInput) {
         saveNameInput.addEventListener('input', () => {
@@ -217,7 +223,7 @@ export function openShareModal({ savedLogName = null, onSaveLive = null, onUploa
                 ? rawGains.emblemGainPct
                 : null;
             setStatus(`Uploading (${formatBytes(blob.size)})…`);
-            const result = await uploadHubLog({ blob, filename: `${targetSavedName}.sslog.gz`, title, author, charGains, emblemGainPct });
+            const result = await uploadHubLog({ blob, filename: `${targetSavedName}.sslog.gz`, title, author, charGains, emblemGainPct, discGains: rawGains?.discGains, totalDamage: rawGains?.totalDamage });
             busy = false;
             close();
             if (typeof onUploaded === 'function') {
@@ -407,7 +413,7 @@ export async function openMassShareModal({ onUploaded = null } = {}) {
                         : null;
                     if (stateEl) stateEl.textContent = 'Uploading…';
                     setStatus(`Uploading ${i + 1} / ${queue.length}: ${item.title}…`);
-                    await uploadHubLog({ blob, filename: item.filename, title: item.title, author, charGains, emblemGainPct });
+                    await uploadHubLog({ blob, filename: item.filename, title: item.title, author, charGains, emblemGainPct, discGains: gains?.discGains, totalDamage: gains?.totalDamage });
                     okCount += 1;
                     if (stateEl) {
                         stateEl.textContent = 'Uploaded';

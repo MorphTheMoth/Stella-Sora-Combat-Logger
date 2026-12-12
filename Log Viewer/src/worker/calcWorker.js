@@ -5,7 +5,7 @@
 // rendering (zero duplicated math, zero chunked-yield boilerplate).
 
 import { parseTimeToMs, isPlayerHit } from '../core/utils.js';
-import { hydrateTablesFromWorker } from '../data/tables.js';
+import { hydrateTablesFromWorker, resolveRecordDiscName } from '../data/tables.js';
 import {
     getOriginRecord,
     setOriginRecord,
@@ -21,7 +21,7 @@ import {
     applyCalcStateSnapshot,
     invalidateRecordSig,
 } from '../engine/state.js';
-import { dcEnsureHitLevels } from '../engine/levelTables.js';
+import { dcEnsureHitLevels, dcRebuildDiscLevels, dcDiscLevelInfo } from '../engine/levelTables.js';
 import { dcCollectAttrFixEffects, dcHitCharName } from '../engine/damage.js';
 import { createSharedBaselineCache } from '../engine/analytic.js';
 import {
@@ -568,16 +568,24 @@ function handleMessage(type, payload) {
             const uploadHitCache = createHitCalcCache();
             const uploadSharedBase = createSharedBaselineCache();
             dcEnsureHitLevels(uploadCtx, hits);
+            dcRebuildDiscLevels(uploadCtx);
+            const totalDamage = computeTotalsPass(uploadCtx, hits, uploadHitCache, parseTimeToMs).totalCalc;
             const collectedEffects = dcCollectAttrFixEffects(uploadCtx, hits);
             const charList = dcPlayerCharNames(hits);
             const hasEmblems = collectedEffects.some(ef => typeof ef.source === 'string' && ef.source.endsWith(' Emblems'));
+            const mainDiscs = (uploadCtx.originRecord?.discStats || []).slice(0, 3)
+                .map(d => ({ id: Number(d.id), name: resolveRecordDiscName(d.id) }))
+                .filter(d => Number.isSafeInteger(d.id) && d.id > 0);
+            const discSpecs = mainDiscs.map(d => ({
+                kind: 'group', groupKey: `disc:${d.name}`, label: `disc:${d.id}`,
+            }));
             const res = computeCharDeltas(uploadCtx, hits, uploadHitCache, uploadSharedBase, collectedEffects, {
                 charList,
                 charEffectKeysMap: new Map(),
                 groupEffectKeysMap: new Map(),
                 potsMaxState: { active: false, prev: new Map() },
                 potsAllState: { active: false, prev: new Map() },
-                quickToggleSpecs: hasEmblems ? [{ kind: 'group', groupKey: 'emblems', label: 'emblems' }] : [],
+                quickToggleSpecs: [...discSpecs, ...(hasEmblems ? [{ kind: 'group', groupKey: 'emblems', label: 'emblems' }] : [])],
             });
             if (!res || !res.deltas) return null;
             const out = [];
@@ -598,7 +606,18 @@ function handleMessage(type, payload) {
                     if (Number.isFinite(g)) emblemGainPct = Math.round(g * 10) / 10;
                 }
             }
-            return { charGains: out.length ? out : null, emblemGainPct };
+            const discGains = mainDiscs.flatMap((d, index) => {
+                const delta = res.quick?.[`disc:${d.id}`];
+                const denom = res.baseTotal - delta;
+                const gain_pct = ((res.baseTotal / denom) - 1) * 100;
+                const info = dcDiscLevelInfo(uploadCtx, index);
+                return Number.isFinite(delta) && denom > 0 && Number.isFinite(gain_pct)
+                    ? [{ id: d.id, gain_pct: Math.round(gain_pct * 10) / 10,
+                        copies: info?.copiesRec ?? null,
+                        harmony1: info?.harmony?.[0]?.rec ?? null,
+                        harmony2: info?.harmony?.[1]?.rec ?? null }] : [];
+            });
+            return { charGains: out.length ? out : null, emblemGainPct, discGains, totalDamage };
         }
 
         case 'COMPUTE_EMBLEM_GAIN': {

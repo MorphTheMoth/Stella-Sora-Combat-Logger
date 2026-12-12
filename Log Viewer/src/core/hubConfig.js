@@ -221,7 +221,7 @@ export async function fetchHubLogMeta(id) {
     return data;
 }
 
-export async function uploadHubLog({ blob, filename = 'log.sslog.gz', title, author, notes = '', tags = '', charGains = null, emblemGainPct = null }) {
+export async function uploadHubLog({ blob, filename = 'log.sslog.gz', title, author, notes = '', tags = '', charGains = null, emblemGainPct = null, discGains = null, totalDamage = null }) {
     const fd = new FormData();
     fd.append('title', title);
     fd.append('author', author);
@@ -232,6 +232,12 @@ export async function uploadHubLog({ blob, filename = 'log.sslog.gz', title, aut
     }
     if (Number.isFinite(emblemGainPct)) {
         fd.append('emblem_gain_pct', String(emblemGainPct));
+    }
+    if (Array.isArray(discGains) && discGains.length) {
+        fd.append('disc_gains', JSON.stringify(discGains));
+    }
+    if (Number.isFinite(totalDamage) && totalDamage >= 0) {
+        fd.append('calculated_total_damage', String(totalDamage));
     }
     fd.append('file', blob, filename);
 
