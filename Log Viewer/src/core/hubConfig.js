@@ -8,6 +8,8 @@ export const DEFAULT_HUB_URL = 'https://hub.morphina.moe';
 
 const LS_AUTHOR_KEY = 'ss_hub_author';
 const LS_TOKENS_KEY = 'ss_hub_delete_tokens';
+const OWNER_KEY = '__hub_owner_token__';
+let _ownedIds = new Set();
 
 let _isHosted = false;
 let _hubBaseUrl = DEFAULT_HUB_URL;
@@ -42,7 +44,8 @@ export function getDeleteTokens() {
 }
 
 export function getDeleteToken(logId) {
-    return getDeleteTokens()[logId] || null;
+    const tokens = getDeleteTokens();
+    return (_ownedIds.has(logId) ? tokens[OWNER_KEY] : null) || tokens[logId] || null;
 }
 
 export function saveDeleteToken(logId, token) {
@@ -95,6 +98,10 @@ export function importDeleteTokensFromHash() {
             const cur = getDeleteTokens();
             for (const [id, tok] of Object.entries(incoming)) {
                 if (typeof id === 'string' && typeof tok === 'string' && id && tok && cur[id] !== tok) {
+                    if (id === OWNER_KEY && cur[id]) {
+                        alert('This browser already has a different Mog Hub ownership key. Its existing key was kept.');
+                        continue;
+                    }
                     cur[id] = tok;
                     added += 1;
                 }
@@ -131,7 +138,7 @@ async function restoreTokenBackup() {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const backup = await res.json();
         for (const [id, token] of Object.entries(backup)) {
-            if (typeof token === 'string' && !getDeleteToken(id)) saveDeleteToken(id, token);
+            if (typeof token === 'string' && !getDeleteTokens()[id]) saveDeleteToken(id, token);
         }
         for (const [id, token] of Object.entries(getDeleteTokens())) {
             if (backup[id] !== token) await backupToken(id, token);
@@ -139,6 +146,64 @@ async function restoreTokenBackup() {
     } catch (err) {
         console.warn('[hub] Token backup unavailable:', err);
     }
+}
+
+async function ensureOwnerToken() {
+    let token = getDeleteTokens()[OWNER_KEY];
+    if (token) return token;
+    const bytes = new Uint8Array(32);
+    crypto.getRandomValues(bytes);
+    token = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+    if (!saveDeleteToken(OWNER_KEY, token)) throw new Error('Could not save your Mog Hub ownership key.');
+    if (!_isHosted) {
+        try { await backupToken(OWNER_KEY, token); }
+        catch (err) { console.warn('[hub] Could not back up ownership key:', err); }
+    }
+    return token;
+}
+
+async function syncOwnedLogs() {
+    const tokens = getDeleteTokens();
+    const legacy = Object.entries(tokens).filter(([id]) => id !== OWNER_KEY);
+    if (!tokens[OWNER_KEY] && !legacy.length) return;
+    const token = await ensureOwnerToken();
+    let canMigrate = true;
+    if (!_isHosted) {
+        try { await backupToken(OWNER_KEY, token); }
+        catch (err) {
+            canMigrate = false;
+            console.warn('[hub] Keeping legacy tokens because ownership key backup failed:', err);
+        }
+    }
+    for (const [id, old] of canMigrate ? legacy : []) {
+        try {
+            const res = await fetch(`${_hubBaseUrl}/api/hub/logs/${encodeURIComponent(id)}/owner`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json', 'X-Delete-Token': old },
+                body: JSON.stringify({ owner_token: token }),
+            });
+            if (res.ok) {
+                removeDeleteToken(id);
+                try { await backupToken(id, null); } catch {}
+            }
+        } catch (err) { console.warn('[hub] Could not migrate log ownership:', err); }
+    }
+    try {
+        const res = await fetch(`${_hubBaseUrl}/api/hub/owned`, {
+            headers: { 'X-Delete-Token': token }, cache: 'no-store',
+        });
+        if (res.ok) {
+            const data = await res.json();
+            if (Array.isArray(data.ids)) {
+                _ownedIds = new Set(data.ids);
+                for (const [id] of canMigrate ? legacy : []) {
+                    if (!_ownedIds.has(id)) continue;
+                    removeDeleteToken(id);
+                    try { await backupToken(id, null); } catch {}
+                }
+            }
+        }
+    } catch (err) { console.warn('[hub] Could not sync log ownership:', err); }
 }
 
 /**
@@ -162,6 +227,7 @@ export async function detectHubMode() {
                     _isHosted = true;
                     _hubBaseUrl = window.location.origin;
                     if (data.max_upload_bytes) _maxUploadBytes = data.max_upload_bytes;
+                    await syncOwnedLogs();
                     return true;
                 }
             }
@@ -172,6 +238,7 @@ export async function detectHubMode() {
     _isHosted = false;
     _hubBaseUrl = DEFAULT_HUB_URL;
     await restoreTokenBackup();
+    await syncOwnedLogs();
     return false;
 }
 
@@ -186,6 +253,7 @@ export async function fetchHubMeta() {
 }
 
 export async function fetchHubLogs({ q = '', author = '', sort = 'newest', limit = 100, offset = 0 } = {}) {
+    if (offset === 0) await syncOwnedLogs();
     const params = new URLSearchParams();
     if (q) params.set('q', q);
     if (author) params.set('author', author);
@@ -222,6 +290,7 @@ export async function fetchHubLogMeta(id) {
 }
 
 export async function uploadHubLog({ blob, filename = 'log.sslog.gz', title, author, notes = '', tags = '', charGains = null, emblemGainPct = null, discGains = null, totalDamage = null, recordEdits = null }) {
+    const ownerToken = await ensureOwnerToken();
     const fd = new FormData();
     fd.append('title', title);
     fd.append('author', author);
@@ -244,11 +313,14 @@ export async function uploadHubLog({ blob, filename = 'log.sslog.gz', title, aut
 
     const res = await fetch(`${_hubBaseUrl}/api/hub/logs`, {
         method: 'POST',
+        headers: { 'X-Delete-Token': ownerToken },
         body: fd,
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `Upload failed (HTTP ${res.status})`);
-    if (data.id && data.delete_token) {
+    if (data.id && data.delete_token === ownerToken) {
+        _ownedIds.add(data.id);
+    } else if (data.id && data.delete_token) {
         const saved = saveDeleteToken(data.id, data.delete_token);
         let backedUp = false;
         try { backedUp = await backupToken(data.id, data.delete_token); } catch {}
@@ -299,6 +371,7 @@ export async function deleteHubLog(id, token) {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `Delete failed (HTTP ${res.status})`);
     removeDeleteToken(id);
+    _ownedIds.delete(id);
     try { await backupToken(id, null); } catch (err) {
         console.warn('[hub] Could not remove token from backup:', err);
     }
