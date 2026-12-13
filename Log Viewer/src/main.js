@@ -503,7 +503,6 @@ async function openHubLog(meta, { historyMode = 'push' } = {}) {
             if (historyMode !== 'none' && location.pathname !== path) {
                 try { history[historyMode === 'replace' ? 'replaceState' : 'pushState'](null, '', path); } catch {}
             }
-            document.title = `${meta.title} - Mog Hub`;
         }
         switchTab('effectimpact');
         return true;
@@ -709,7 +708,6 @@ async function bootstrap() {
                 closeHubPage();
                 const path = new URL(getShareableUrl(meta)).pathname;
                 if (location.pathname !== path) history.pushState(null, '', path);
-                document.title = `${meta.title} - Mog Hub`;
             } else {
                 closeHubPage();
             }

@@ -20,9 +20,9 @@
         favicon.type = 'image/webp';
         favicon.href = '/src/mog-hub-favicon.webp';
         document.body.classList.add('hub-hosted');
+        document.title = 'Mog Hub';
         if (!/^\/log\/[A-Za-z0-9_-]+\/?$/.test(location.pathname)) {
             document.body.classList.add('hub-page-open');
-            document.title = 'Mog Hub';
         }
     }
 </script>

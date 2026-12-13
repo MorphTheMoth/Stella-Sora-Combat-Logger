@@ -351,8 +351,15 @@ body.hub-page-open #quickSwap {
     flex-shrink: 0;
     vertical-align: middle;
 }
-#openHubPageBtn .mog-hub-icon {
-    margin-right: 5px;
+#openHubPageBtn,
+#hubBackBtn {
+    min-height: 32px;
+}
+#openHubPageBtn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
 }
 .hub-view-title {
     font-size: 14px;
