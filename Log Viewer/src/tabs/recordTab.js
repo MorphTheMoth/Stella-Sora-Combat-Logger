@@ -114,6 +114,10 @@ export function captureSharedRecordEdits() {
     if (build?.change) descriptions.push(`${build.name} ${build.edit - build.change} → ${build.edit}`);
     const snapshot = captureRecordEdits(ctx, rec, talentKeys, descriptions);
     snapshot.talentGroups = talentGroups;
+    snapshot.charPots = (rec.chars || []).map(ch => ({
+        id: `p:${ch.charId}`,
+        count: recPotRows(ch).reduce((sum, row) => sum + Math.max(row.edit - (row.grant || 0), 0), 0),
+    }));
     return snapshot;
 }
 
