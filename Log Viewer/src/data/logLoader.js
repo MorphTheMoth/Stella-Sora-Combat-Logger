@@ -16,12 +16,10 @@ let currentSavedLog = null;
 let currentHubLog = null;
 let currentLogName = 'Live';
 let lastFetchCount = 0;
-let pendingAutoClear = false;
 let serverTotal = Infinity;
 let backlogDone = false;
-let autoClearOnRestart = (() => {
-    try { return localStorage.getItem('autoClearOnRestart') === 'true'; } catch { return false; }
-})();
+let liveRevision = null;
+let legacyResetAfterResync = false;
 
 let _fetching = false;
 let _savedFetchAbort = null;
@@ -64,7 +62,6 @@ export function isBacklogDone() { return backlogDone; }
 export function getCurrentLogName() { return currentLogName; }
 export function getCurrentSavedLog() { return currentSavedLog; }
 export function getCurrentHubLog() { return currentHubLog; }
-export function isAutoClearOn() { return autoClearOnRestart; }
 
 export function clearEventDetailCache() {
     _detailCache.clear();
@@ -102,13 +99,6 @@ export function fetchEventDetail(oi) {
     });
     _detailInFlight.set(oi, p);
     return p;
-}
-
-export function toggleAutoClear() {
-    autoClearOnRestart = !autoClearOnRestart;
-    try { localStorage.setItem('autoClearOnRestart', String(autoClearOnRestart)); } catch {}
-    document.getElementById('autoClearBtn')?.classList.toggle('active', autoClearOnRestart);
-    return autoClearOnRestart;
 }
 
 function resetLoadTiming() {
@@ -161,7 +151,6 @@ export function resetClientState() {
 }
 
 export async function onSavedLogChange() {
-    pendingAutoClear = false;
     const val = document.getElementById('savedLogFilter')?.value || '';
     currentSavedLog = val || null;
     currentHubLog = null;
@@ -177,7 +166,6 @@ export async function saveLogAs(rawName) {
     if (currentHubLog) throw new Error('Return to a local log before saving.');
     const trimmed = String(rawName || '').trim();
     if (!trimmed) return false;
-    pendingAutoClear = false;
     const request = overwrite => fetch('/savelog', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -202,7 +190,6 @@ export async function saveLogAs(rawName) {
 
 export function saveLog({ onShare = null } = {}) {
     if (currentHubLog) return;
-    pendingAutoClear = false;
     openSaveLogModal({
         onSave: (name) => saveLogAs(name),
         onShare,
@@ -210,7 +197,6 @@ export function saveLog({ onShare = null } = {}) {
 }
 
 export async function loadHubLog(meta, fileUrl) {
-    pendingAutoClear = false;
     currentSavedLog = null;
     currentHubLog = meta;
     currentLogName = meta?.title || 'Hub Log';
@@ -494,6 +480,14 @@ async function ingestTextInWorker(text, forceBacklogDone) {
         const wasEmpty = lastFetchCount === 0;
         lastFetchCount += count;
 
+        // TODO: delete at 2026-12-27. Older viewer servers expect this request
+        // after a live reset.
+        if (!currentSavedLog && !currentHubLog && res.hasReset &&
+            (legacyResetAfterResync || (!wasEmpty && backlogDone))) {
+            fetch('/clear', { method: 'POST' }).catch(err => console.error('Legacy clear request failed', err));
+        }
+        legacyResetAfterResync = false;
+
         if (wasEmpty) {
             if (newEvents.length > 0) {
                 for (let i = 0; i < newEvents.length; i++) allEvents.push(newEvents[i]);
@@ -501,15 +495,6 @@ async function ingestTextInWorker(text, forceBacklogDone) {
             }
         } else if (newEvents.length > 0) {
             for (let i = 0; i < newEvents.length; i++) allEvents.push(newEvents[i]);
-            if (backlogDone) {
-                if (autoClearOnRestart && !currentSavedLog && res.hasReset) {
-                    pendingAutoClear = true;
-                } else if (pendingAutoClear && newEvents.length > 0) {
-                    pendingAutoClear = false;
-                    clearLog(true);
-                    return;
-                }
-            }
             if (hooks.onIncrementalBatch) hooks.onIncrementalBatch(newEvents);
         }
 
@@ -532,6 +517,15 @@ async function ingestTextInWorker(text, forceBacklogDone) {
 function handleMeta(data) {
     const t = data && data.total;
     if (t == null) return;
+    if (data.revision != null && liveRevision != null && data.revision !== liveRevision) {
+        legacyResetAfterResync = lastFetchCount > 0;
+        liveRevision = data.revision;
+        resetClientState();
+        stopLiveUpdates();
+        startLiveUpdates();
+        return;
+    }
+    if (data.revision != null) liveRevision = data.revision;
     serverTotal = t;
     if (!backlogDone && _inFlightBatches === 0 && t === lastFetchCount) {
         backlogDone = true;

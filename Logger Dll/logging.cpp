@@ -18,6 +18,7 @@
 #include <atomic>
 #include <memory>
 #include <string>
+#include <io.h>
 
 
 
@@ -1949,8 +1950,25 @@ void BuildResetJson() {
     json j;
     j["Type"] = "Reset";
     j["Time"] = gameTime();
+    // Distinguish even consecutive resets at 00:00 so readers can detect a
+    // truncate-and-rewrite that grows past the previous file size.
+    static std::atomic<uint64_t> resetSeq{0};
+    FILETIME now;
+    GetSystemTimeAsFileTime(&now);
+    j["ResetId"] = std::to_string(((uint64_t)now.dwHighDateTime << 32) | now.dwLowDateTime)
+        + "-" + std::to_string(resetSeq.fetch_add(1, std::memory_order_relaxed));
 
-    logJson(j);
+    int clearError = 0;
+    {
+        std::lock_guard<std::mutex> lk(g_Mutex);
+        if (!g_JsonLog) return;
+        fflush(g_JsonLog);
+        clearError = _chsize_s(_fileno(g_JsonLog), 0);
+        if (!clearError) fseek(g_JsonLog, 0, SEEK_SET);
+        fprintf(g_JsonLog, "%s\n", j.dump().c_str());
+        fflush(g_JsonLog);
+    }
+    if (clearError) log("[ERROR] Failed to clear JSON log on reset (errno=%d)", clearError);
 }
 
 std::mutex g_PlayerSnapshotMutex;

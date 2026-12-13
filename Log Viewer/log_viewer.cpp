@@ -126,8 +126,12 @@ static int ServeBodyWithETag(struct mg_connection* c, struct mg_http_message* hm
     }
     std::string hdr = "Content-Type: " + contentType +
         "\r\nCache-Control: no-cache\r\nETag: " + etag + "\r\n";
-    mg_printf(c, "HTTP/1.1 200 OK\r\n%sContent-Length: %zu\r\n\r\n", hdr.c_str(), body.size());
+    // Mongoose's formatter does not support %zu; construct the length ourselves.
+    std::string response = "HTTP/1.1 200 OK\r\n" + hdr +
+        "Content-Length: " + std::to_string(body.size()) + "\r\n\r\n";
+    mg_send(c, response.data(), response.size());
     mg_send(c, body.data(), body.size());
+    c->is_resp = 0;  // Allow the next request on this keep-alive connection.
     return 200;
 }
 
@@ -757,15 +761,16 @@ struct LineIndex {
     // index then keeps offsets from the previous file and reports a total
     // that no longer matches the bytes. If the head changes, rebuild.
     uint64_t                    head_hash  = 0;
+    size_t                      head_size  = 0;
 };
 
 // FNV-1a over the first 128 bytes (plus the byte count, so a short file is
 // distinguishable from a long one with the same prefix).
-static uint64_t IndexHeadHash(std::ifstream& file) {
+static uint64_t IndexHeadHash(std::ifstream& file, size_t limit = 128) {
     file.clear();
     file.seekg(0, std::ios::beg);
     char buf[128] = {0};
-    file.read(buf, sizeof(buf));
+    file.read(buf, static_cast<std::streamsize>(limit));
     std::streamsize n = file.gcount();
     uint64_t h = 1469598103934665603ULL;
     for (std::streamsize i = 0; i < n; ++i) { h ^= (uint64_t)(unsigned char)buf[i]; h *= 1099511628211ULL; }
@@ -775,6 +780,7 @@ static uint64_t IndexHeadHash(std::ifstream& file) {
 }
 
 static LineIndex g_index;
+static uint64_t g_liveRevision = 0;
 
 // Full scan - only runs once (or after /clear). Holds file_mutex.
 static void RebuildIndex(std::ifstream& file) {
@@ -793,8 +799,10 @@ static void RebuildIndex(std::ifstream& file) {
     file.clear();
     file.seekg(0, std::ios::end);
     g_index.eof_offset = file.tellg();
+    g_index.head_size  = std::min<size_t>(128, static_cast<size_t>(g_index.eof_offset));
     g_index.head_hash  = IndexHeadHash(file);
     g_index.valid = true;
+    ++g_liveRevision;
 }
 
 // Cheap incremental scan - only reads bytes appended since last call. Holds file_mutex.
@@ -813,7 +821,7 @@ static void ExtendIndex(std::ifstream& file) {
     // logger rewrites the log from scratch on a new battle, and the rewrite can
     // land at the old EOF or beyond. The head fingerprint catches that, and a
     // changed head means every offset above is stale.
-    if (g_index.valid && IndexHeadHash(file) != g_index.head_hash) {
+    if (g_index.valid && IndexHeadHash(file, g_index.head_size) != g_index.head_hash) {
         g_index.valid = false;
         g_index.offsets.clear();
         g_index.eof_offset = 0;
@@ -833,6 +841,7 @@ static void ExtendIndex(std::ifstream& file) {
     file.clear();
     file.seekg(0, std::ios::end);
     g_index.eof_offset = file.tellg();
+    g_index.head_size  = std::min<size_t>(128, static_cast<size_t>(g_index.eof_offset));
     g_index.head_hash  = IndexHeadHash(file);
 }
 
@@ -1694,7 +1703,8 @@ static const size_t kSseFrameLines = 1000;
 // client uses it to detect a truncated/cleared server log and to know when the
 // initial backlog has fully arrived.
 static std::string BuildMetaFrame(size_t total) {
-    return "event: meta\ndata: {\"total\":" + std::to_string(total) + "}\n\n";
+    return "event: meta\ndata: {\"total\":" + std::to_string(total)
+        + ",\"revision\":" + std::to_string(g_liveRevision) + "}\n\n";
 }
 
 // Wraps newline-joined raw log lines into one `event: log` SSE message.

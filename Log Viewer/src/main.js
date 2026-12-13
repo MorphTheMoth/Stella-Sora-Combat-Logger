@@ -22,8 +22,6 @@ import { loadCharacterColors } from './data/colorData.js';
 import {
     setLoaderHooks,
     isBacklogDone,
-    isAutoClearOn,
-    toggleAutoClear,
     getCurrentSavedLog,
     getCurrentHubLog,
     loadSavedLogsList,
@@ -561,11 +559,6 @@ function bindStaticDom() {
     });
 
     // Left sidebar controls
-    const autoClearBtn = document.getElementById('autoClearBtn');
-    if (autoClearBtn) {
-        autoClearBtn.classList.toggle('active', isAutoClearOn());
-        autoClearBtn.addEventListener('click', () => toggleAutoClear());
-    }
     document.getElementById('savedLogFilter')?.addEventListener('change', () => onSavedLogChange());
     const openLocalShare = (savedName = getCurrentSavedLog(), savedRecordEdits = null) => {
         openShareModal({
