@@ -344,6 +344,16 @@ body.hub-page-open #quickSwap {
     border-bottom: 1px solid #333;
     flex-shrink: 0;
 }
+.mog-hub-icon {
+    width: 20px;
+    height: 20px;
+    object-fit: contain;
+    flex-shrink: 0;
+    vertical-align: middle;
+}
+#openHubPageBtn .mog-hub-icon {
+    margin-right: 5px;
+}
 .hub-view-title {
     font-size: 14px;
     font-weight: 700;

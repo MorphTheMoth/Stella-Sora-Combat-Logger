@@ -241,6 +241,7 @@ export function initHubTab(hooks = {}) {
         <div class="flex-spacer"></div>
         <div class="hub-main-col">
             <div class="rec-top hub-topbar">
+                <img class="mog-hub-icon" src="/src/mog-hub-favicon.webp" onerror="this.onerror=null;this.src='https://raw.githubusercontent.com/MorphTheMoth/Stella-Sora-Combat-Logger/main/Log%20Viewer/src/mog-hub-favicon.webp'" alt="">
                 <span id="hubViewTitle" class="hub-view-title">Mog Hub</span>
                 <div class="hub-topbar-controls">
                     <input type="text" id="hubSearchInput" class="hub-search-input" placeholder="Search…" autocomplete="off" spellcheck="false">
@@ -962,7 +963,7 @@ function renderRunRow(log, elem, allCharNames) {
             </div>
             ${share.html}
             <div class="hub-row-actions">
-                <button type="button" class="hub-act-btn" data-hub-action="builder" data-log-id="${escapeHtml(log.id)}" title="Open in Nebula Record Builder" aria-label="Open in Nebula Record Builder"><img class="hub-builder-icon" src="/src/nebula-builder-favicon.png" alt=""></button>
+                <button type="button" class="hub-act-btn" data-hub-action="builder" data-log-id="${escapeHtml(log.id)}" title="Open in Nebula Record Builder" aria-label="Open in Nebula Record Builder"><img class="hub-builder-icon" src="/src/nebula-builder-favicon.png" onerror="this.onerror=null;this.src='https://raw.githubusercontent.com/MorphTheMoth/Stella-Sora-Combat-Logger/main/Log%20Viewer/src/nebula-builder-favicon.png'" alt=""></button>
                 <button type="button" class="hub-act-btn" data-hub-action="copy" data-log-id="${escapeHtml(log.id)}" title="Copy link" aria-label="Copy link">${LINK_SVG}</button>
                 ${canDelete ? `<button type="button" class="hub-act-btn hub-act-del" data-hub-action="delete" data-log-id="${escapeHtml(log.id)}" title="Delete log" aria-label="Delete log">${DELETE_SVG}</button>` : ''}
             </div>

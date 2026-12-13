@@ -262,14 +262,14 @@
    body's one-level step mark the fold. */
 #eiPanel .ei-talent-head {
     position: relative;
-    width: 100%; margin: 0; padding: 4px 8px;
+    width: 100%; margin: 0; padding: 4px 32px 4px 8px;
     text-align: left; font: inherit; color: inherit;
     -webkit-appearance: none; appearance: none;
     border: 0; border-bottom: 1px solid #262626;
     cursor: pointer;
 }
 #eiPanel .ei-talent-head:hover { background: #262626; }
-#eiPanel .ei-talent-head:focus-visible { outline: 1px solid #555; outline-offset: -1px; }
+#eiPanel .ei-talent-head:focus-visible { outline: 2px solid #aaa; outline-offset: -2px; }
 #eiPanel .ei-talent.is-open > .ei-talent-head { background: #232323; }
 /* Open fold: the header's own percentage steps aside - the rows it
    unfolds carry the per-effect numbers, and the talent's whole share is
@@ -279,18 +279,23 @@
    Pure CSS, so the click handler needs no extra bookkeeping. */
 #eiPanel .ei-talent.is-open > .ei-talent-head .ei-ugain,
 #eiPanel .ei-talent.is-open > .ei-talent-head .ei-ucov { visibility: hidden; }
-/* The caret sits in the row's left gutter, so the header's gain and name
-   keep exactly the columns every other row uses. */
+/* Keep the gain column aligned while giving the disclosure its own space. */
 #eiPanel .ei-talent-chev {
-    position: absolute; left: 0; top: 10px;
-    width: 7px; text-align: center;
-    font-size: 8px; line-height: 1; color: var(--rec-fg-3);
+    position: absolute; right: 7px; top: 50%;
+    width: 16px; height: 16px; display: grid; place-items: center;
+    color: #888;
+    transform: translateY(-50%);
+}
+#eiPanel .ei-talent-chev svg { width: 12px; height: 12px; transition: transform 160ms ease-out; }
+#eiPanel .ei-talent-head:hover .ei-talent-chev,
+#eiPanel .ei-talent-head:focus-visible .ei-talent-chev { color: #ddd; }
+#eiPanel .ei-talent.is-open > .ei-talent-head .ei-talent-chev svg { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) {
+    #eiPanel .ei-talent-chev svg { transition: none; }
 }
 #eiPanel .ei-talent-body { display: none; }
 #eiPanel .ei-talent.is-open .ei-talent-body { display: block; }
-/* The talent's own rows step in one level under their header - a step
-   past the header's name (8px row padding + 8px caret + the 7px gap),
-   so the child list reads as nested. */
+/* The talent's own rows step in one level under their header. */
 #eiPanel .ei-talent-body .ei-urow { padding-left: 26px; }
 #eiPanel .ei-talent-body .ei-urow:last-child { border-bottom: 1px solid #262626; }
 /* A fold body row whose title became its reading is ONE line (the fold's

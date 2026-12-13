@@ -367,6 +367,8 @@ export function renderEiTable() {
             + `</div>`;
     };
 
+    const foldChevron = `<span class="ei-talent-chev" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="m6 3.5 4.5 4.5L6 12.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
+
     const talentBlock = (unit, t) => {
         const key = `${unit}|${t.index}`;
         const open = eiOpenTalents.has(key);
@@ -380,7 +382,7 @@ export function renderEiTable() {
         const covAll = all.length ? (all[0].hitCount || 0) : 0;
         return `<div class="ei-talent${open ? ' is-open' : ''}" data-ei-talent="${esc(key)}">`
             + `<button type="button" class="ei-urow is-flat ei-talent-head${eiShowCoverage ? '' : ' no-cov'}" title="${esc(label)}" aria-expanded="${open ? 'true' : 'false'}">`
-            + `<span class="ei-talent-chev" aria-hidden="true">${open ? '▾' : '▸'}</span>`
+            + foldChevron
             + `<span class="ei-ugain ${cls(total)}">${fPct(total)}</span>`
             + `<span class="ei-uname">${esc(label)}</span>`
             + (eiShowCoverage ? `<span class="ei-ucov">${covHits}/${covAll}</span>` : '')
@@ -401,7 +403,7 @@ export function renderEiTable() {
         const keepIconCol = !!(icon || reserveIcon);
         return `<div class="ei-talent${open ? ' is-open' : ''}" data-ei-talent="${esc(p.key)}">`
             + `<button type="button" class="ei-urow ei-talent-head${keepIconCol ? '' : ' is-flat'}${eiShowCoverage ? '' : ' no-cov'}" title="${esc(p.label)}" aria-expanded="${open ? 'true' : 'false'}">`
-            + `<span class="ei-talent-chev" aria-hidden="true">${open ? '▾' : '▸'}</span>`
+            + foldChevron
             + `<span class="ei-ugain ${cls(total)}">${fPct(total)}</span>`
             + icon
             + `<span class="ei-uname">${esc(p.label)}</span>`
@@ -523,7 +525,7 @@ export function renderEiTable() {
         const covAll = g.rows[0].hitCount || 0;
         return `<div class="ei-talent${open ? ' is-open' : ''}" data-ei-talent="${esc(uiKey)}">`
             + `<button type="button" class="ei-urow is-flat ei-talent-head${eiShowCoverage ? '' : ' no-cov'}" title="${esc(label)}" aria-expanded="${open ? 'true' : 'false'}">`
-            + `<span class="ei-talent-chev" aria-hidden="true">${open ? '▾' : '▸'}</span>`
+            + foldChevron
             + `<span class="ei-ugain ${cls(total)}">${fPct(total)}</span>`
             + `<span class="ei-uname">${esc(label)}</span>`
             + (eiShowCoverage ? `<span class="ei-ucov">${covHits}/${covAll}</span>` : '')
@@ -717,8 +719,6 @@ export function initEffectImpactTab() {
                 const open = !wrap.classList.contains('is-open');
                 wrap.classList.toggle('is-open', open);
                 head.setAttribute('aria-expanded', open ? 'true' : 'false');
-                const chev = head.querySelector('.ei-talent-chev');
-                if (chev) chev.textContent = open ? '▾' : '▸';
                 const key = wrap.dataset.eiTalent || '';
                 if (open) eiOpenTalents.add(key); else eiOpenTalents.delete(key);
             }

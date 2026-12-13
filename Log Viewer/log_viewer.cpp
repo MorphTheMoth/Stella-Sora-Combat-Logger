@@ -126,7 +126,8 @@ static int ServeBodyWithETag(struct mg_connection* c, struct mg_http_message* hm
     }
     std::string hdr = "Content-Type: " + contentType +
         "\r\nCache-Control: no-cache\r\nETag: " + etag + "\r\n";
-    mg_http_reply(c, 200, hdr.c_str(), "%s", body.c_str());
+    mg_printf(c, "HTTP/1.1 200 OK\r\n%sContent-Length: %zu\r\n\r\n", hdr.c_str(), body.size());
+    mg_send(c, body.data(), body.size());
     return 200;
 }
 
@@ -174,6 +175,8 @@ std::string GetContentType(const std::string& filename) {
     if (ext == ".js")                     return "application/javascript";
     if (ext == ".css")                    return "text/css";
     if (ext == ".json")                   return "application/json";
+    if (ext == ".png")                    return "image/png";
+    if (ext == ".webp")                   return "image/webp";
     return "application/octet-stream";
 }
 
