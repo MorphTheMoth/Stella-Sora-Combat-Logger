@@ -949,12 +949,12 @@ function renderSubmetaHtml(log) {
     const metrics = effectiveLogMetrics(log);
     const submetaParts = [];
     if (totalPots > 0) {
-        submetaParts.push(`<span class="hub-submeta-stat" title="${totalPots} potentials"><span class="hub-submeta-val">${totalPots}</span>${renderSubmetaStatIcon(HUB_POT_ICON_URL, HUB_POT_ICON_FALLBACK_URL, 'Pots')}</span>`);
+        submetaParts.push(`<span class="hub-submeta-stat" title="${totalPots} potentials">${renderSubmetaStatIcon(HUB_POT_ICON_URL, HUB_POT_ICON_FALLBACK_URL, 'Pots')}<span class="hub-submeta-val">${totalPots}</span></span>`);
     }
     if (discTag) submetaParts.push(`<span>${discTag}</span>`);
     if (Number.isFinite(metrics.emblem_gain_pct)) {
         const sign = metrics.emblem_gain_pct >= 0 ? '+' : '';
-        submetaParts.push(`<span class="hub-submeta-stat hub-emblem-gain" title="Total damage gain from emblems"><span class="hub-submeta-val">${sign}${metrics.emblem_gain_pct.toFixed(1)}%</span>${renderSubmetaStatIcon(HUB_EMBLEM_ICON_URL, HUB_EMBLEM_ICON_FALLBACK_URL, 'Emblems')}</span>`);
+        submetaParts.push(`<span class="hub-submeta-stat hub-emblem-gain" title="Total damage gain from emblems">${renderSubmetaStatIcon(HUB_EMBLEM_ICON_URL, HUB_EMBLEM_ICON_FALLBACK_URL, 'Emblems')}<span class="hub-submeta-val">${sign}${metrics.emblem_gain_pct.toFixed(1)}%</span></span>`);
     }
     if (log.no_toughness) {
         const bg = breakGainPct(log);
@@ -962,7 +962,7 @@ function renderSubmetaHtml(log) {
         const breakTitle = _normalizeToughness
             ? 'Has toughness break (990050012) — currently normalized off'
             : 'Total damage gain from toughness break (990050012)';
-        submetaParts.push(`<span class="hub-submeta-stat hub-break-badge${_normalizeToughness ? ' is-normalized' : ''}" title="${breakTitle}">${breakText ? `<span class="hub-submeta-val">${breakText}</span>` : ''}${renderSubmetaStatIcon(TOUGHNESS_BROKEN_ICON_URL, TOUGHNESS_BROKEN_ICON_FALLBACK_URL, 'Break', 'hub-break-ico')}</span>`);
+        submetaParts.push(`<span class="hub-submeta-stat hub-break-badge${_normalizeToughness ? ' is-normalized' : ''}" title="${breakTitle}">${renderSubmetaStatIcon(TOUGHNESS_BROKEN_ICON_URL, TOUGHNESS_BROKEN_ICON_FALLBACK_URL, 'Break', 'hub-break-ico')}${breakText ? `<span class="hub-submeta-val">${breakText}</span>` : ''}</span>`);
     }
     return submetaParts.length
         ? `<div class="hub-row-meta hub-row-submeta">${submetaParts.join('<span class="hub-meta-sep">·</span>')}</div>`

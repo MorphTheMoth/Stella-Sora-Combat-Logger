@@ -309,11 +309,11 @@ static void RequestScoreBossTestEntry(int levelId) {
 // was already open when the patch installed. Runs on the Unity main thread only
 // (WM_TIMER pump installed with the WndProc subclass, plus Hook_ModuleClearData).
 static const char* kTestButtonChunk = R"lua(
-if __SSL_TB == nil or __SSL_TB.v ~= 27 then
+if __SSL_TB == nil or __SSL_TB.v ~= 30 then
   local prevSel = (__SSL_TB ~= nil and __SSL_TB.sel) or 0
   local prevMdl = (__SSL_TB ~= nil and __SSL_TB.mdl) or 0
   local prevTough = (__SSL_TB ~= nil and __SSL_TB.tough == true) or false
-  __SSL_TB = { v = 27, patched = false, go = nil, dd = nil, dd2 = nil, btnTough = nil,
+  __SSL_TB = { v = 30, patched = false, go = nil, dd = nil, dd2 = nil, btnTough = nil,
     ctrl = nil, tplDeploy = nil, lastCtrl = 'never', sel = prevSel, mdl = prevMdl, tough = prevTough,
     levels = { 1, 998, 999, 12, 13 },
     labels = { 'Floor 1', 'Floor 998', 'Floor 999', 'Floor 12', 'Floor 13' },
@@ -760,6 +760,64 @@ if open then
     end)
   end
 end
+-- True only while actively inside a server-less Dummy ScoreBoss run.
+__SSL_TB.inDummyBattle = function()
+  if __SSL_TESTMODE ~= true then return false end
+  local ok, inLv = pcall(function()
+    return PlayerData ~= nil and PlayerData.ScoreBoss ~= nil and PlayerData.ScoreBoss.curLevel ~= nil
+  end)
+  return ok and inLv == true
+end
+-- Instantly break the boss(es) in the current Dummy fight (triggered via C hotkey).
+-- Works both with Toughness ON (sets toughness = 0 -> native break + recover)
+-- and Toughness OFF (sets 10s brokenTime and pulses TOUGHNESS_MAX 0->1->0 via
+-- AttributeList.ChangeValue(42, 3, +/-1) so OnAttributeValueChanged ->
+-- CheckToughnessBroken triggers the real break while keeping the bar hidden).
+__SSL_TB.breakBoss = function()
+  if not __SSL_TB.inDummyBattle() then return 'ERR:not in dummy battle' end
+  local ok, res = pcall(function()
+    local list = CS.AdventureModuleHelper.GetCurrentMonsters()
+    if list == nil or list.Count == 0 then return 'no monsters' end
+    local lat = __SSL_TB.latestBossStats()
+    local bt = (lat ~= nil and tonumber(lat.brokenTime)) or 100000
+    if bt <= 0 then bt = 100000 end
+    local brokenCnt = 0
+    for i = 0, list.Count - 1 do
+      local eid = list[i]
+      local info = CS.AdventureModuleHelper.GetEntityToughnessInfo(eid)
+      if info ~= nil and info.IsInit then
+        -- If already broken, reset via InitComponent() so Break can be spammed
+        -- (re-triggers hurt anim, shatter FX, break event, and resets duration).
+        if info.isToughnessBroken then
+          info:InitComponent()
+        end
+        local rawBt = 0
+        pcall(function() rawBt = tonumber(info.toughnessBrokenTime._serializedValue) or 0 end)
+        if rawBt <= 0 then
+          local okFp = pcall(function() info.toughnessBrokenTime = CS.TrueSync.FP.FromMyriad(bt) end)
+          if not okFp then pcall(function() info.toughnessBrokenTime = CS.TrueSync.FP.Ten end) end
+        end
+        if info.toughnessMax > 0 and info.toughness > 0 then
+          info.toughness = 0
+        else
+          local actor = info.Entity
+          local al = actor ~= nil and actor.attributeList or nil
+          if al ~= nil then
+            local FDP = CS.TrueSync.FDP
+            local ok1 = pcall(function() al:ChangeValue(42, 3, FDP.FromLong(1)) end)
+            if ok1 or info.toughnessMax > 0 then
+              pcall(function() al:ChangeValue(42, 3, FDP.FromLong(-1)) end)
+            end
+          end
+        end
+        if info.isToughnessBroken then brokenCnt = brokenCnt + 1 end
+      end
+    end
+    if brokenCnt > 0 then return 'broken=' .. tostring(brokenCnt) end
+    return 'no breakable monster'
+  end)
+  if ok then return 'OK ' .. tostring(res) else return 'ERR:' .. tostring(res) end
+end
 local vis = 'hidden'
 pcall(function()
   if UI.alive(__SSL_TB.go) then vis = __SSL_TB.go.activeSelf and 'shown' or 'hidden' end
@@ -831,6 +889,15 @@ static LRESULT CALLBACK HotkeyWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM
     }
     if ((msg == WM_SYSKEYDOWN || msg == WM_KEYDOWN) && !(lParam & 0x40000000)) {
         bool alt = (msg == WM_SYSKEYDOWN) || (GetKeyState(VK_MENU) < 0);
+        if (!alt && !(GetKeyState(VK_CONTROL) < 0) && wParam == 'C') {
+            std::string res = RunLuaDoString(
+                "if __SSL_TB ~= nil and __SSL_TB.inDummyBattle ~= nil and __SSL_TB.inDummyBattle() then return __SSL_TB.breakBoss() end return ''",
+                "SSLBreakBoss");
+            if (!res.empty()) {
+                log("[hotkey] C break boss: %s", res.c_str());
+                return 0;
+            }
+        }
         if (alt && wParam >= '1' && wParam <= '5') {
             int idx = (int)(wParam - '1');
             // Shift+Alt+1..5: preset the Dummy button's target without
