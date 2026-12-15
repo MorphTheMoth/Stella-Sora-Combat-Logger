@@ -289,7 +289,7 @@ export async function fetchHubLogMeta(id) {
     return data;
 }
 
-export async function uploadHubLog({ blob, filename = 'log.sslog.gz', title, author, notes = '', tags = '', charGains = null, emblemGainPct = null, discGains = null, totalDamage = null, recordEdits = null }) {
+export async function uploadHubLog({ blob, filename = 'log.sslog.gz', title, author, notes = '', tags = '', charGains = null, emblemGainPct = null, discGains = null, totalDamage = null, charDamages = null, recordEdits = null }) {
     const ownerToken = await ensureOwnerToken();
     const fd = new FormData();
     fd.append('title', title);
@@ -308,6 +308,7 @@ export async function uploadHubLog({ blob, filename = 'log.sslog.gz', title, aut
     if (Number.isFinite(totalDamage) && totalDamage >= 0) {
         fd.append('calculated_total_damage', String(totalDamage));
     }
+    if (Array.isArray(charDamages)) fd.append('calculated_char_damages', JSON.stringify(charDamages));
     if (recordEdits) fd.append('record_edits', JSON.stringify(recordEdits));
     fd.append('file', blob, filename);
 
@@ -356,6 +357,7 @@ export async function saveHubRecordEdits(id, token, recordEdits, gains) {
             disc_gains: gains?.discGains || [],
             emblem_gain_pct: gains?.emblemGainPct ?? null,
             total_damage: gains?.totalDamage,
+            calculated_char_damages: gains?.charDamages || [],
         }),
     });
     const data = await res.json().catch(() => ({}));

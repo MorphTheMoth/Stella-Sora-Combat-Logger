@@ -839,12 +839,17 @@ function renderMiniDamageShare(log) {
 
     const rows = [];
     let total = 0;
-    for (const entry of dmgList) {
+    const calculated = Array.isArray(log.calculated_char_damages) && log.calculated_char_damages.length
+        ? new Map(log.calculated_char_damages.map(d => [d.name, Number(d.damage) || 0])) : null;
+    const entries = calculated
+        ? [...dmgList, ...(log.team_order || []).filter(id => !dmgList.some(entry => entry.id === id)).map(id => ({ id }))]
+        : dmgList;
+    for (const entry of entries) {
         const parsed = parseActorKey(entry.id);
         if (parsed.kind !== 'player' || Number.isNaN(parsed.id)) continue;
-        const dmg = Number(entry.damage) || 0;
         const meta = charMeta.get(parsed.id);
         const name = meta?.name || resolveActorKey(entry.id) || String(parsed.id);
+        const dmg = calculated ? (calculated.get(name) || 0) : (Number(entry.damage) || 0);
         const shortName = meta?.shortName || name;
         total += dmg;
         rows.push({ id: parsed.id, name, shortName, dmg });
@@ -854,7 +859,7 @@ function renderMiniDamageShare(log) {
         const ob = teamOrder.has(b.id) ? teamOrder.get(b.id) : Infinity;
         return oa !== ob ? oa - ob : b.dmg - a.dmg;
     });
-    const denom = total > 0 ? total : (Number(log.total_damage) || 0);
+    const denom = calculated ? (Number(log.total_damage) || 0) : (total > 0 ? total : (Number(log.total_damage) || 0));
     for (const r of rows) {
         r.share = denom > 0 ? r.dmg / denom : 0;
     }

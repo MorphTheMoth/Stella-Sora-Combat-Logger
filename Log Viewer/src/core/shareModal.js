@@ -229,7 +229,7 @@ export function openShareModal({ savedLogName = null, onSaveLive = null, onUploa
                 ? rawGains.emblemGainPct
                 : null;
             setStatus(`Uploading (${formatBytes(blob.size)})…`);
-            const result = await uploadHubLog({ blob, filename: `${targetSavedName}.sslog.gz`, title, author, charGains, emblemGainPct, discGains: rawGains?.discGains, totalDamage: rawGains?.totalDamage, recordEdits });
+            const result = await uploadHubLog({ blob, filename: `${targetSavedName}.sslog.gz`, title, author, charGains, emblemGainPct, discGains: rawGains?.discGains, totalDamage: rawGains?.totalDamage, charDamages: rawGains?.charDamages, recordEdits });
             busy = false;
             close();
             if (typeof onUploaded === 'function') {
@@ -419,7 +419,7 @@ export async function openMassShareModal({ onUploaded = null } = {}) {
                         : null;
                     if (stateEl) stateEl.textContent = 'Uploading…';
                     setStatus(`Uploading ${i + 1} / ${queue.length}: ${item.title}…`);
-                    await uploadHubLog({ blob, filename: item.filename, title: item.title, author, charGains, emblemGainPct, discGains: gains?.discGains, totalDamage: gains?.totalDamage });
+                    await uploadHubLog({ blob, filename: item.filename, title: item.title, author, charGains, emblemGainPct, discGains: gains?.discGains, totalDamage: gains?.totalDamage, charDamages: gains?.charDamages });
                     okCount += 1;
                     if (stateEl) {
                         stateEl.textContent = 'Uploaded';

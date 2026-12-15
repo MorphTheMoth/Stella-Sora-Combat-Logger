@@ -577,7 +577,9 @@ function handleMessage(type, payload) {
                 dcEnsureHitLevels(uploadCtx, hits);
                 dcRebuildDiscLevels(uploadCtx);
             }
-            const totalDamage = computeTotalsPass(uploadCtx, hits, uploadHitCache, parseTimeToMs).totalCalc;
+            const totals = computeTotalsPass(uploadCtx, hits, uploadHitCache, parseTimeToMs);
+            const totalDamage = totals.totalCalc;
+            const charDamages = totals.byChar.map(([name, damage]) => ({ name, damage }));
             const collectedEffects = dcCollectAttrFixEffects(uploadCtx, hits);
             const charList = dcPlayerCharNames(hits);
             const hasEmblems = collectedEffects.some(ef => typeof ef.source === 'string' && ef.source.endsWith(' Emblems'));
@@ -625,7 +627,7 @@ function handleMessage(type, payload) {
                         harmony1: info?.harmony?.[0]?.rec ?? null,
                         harmony2: info?.harmony?.[1]?.rec ?? null }] : [];
             });
-            return { charGains: out.length ? out : null, emblemGainPct, discGains, totalDamage };
+            return { charGains: out.length ? out : null, emblemGainPct, discGains, totalDamage, charDamages };
         }
 
         case 'COMPUTE_EMBLEM_GAIN': {
