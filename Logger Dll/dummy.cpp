@@ -585,14 +585,11 @@ __SSL_TB.wireToughBtn = function(rootTr, tplGo)
     local go = UI.alive(__SSL_TB.btnTough) and __SSL_TB.btnTough or UI.clone(tplGo, rootTr, 'SSL_ToughToggle')
     __SSL_TB.btnTough = go
     UI.renameTree(go)
-    local dRt = UI.alive(__SSL_TB.go) and __SSL_TB.go:GetComponent('RectTransform') or nil
-    local mRt = UI.alive(__SSL_TB.dd2) and __SSL_TB.dd2:GetComponent('RectTransform') or nil
-    if dRt ~= nil then
-      local bh = dRt.rect.height
-      if bh == nil or bh < 1 then bh = dRt.sizeDelta.y end
-      local baseY = dRt.anchoredPosition.y + (dRt.sizeDelta.y + 10) + 82 + 36 + 10 + (bh / 2)
-      if mRt ~= nil then baseY = mRt.anchoredPosition.y + 36 + 10 + (bh / 2) end
-      UI.place(go, tplGo, dRt.anchoredPosition.x, baseY)
+    local tRt = tplGo:GetComponent('RectTransform')
+    if tRt ~= nil then
+      local bh = tRt.rect.height
+      if bh == nil or bh < 1 then bh = tRt.sizeDelta.y end
+      UI.place(go, tplGo, tRt.anchoredPosition.x, tRt.anchoredPosition.y + bh + 10)
     end
     __SSL_TB.updateToughBtn()
     UI.onClick(go, function()

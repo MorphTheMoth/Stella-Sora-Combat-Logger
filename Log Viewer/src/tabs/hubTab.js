@@ -21,7 +21,12 @@ import {
     recMonsterFallbackUrl,
     recElemBadgeUrl,
     recInitials,
+    HUB_POT_ICON_URL,
+    HUB_POT_ICON_FALLBACK_URL,
+    HUB_EMBLEM_ICON_URL,
+    HUB_EMBLEM_ICON_FALLBACK_URL,
     TOUGHNESS_BROKEN_ICON_URL,
+    TOUGHNESS_BROKEN_ICON_FALLBACK_URL,
     REC_ELEM_TINT,
     ELEM_ACCENT,
     ELEM_ORDER,
@@ -916,6 +921,17 @@ function renderMiniDamageShare(log) {
     };
 }
 
+function breakGainPct(log) {
+    const base = log?.no_toughness?.total_damage;
+    const total = log?.total_damage;
+    if (!Number.isFinite(base) || !Number.isFinite(total) || base <= 0) return null;
+    return ((total - base) / base) * 100;
+}
+
+function renderSubmetaStatIcon(src, fallback, alt, extraClass = '') {
+    return `<img class="hub-submeta-ico${extraClass ? ` ${extraClass}` : ''}" src="${src}" onerror="this.onerror=null;this.src='${fallback}'" alt="${escapeHtml(alt)}">`;
+}
+
 function renderSubmetaHtml(log) {
     let totalPots = 0;
     if (Array.isArray(log.char_pots)) {
@@ -932,17 +948,21 @@ function renderSubmetaHtml(log) {
 
     const metrics = effectiveLogMetrics(log);
     const submetaParts = [];
-    if (totalPots > 0) submetaParts.push(`<span>${totalPots} pots</span>`);
+    if (totalPots > 0) {
+        submetaParts.push(`<span class="hub-submeta-stat" title="${totalPots} potentials"><span class="hub-submeta-val">${totalPots}</span>${renderSubmetaStatIcon(HUB_POT_ICON_URL, HUB_POT_ICON_FALLBACK_URL, 'Pots')}</span>`);
+    }
     if (discTag) submetaParts.push(`<span>${discTag}</span>`);
     if (Number.isFinite(metrics.emblem_gain_pct)) {
         const sign = metrics.emblem_gain_pct >= 0 ? '+' : '';
-        submetaParts.push(`<span class="hub-emblem-gain" title="Total damage gain from emblems">${sign}${metrics.emblem_gain_pct.toFixed(1)}% emblems</span>`);
+        submetaParts.push(`<span class="hub-submeta-stat hub-emblem-gain" title="Total damage gain from emblems"><span class="hub-submeta-val">${sign}${metrics.emblem_gain_pct.toFixed(1)}%</span>${renderSubmetaStatIcon(HUB_EMBLEM_ICON_URL, HUB_EMBLEM_ICON_FALLBACK_URL, 'Emblems')}</span>`);
     }
     if (log.no_toughness) {
+        const bg = breakGainPct(log);
+        const breakText = bg != null ? `${bg >= 0 ? '+' : ''}${bg.toFixed(1)}%` : '';
         const breakTitle = _normalizeToughness
             ? 'Has toughness break (990050012) — currently normalized off'
-            : 'Includes toughness break (990050012)';
-        submetaParts.push(`<span class="hub-break-badge${_normalizeToughness ? ' is-normalized' : ''}" title="${breakTitle}"><img class="hub-break-ico" src="${TOUGHNESS_BROKEN_ICON_URL}" alt="Break"></span>`);
+            : 'Total damage gain from toughness break (990050012)';
+        submetaParts.push(`<span class="hub-submeta-stat hub-break-badge${_normalizeToughness ? ' is-normalized' : ''}" title="${breakTitle}">${breakText ? `<span class="hub-submeta-val">${breakText}</span>` : ''}${renderSubmetaStatIcon(TOUGHNESS_BROKEN_ICON_URL, TOUGHNESS_BROKEN_ICON_FALLBACK_URL, 'Break', 'hub-break-ico')}</span>`);
     }
     return submetaParts.length
         ? `<div class="hub-row-meta hub-row-submeta">${submetaParts.join('<span class="hub-meta-sep">·</span>')}</div>`
@@ -960,14 +980,15 @@ function updateRowMetrics(rowEl, log) {
     const emblemEl = rowEl.querySelector('.hub-emblem-gain');
     if (emblemEl && Number.isFinite(metrics.emblem_gain_pct)) {
         const sign = metrics.emblem_gain_pct >= 0 ? '+' : '';
-        emblemEl.textContent = `${sign}${metrics.emblem_gain_pct.toFixed(1)}% emblems`;
+        const valEl = emblemEl.querySelector('.hub-submeta-val');
+        if (valEl) valEl.textContent = `${sign}${metrics.emblem_gain_pct.toFixed(1)}%`;
     }
     const breakEl = rowEl.querySelector('.hub-break-badge');
     if (breakEl) {
         breakEl.classList.toggle('is-normalized', _normalizeToughness);
         breakEl.title = _normalizeToughness
             ? 'Has toughness break (990050012) — currently normalized off'
-            : 'Includes toughness break (990050012)';
+            : 'Total damage gain from toughness break (990050012)';
     }
 }
 

@@ -710,14 +710,16 @@ body.hub-page-open #quickSwap {
     color: #cfcfcf;
     font-variant-numeric: tabular-nums;
 }
-.hub-break-badge {
+.hub-submeta-stat {
     display: inline-flex;
     align-items: center;
+    gap: 4px;
+    font-variant-numeric: tabular-nums;
 }
-.hub-break-badge .hub-break-ico {
-    width: 24px;
-    height: 24px;
-    margin: -5px 0;
+.hub-submeta-ico {
+    width: 18px;
+    height: 18px;
+    margin: -3px 0;
     display: block;
     object-fit: contain;
     flex-shrink: 0;

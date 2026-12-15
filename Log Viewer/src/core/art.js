@@ -4,7 +4,13 @@
 
 export const REC_NEBULA = 'https://raw.githubusercontent.com/MorphTheMoth/Nebula-Record-Builder/main/data/';
 export const REC_ASSETS = 'https://raw.githubusercontent.com/AutumnVN/ssassets/main/';
-export const TOUGHNESS_BROKEN_ICON_URL = `${REC_ASSETS}export/assets/assetbundles/icon/buff/Icon_ToughnessBroken.webp`;
+const HUB_ICONS_FALLBACK = 'https://raw.githubusercontent.com/MorphTheMoth/Stella-Sora-Combat-Logger/main/Log%20Viewer/src/icons/';
+export const HUB_POT_ICON_URL = '/src/icons/pot.webp';
+export const HUB_POT_ICON_FALLBACK_URL = `${HUB_ICONS_FALLBACK}pot.webp`;
+export const HUB_EMBLEM_ICON_URL = '/src/icons/emblem.webp';
+export const HUB_EMBLEM_ICON_FALLBACK_URL = `${HUB_ICONS_FALLBACK}emblem.webp`;
+export const TOUGHNESS_BROKEN_ICON_URL = '/src/icons/break.webp';
+export const TOUGHNESS_BROKEN_ICON_FALLBACK_URL = `${HUB_ICONS_FALLBACK}break.webp`;
 const REC_HEAD_VARIANT = '02';
 
 export function recHeadUrl(charId) {
