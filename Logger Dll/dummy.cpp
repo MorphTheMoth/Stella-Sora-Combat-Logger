@@ -51,11 +51,12 @@ void StartHotkeyRetry();
 void RemoveHotkeys();
 void EnsureScoreBossTestButton();
 
-// Provided by proxy.cpp: the "Dummy 1" model dropdown selection. The
-// GameDataController$$GetMonster hook rewrites that one Monster row's FAId -
-// the key the engine resolves the monster's MonsterSkin (model + scale) with -
-// to `skinId`; skinId 0 restores the original value, monsterId 0 is a no-op.
-void SetDummySkinOverride(int32_t monsterId, int32_t skinId);
+// Provided by proxy.cpp: Dummy 1 overrides (model skin, latest-boss HP bar
+// template/modify group, and toughness bar toggle).
+void SetDummyOverrides(int32_t monsterId, int32_t templeteId, int32_t skinId,
+                       bool toughnessEnabled, int32_t hpTemplateId,
+                       int32_t srcModifyGroupId, int32_t dummyModifyGroupId,
+                       int32_t toughBrokenTime, bool toughCanRecover);
 
 // =============================================================================
 //  SCOREBOSS TEST-STAGE HOTKEY ENTRY (Alt+1..5)
@@ -107,20 +108,19 @@ if __SSL_SETTLEPATCH == nil then
   end)
   if okp then __SSL_SETTLEPATCH = true end
 end
--- __SSL_MONPATCH: Lua-side mirror of the C++ GetMonster FAId rewrite.
--- The boss HP bar (BossHUDCtrl:SetBossInfo/InitUI/RefreshUI) resolves its icon
--- and name as ConfigTable.GetData('Monster', nDataId).FAId -> MonsterSkin ->
--- MonsterManual, but ConfigTable reads _G.DataTable (pure Lua, ConfigTable.lua)
--- and never goes through the C# GameDataController the C++ hook patches - so
--- the 3D model swapped while every Lua UI kept the original FAId. Wrapping
--- GetData('Monster', <dummy target>) to return a copy with FAId replaced fixes
--- the boss bar, skill-hint portraits, and result/pause screens at once. Copy,
--- never mutate: GetData caches and returns the shared row. Own flag so live
--- sessions pick it up on the next pump without a restart.
-if __SSL_MONPATCH == nil then
+-- __SSL_MONPATCH: Lua-side mirror of the C++ GetMonster rewrites (model FAId
+-- and toughness broken-time/recover flags).
+-- The boss HP/toughness bar (BossHUDCtrl:SetBossInfo/InitUI/RefreshUI) reads
+-- ConfigTable.GetData('Monster', nDataId) from _G.DataTable (pure Lua) and
+-- never goes through C# HotfixDataController - so wrapping GetData('Monster',
+-- <dummy target>) to return a shallow copy with FAId / ToughnessBrokenTime /
+-- IsToughnessRecorver patched keeps the Lua HUD in sync with C#. Copy, never
+-- mutate: GetData caches and returns the shared row.
+if __SSL_MONPATCH_V ~= 2 then
   local okm = pcall(function()
-    local origGet = ConfigTable.GetData
+    local origGet = _G.__SSL_ORIG_GETDATA or ConfigTable.GetData
     if type(origGet) ~= 'function' then error('no ConfigTable.GetData') end
+    _G.__SSL_ORIG_GETDATA = origGet
     ConfigTable.GetData = function(name, key, ...)
       local row = origGet(name, key, ...)
       if name == 'Monster' and type(row) == 'table' and __SSL_TB ~= nil then
@@ -133,17 +133,24 @@ if __SSL_MONPATCH == nil then
         end
         local skin = 0
         if tb.models ~= nil then skin = tonumber(tb.models[(tonumber(tb.mdl) or 0) + 1]) or 0 end
-        if tgt ~= 0 and skin ~= 0 and tonumber(key) == tgt then
+        local tough = (tb.tough == true)
+        if tgt ~= 0 and (skin ~= 0 or tough) and tonumber(key) == tgt then
           local c = {}
           for k, v in pairs(row) do c[k] = v end
-          c.FAId = skin
+          if skin ~= 0 then c.FAId = skin end
+          if tough then
+            local bt = (tb.latest ~= nil and tonumber(tb.latest.brokenTime)) or 100000
+            local rec = (tb.latest == nil or tb.latest.canRecover ~= false)
+            c.ToughnessBrokenTime = bt
+            c.IsToughnessRecorver = rec
+          end
           return c
         end
       end
       return row
     end
   end)
-  if okm then __SSL_MONPATCH = true end
+  if okm then __SSL_MONPATCH = true __SSL_MONPATCH_V = 2 end
 end
 -- __SSL_RESOLVE_BUILD: which formation build a dummy entry should use.
 -- PlayerScoreBossData.entryBuild is written by EnterScoreBossInstance (:232) and
@@ -248,27 +255,33 @@ end)
 if ok then return 'OK ' .. tostring(res) else return 'ERR:' .. tostring(res) end
 )ssl";
 
-// Pull the current dropdown state (the "Dummy 1" model) right before entering:
-// Alt+1 can be pressed inside a pump interval, and the level reads the Monster
-// row only once it spawns its monsters. Same main-thread DoString context as the
-// entry itself; defensive because __SSL_TB may not exist before the first pump.
-static void SyncDummySkinNow() {
+// Parse colon-separated dummy config from Lua and push into proxy.cpp hooks.
+static void ApplyDummyStateString(const char* s) {
+    if (!s) return;
+    int mon = 0, tmpl = 0, skin = 0, tough = 0, hpTmpl = 0, srcGrp = 0, dummyGrp = 0, broken = 0, rec = 1;
+    if (sscanf(s, "%d:%d:%d:%d:%d:%d:%d:%d:%d",
+               &mon, &tmpl, &skin, &tough, &hpTmpl, &srcGrp, &dummyGrp, &broken, &rec) == 9) {
+        SetDummyOverrides(mon, tmpl, skin, tough != 0, hpTmpl, srcGrp, dummyGrp, broken, rec != 0);
+    }
+}
+
+// Pull the current dummy state (model, toughness toggle, latest boss HP/toughness
+// template/group) right before entering: Alt+1 can be pressed inside a pump
+// interval, and the level reads the Monster/Adjust rows once it spawns monsters.
+static void SyncDummyStateNow() {
     static const char* kChunk =
-        "local t, s = 0, 0\n"
-        "if __SSL_TB ~= nil and __SSL_TB.dummyState ~= nil then t, s = __SSL_TB.dummyState() end\n"
-        "return tostring(t) .. ':' .. tostring(s)";
+        "if __SSL_TB ~= nil and __SSL_TB.dummyStateStr ~= nil then return __SSL_TB.dummyStateStr() end\n"
+        "return ''";
     std::string res = RunLuaDoString(kChunk, "SSLDummyState");
-    if (res.empty()) return;
-    int mon = 0, skin = 0;
-    if (sscanf(res.c_str(), "%d:%d", &mon, &skin) == 2)
-        SetDummySkinOverride(mon, skin);
+    if (!res.empty())
+        ApplyDummyStateString(res.c_str());
 }
 
 static void RequestScoreBossTestEntry(int levelId) {
     char chunk[4096];
     snprintf(chunk, sizeof(chunk), kTestEntryChunkTemplate, levelId);
     log("[hotkey] Alt entry requested: ScoreBossLevel %d", levelId);
-    SyncDummySkinNow();
+    SyncDummyStateNow();
     std::string full = std::string(kScoreBossSettlePatch) + chunk;
     std::string res = RunLuaDoString(full.c_str(), "SSLTestEntry");
     if (res.empty()) {
@@ -296,12 +309,15 @@ static void RequestScoreBossTestEntry(int levelId) {
 // was already open when the patch installed. Runs on the Unity main thread only
 // (WM_TIMER pump installed with the WndProc subclass, plus Hook_ModuleClearData).
 static const char* kTestButtonChunk = R"lua(
-if __SSL_TB == nil or __SSL_TB.v ~= 26 then
-  __SSL_TB = { v = 26, patched = false, go = nil, dd = nil, dd2 = nil,
-    ctrl = nil, tplDeploy = nil, lastCtrl = 'never', sel = 0, mdl = 0,
+if __SSL_TB == nil or __SSL_TB.v ~= 27 then
+  local prevSel = (__SSL_TB ~= nil and __SSL_TB.sel) or 0
+  local prevMdl = (__SSL_TB ~= nil and __SSL_TB.mdl) or 0
+  local prevTough = (__SSL_TB ~= nil and __SSL_TB.tough == true) or false
+  __SSL_TB = { v = 27, patched = false, go = nil, dd = nil, dd2 = nil, btnTough = nil,
+    ctrl = nil, tplDeploy = nil, lastCtrl = 'never', sel = prevSel, mdl = prevMdl, tough = prevTough,
     levels = { 1, 998, 999, 12, 13 },
     labels = { 'Floor 1', 'Floor 998', 'Floor 999', 'Floor 12', 'Floor 13' },
-    dummyLevel = 1, dummyTarget = 0,
+    dummyLevel = 1, dummyTarget = 0, dummyTemplete = 0, dummyGroup = 0, latest = nil,
     models = { 0, 9912101, 9912102, 5054101, 3093101, 7000101, 7200101, 1651001, 5058101 },
     modelLabels = { 'King Glopo III', 'Sherlock', 'Sherlock Small', 'Flavor Dread', 'Hazana', 'Opera Ghost: Rovina', 'Celsia Red', 'Lithe Beauty', 'Evernight Emberflies' } }
 end
@@ -453,19 +469,140 @@ end
 __SSL_TB.wantModelDD = function()
   return ((__SSL_TB.levels or {})[(__SSL_TB.sel or 0) + 1] == (__SSL_TB.dummyLevel or 1))
 end
+__SSL_TB.tblRow = function(name, key)
+  if _G.DataTable == nil or key == nil then return nil end
+  local tb = _G.DataTable[name]
+  if tb == nil then return nil end
+  local r = tb[key]
+  if r == nil then r = tb[tostring(key)] end
+  return r
+end
 __SSL_TB.dummyTargetId = function()
   local t = __SSL_TB.dummyTarget
   if t ~= nil and t ~= 0 then return t end
   local id = 0
   pcall(function()
-    local cfg = ConfigTable.GetData('ScoreBossLevel', __SSL_TB.dummyLevel or 1)
+    local cfg = __SSL_TB.tblRow('ScoreBossLevel', __SSL_TB.dummyLevel or 1)
     if cfg ~= nil and cfg.MonsterId ~= nil then id = tonumber(cfg.MonsterId) or 0 end
   end)
   if id ~= 0 then __SSL_TB.dummyTarget = id end
   return id
 end
-__SSL_TB.dummyState = function()
-  return __SSL_TB.dummyTargetId(), __SSL_TB.modelSkin()
+__SSL_TB.dummyMeta = function()
+  local mon = __SSL_TB.dummyTargetId()
+  if mon == 0 then return 6310010, 6310010, 1001 end
+  local tmpl = tonumber(__SSL_TB.dummyTemplete) or 0
+  local grp = tonumber(__SSL_TB.dummyGroup) or 0
+  if tmpl == 0 then
+    pcall(function()
+      local m = __SSL_TB.tblRow('Monster', mon)
+      if m ~= nil then tmpl = tonumber(m.Templete) or 0 end
+    end)
+    if tmpl ~= 0 then __SSL_TB.dummyTemplete = tmpl end
+  end
+  if grp == 0 then
+    pcall(function()
+      local mc = __SSL_TB.tblRow('MonsterAttributeContact', mon)
+      if mc ~= nil then grp = tonumber(mc.GroupId) or 0 end
+    end)
+    if grp ~= 0 then __SSL_TB.dummyGroup = grp end
+  end
+  return mon, (tmpl ~= 0 and tmpl or mon), (grp ~= 0 and grp or 1001)
+end
+-- Resolve HP/Toughness template + modify group from the latest Boss Blitz season
+-- in DataTable.ScoreBossControl so future game seasons are picked up automatically.
+-- Falls back to Season 14 (Lv 30, Monster 6310290: tmpl 9078, grp 1021, 10 s broken).
+__SSL_TB.latestBossStats = function()
+  if __SSL_TB.latest ~= nil then return __SSL_TB.latest end
+  local bestId, best = -1, nil
+  pcall(function()
+    local scTbl = _G.DataTable ~= nil and _G.DataTable.ScoreBossControl or nil
+    if scTbl == nil then return end
+    local function visit(c)
+      if type(c) ~= 'table' then return end
+      local cid = tonumber(c.Id) or -1
+      if cid <= bestId or type(c.LevelGroup) ~= 'table' then return end
+      for _, lid in ipairs(c.LevelGroup) do
+        local lv = __SSL_TB.tblRow('ScoreBossLevel', lid)
+        local mid = lv ~= nil and tonumber(lv.MonsterId) or 0
+        local m = mid ~= 0 and __SSL_TB.tblRow('Monster', mid) or nil
+        local adj = m ~= nil and __SSL_TB.tblRow('MonsterValueTempleteAdjust', m.Templete) or nil
+        local mc = mid ~= 0 and __SSL_TB.tblRow('MonsterAttributeContact', mid) or nil
+        local tid = adj ~= nil and tonumber(adj.TemplateId) or 0
+        local gid = mc ~= nil and tonumber(mc.GroupId) or 0
+        local vrow = tid ~= 0 and __SSL_TB.tblRow('MonsterValueTemplete', tid * 1000 + 11) or nil
+        local tough = vrow ~= nil and tonumber(vrow.Toughness) or 0
+        if tid ~= 0 and gid ~= 0 and tough > 0 then
+          bestId = cid
+          best = {
+            hpTmpl = tid,
+            srcGrp = gid,
+            brokenTime = (tonumber(m.ToughnessBrokenTime) or 0) > 0 and tonumber(m.ToughnessBrokenTime) or 100000,
+            canRecover = (m.IsToughnessRecorver ~= false)
+          }
+          break
+        end
+      end
+    end
+    if type(ForEachTableLine) == 'function' then
+      ForEachTableLine(scTbl, visit)
+    else
+      for _, c in pairs(scTbl) do visit(c) end
+    end
+  end)
+  if best ~= nil then
+    __SSL_TB.latest = best
+    return best
+  end
+  return { hpTmpl = 9078, srcGrp = 1021, brokenTime = 100000, canRecover = true }
+end
+__SSL_TB.dummyStateStr = function()
+  local mon, tmpl, dgrp = __SSL_TB.dummyMeta()
+  local skin = __SSL_TB.modelSkin()
+  local tough = (__SSL_TB.tough == true) and 1 or 0
+  local lat = __SSL_TB.latestBossStats()
+  return tostring(mon) .. ':' .. tostring(tmpl) .. ':' .. tostring(skin) .. ':' .. tostring(tough)
+    .. ':' .. tostring(lat.hpTmpl) .. ':' .. tostring(lat.srcGrp) .. ':' .. tostring(dgrp)
+    .. ':' .. tostring(lat.brokenTime) .. ':' .. tostring(lat.canRecover and 1 or 0)
+end
+__SSL_TB.toughLabel = function()
+  return (__SSL_TB.tough == true) and 'Toughness: ON' or 'Toughness: OFF'
+end
+__SSL_TB.updateToughBtn = function()
+  local go = __SSL_TB.btnTough
+  if not UI.alive(go) then return end
+  UI.setText(go, __SSL_TB.toughLabel())
+  UI.autoSize(go, 16)
+  pcall(function()
+    local cg = go:GetComponent('CanvasGroup')
+    if cg == nil then cg = go:AddComponent(typeof(CS.UnityEngine.CanvasGroup)) end
+    if cg ~= nil then cg.alpha = (__SSL_TB.tough == true) and 1.0 or 0.68 end
+  end)
+end
+__SSL_TB.wireToughBtn = function(rootTr, tplGo)
+  local ok, res = pcall(function()
+    if tplGo == nil then error('no template') end
+    local go = UI.alive(__SSL_TB.btnTough) and __SSL_TB.btnTough or UI.clone(tplGo, rootTr, 'SSL_ToughToggle')
+    __SSL_TB.btnTough = go
+    UI.renameTree(go)
+    local dRt = UI.alive(__SSL_TB.go) and __SSL_TB.go:GetComponent('RectTransform') or nil
+    local mRt = UI.alive(__SSL_TB.dd2) and __SSL_TB.dd2:GetComponent('RectTransform') or nil
+    if dRt ~= nil then
+      local bh = dRt.rect.height
+      if bh == nil or bh < 1 then bh = dRt.sizeDelta.y end
+      local baseY = dRt.anchoredPosition.y + (dRt.sizeDelta.y + 10) + 82 + 36 + 10 + (bh / 2)
+      if mRt ~= nil then baseY = mRt.anchoredPosition.y + 36 + 10 + (bh / 2) end
+      UI.place(go, tplGo, dRt.anchoredPosition.x, baseY)
+    end
+    __SSL_TB.updateToughBtn()
+    UI.onClick(go, function()
+      __SSL_TB.tough = not (__SSL_TB.tough == true)
+      __SSL_TB.updateToughBtn()
+      printLog('[SSL] dummy toughness: ' .. (__SSL_TB.tough and 'ON' or 'OFF'))
+    end)
+    return 'tough-btn'
+  end)
+  if ok then return res else return 'ERR:' .. tostring(res) end
 end
 __SSL_TB.wireModelDD = function(rootTr, tplGo)
   local ok, res = pcall(function()
@@ -497,20 +634,34 @@ __SSL_TB.wireModelDD = function(rootTr, tplGo)
   end)
   if ok then return res else return 'ERR:' .. tostring(res) end
 end
--- Instant skin-bar show/hide for level picks and Shift+Alt presets, without
--- waiting for the next pump tick (sync re-asserts the same state on its tick).
+-- Instant skin-bar + toughness-toggle show/hide for level picks and Shift+Alt
+-- presets, without waiting for the next pump tick (sync re-asserts on its tick).
 __SSL_TB.refreshModelDD = function()
   local want = false
   pcall(function() want = __SSL_TB.wantModelDD() end)
   if want then
     pcall(function()
       local tpl = __SSL_TB.tplDeploy
-      if tpl ~= nil then __SSL_TB.wireModelDD(tpl.transform.parent, tpl) end
+      if tpl ~= nil then
+        __SSL_TB.wireModelDD(tpl.transform.parent, tpl)
+        __SSL_TB.wireToughBtn(tpl.transform.parent, tpl)
+      end
     end)
-    if UI.alive(__SSL_TB.dd2) then __SSL_TB.dd2:SetActive(true) end
-  elseif UI.alive(__SSL_TB.dd2) then
-    UI.closeDrop(__SSL_TB.dd2)
-    __SSL_TB.dd2:SetActive(false)
+    if UI.alive(__SSL_TB.btnTough) then
+      __SSL_TB.btnTough:SetActive(true)
+      __SSL_TB.updateToughBtn()
+    end
+    if UI.alive(__SSL_TB.dd2) then
+      __SSL_TB.dd2:SetActive(true)
+      __SSL_TB.dd2.transform:SetAsLastSibling()
+    end
+    if UI.alive(__SSL_TB.dd) then __SSL_TB.dd.transform:SetAsLastSibling() end
+  else
+    if UI.alive(__SSL_TB.dd2) then
+      UI.closeDrop(__SSL_TB.dd2)
+      __SSL_TB.dd2:SetActive(false)
+    end
+    if UI.alive(__SSL_TB.btnTough) then __SSL_TB.btnTough:SetActive(false) end
   end
 end
 -- Single place that (re)creates the clones and mirrors Deploy's visibility.
@@ -528,6 +679,7 @@ __SSL_TB.sync = function(ctrl)
     if UI.alive(__SSL_TB.go) then __SSL_TB.go:SetActive(false) end
     if UI.alive(__SSL_TB.dd) then __SSL_TB.dd:SetActive(false) end
     if UI.alive(__SSL_TB.dd2) then __SSL_TB.dd2:SetActive(false) end
+    if UI.alive(__SSL_TB.btnTough) then __SSL_TB.btnTough:SetActive(false) end
     return 'nonblitz'
   end
   local tplGo = ctrl._mapNode.btnStartBattle.gameObject
@@ -553,6 +705,7 @@ __SSL_TB.sync = function(ctrl)
       UI.closeDrop(__SSL_TB.dd2)
       if UI.alive(__SSL_TB.dd) then __SSL_TB.dd:SetActive(false) end
       if UI.alive(__SSL_TB.dd2) then __SSL_TB.dd2:SetActive(false) end
+      if UI.alive(__SSL_TB.btnTough) then __SSL_TB.btnTough:SetActive(false) end
     else
       if UI.alive(__SSL_TB.dd) then __SSL_TB.dd:SetActive(true) end
       UI.pollDrop(__SSL_TB.dd)
@@ -564,6 +717,7 @@ __SSL_TB.sync = function(ctrl)
     UI.closeDrop(__SSL_TB.dd2)
     if UI.alive(__SSL_TB.dd) then __SSL_TB.dd:SetActive(false) end
     if UI.alive(__SSL_TB.dd2) then __SSL_TB.dd2:SetActive(false) end
+    if UI.alive(__SSL_TB.btnTough) then __SSL_TB.btnTough:SetActive(false) end
   end
   return (show and 'shown' or 'hidden') .. ' ' .. tostring(listRes)
 end
@@ -614,20 +768,18 @@ pcall(function()
   if UI.alive(__SSL_TB.go) then vis = __SSL_TB.go.activeSelf and 'shown' or 'hidden' end
 end)
 local selinfo = tostring(__SSL_TB.selLevel())
-local dmt, dms = 0, 0
-pcall(function() dmt, dms = __SSL_TB.dummyState() end)
-return 'OK patched=' .. tostring(__SSL_TB.patched) .. ' wired=' .. tostring(wired) .. ' vis=' .. tostring(vis) .. ' sel=' .. selinfo .. ' onenable=' .. tostring(__SSL_TB.lastCtrl) .. ' settle=' .. tostring(__SSL_SETTLEPATCH) .. ' dummy=' .. tostring(dmt) .. ':' .. tostring(dms)
+local dstate = '6310010:6310010:0:0:9078:1021:1001:100000:1'
+pcall(function() dstate = __SSL_TB.dummyStateStr() end)
+return 'OK patched=' .. tostring(__SSL_TB.patched) .. ' wired=' .. tostring(wired) .. ' vis=' .. tostring(vis) .. ' sel=' .. selinfo .. ' onenable=' .. tostring(__SSL_TB.lastCtrl) .. ' settle=' .. tostring(__SSL_SETTLEPATCH) .. ' dummy=' .. tostring(dstate)
 )lua";
 
-// The chunk reports the two dropdowns' state as 'dummy=<monsterId>:<skinId>'
-// (see __SSL_TB.dummyState). Push it into the GetMonster hook, which puts that
-// skin into that one Monster row (monsterId 0 = tables not loaded: no-op).
-static void PushDummySkinFromResult(const std::string& res) {
+// The chunk reports dummy config as
+// 'dummy=<mon>:<tmpl>:<skin>:<tough>:<hpTmpl>:<srcGrp>:<dummyGrp>:<broken>:<rec>'.
+// Push it into proxy.cpp's GDC hooks.
+static void PushDummyStateFromResult(const std::string& res) {
     size_t pos = res.find(" dummy=");
     if (pos == std::string::npos) return;
-    int mon = 0, skin = 0;
-    if (sscanf(res.c_str() + pos + 7, "%d:%d", &mon, &skin) == 2)
-        SetDummySkinOverride(mon, skin);
+    ApplyDummyStateString(res.c_str() + pos + 7);
 }
 
 void EnsureScoreBossTestButton() {
@@ -635,15 +787,15 @@ void EnsureScoreBossTestButton() {
     int64_t now = (int64_t)GetTickCount64();
     if (now < nextMs.load(std::memory_order_relaxed)) return;
     // 0.5 Hz is plenty for a lobby button; poke ~3x faster while the formation
-    // panel is up (the only place the two dropdowns can change) so a model pick
-    // is in place before the level spawns its monsters.
+    // panel is up (the only place the dummy controls can change) so a model or
+    // toughness pick is in place before the level spawns its monsters.
     nextMs.store(now + 2000, std::memory_order_relaxed);
     std::string full = std::string(kScoreBossSettlePatch) + InfinityTowerOpenPatch() + SslUiToolkitChunk() + kTestButtonChunk;
     std::string res = RunLuaDoString(full.c_str(), "SSLTestBtn");
     if (res.empty()) return;   // failure already logged by RunLuaDoString ([origin] line)
     if (res.find(" vis=shown") != std::string::npos)
-        nextMs.store(now + 700, std::memory_order_relaxed);
-    PushDummySkinFromResult(res);
+        nextMs.store(now + 450, std::memory_order_relaxed);
+    PushDummyStateFromResult(res);
     static std::string last;
     if (res != last) {
         last = res;

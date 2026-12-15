@@ -548,6 +548,87 @@ function handleMessage(type, payload) {
             return computeCharDeltas(ctx, filteredHits, hitCache, sharedBase, collectedEffects, opts);
         }
 
+function buildUploadCtx(hits, recordEdits, extraDisabledKeys = null) {
+    // Hub upload gains always use Env Amend disabled + Average Crit Rate enabled,
+    // isolated from the user's current UI toggles and caches.
+    const uploadCtx = createCalcState();
+    uploadCtx.originRecord = ctx.originRecord;
+    uploadCtx.disabled.add('critRate');
+    uploadCtx.disabled.add('envAmend');
+    if (recordEdits) {
+        applySharedRecord(uploadCtx, uploadCtx.originRecord, recordEdits, hits);
+        dcRefreshDiscOverrides(uploadCtx);
+        restampRecordEffects(allHits, uploadCtx.originRecord);
+        for (const key of recordEdits.talentKeys || []) uploadCtx.effectsDisabled.add(key);
+    } else {
+        dcEnsureHitLevels(uploadCtx, hits);
+        dcRebuildDiscLevels(uploadCtx);
+    }
+    if (extraDisabledKeys) {
+        for (const key of extraDisabledKeys) uploadCtx.effectsDisabled.add(key);
+    }
+    return uploadCtx;
+}
+
+function computeGainsForCtx(uploadCtx, hits) {
+    const uploadHitCache = createHitCalcCache();
+    const uploadSharedBase = createSharedBaselineCache();
+    const totals = computeTotalsPass(uploadCtx, hits, uploadHitCache, parseTimeToMs);
+    const totalDamage = totals.totalCalc;
+    const charDamages = totals.byChar.map(([name, damage]) => ({ name, damage }));
+    const collectedEffects = dcCollectAttrFixEffects(uploadCtx, hits);
+    const charList = dcPlayerCharNames(hits);
+    const hasEmblems = collectedEffects.some(ef => typeof ef.source === 'string' && ef.source.endsWith(' Emblems'));
+    const mainDiscs = (uploadCtx.originRecord?.discStats || []).slice(0, 3)
+        .map(d => ({ id: Number(d.id), name: resolveRecordDiscName(d.id) }))
+        .filter(d => Number.isSafeInteger(d.id) && d.id > 0);
+    const discSpecs = mainDiscs.map(d => ({
+        kind: 'group', groupKey: `disc:${d.name}`, label: `disc:${d.id}`,
+    }));
+    const res = computeCharDeltas(uploadCtx, hits, uploadHitCache, uploadSharedBase, collectedEffects, {
+        charList,
+        charEffectKeysMap: new Map(),
+        groupEffectKeysMap: new Map(),
+        potsMaxState: { active: false, prev: new Map() },
+        potsAllState: { active: false, prev: new Map() },
+        quickToggleSpecs: [...discSpecs, ...(hasEmblems ? [{ kind: 'group', groupKey: 'emblems', label: 'emblems' }] : [])],
+    });
+    if (!res || !res.deltas) return null;
+    const out = [];
+    for (const [name, delta] of Object.entries(res.deltas)) {
+        const denom = res.baseTotal - delta;
+        if (denom > 0) {
+            const gain_pct = ((res.baseTotal / denom) - 1) * 100;
+            if (Number.isFinite(gain_pct)) {
+                out.push({ name, gain_pct: Math.round(gain_pct * 10) / 10 });
+            }
+        }
+    }
+    let emblemGainPct = null;
+    if (hasEmblems && res.quick && Number.isFinite(res.quick.emblems)) {
+        const embDenom = res.baseTotal - res.quick.emblems;
+        if (embDenom > 0) {
+            const g = ((res.baseTotal / embDenom) - 1) * 100;
+            if (Number.isFinite(g)) emblemGainPct = Math.round(g * 10) / 10;
+        }
+    }
+    const discGains = mainDiscs.flatMap((d, index) => {
+        const delta = res.quick?.[`disc:${d.id}`];
+        const denom = res.baseTotal - delta;
+        const gain_pct = ((res.baseTotal / denom) - 1) * 100;
+        const info = dcDiscLevelInfo(uploadCtx, index);
+        return Number.isFinite(delta) && denom > 0 && Number.isFinite(gain_pct)
+            ? [{ id: d.id, gain_pct: Math.round(gain_pct * 10) / 10,
+                copies: info?.copiesRec ?? null,
+                harmony1: info?.harmony?.[0]?.rec ?? null,
+                harmony2: info?.harmony?.[1]?.rec ?? null }] : [];
+    });
+    return {
+        gains: { charGains: out.length ? out : null, emblemGainPct, discGains, totalDamage, charDamages },
+        collectedEffects,
+    };
+}
+
         case 'COMPUTE_CHAR_GAINS_ALL': {
             let hits = allHits;
             if (allEvents.length) {
@@ -560,74 +641,19 @@ function handleMessage(type, payload) {
                 }
             }
             if (!hits.length) return null;
-            // Hub upload gains always use Env Amend disabled + Average Crit Rate enabled,
-            // isolated from the user's current UI toggles and caches.
-            const uploadCtx = createCalcState();
-            uploadCtx.originRecord = ctx.originRecord;
-            uploadCtx.disabled.add('critRate');
-            uploadCtx.disabled.add('envAmend');
-            const uploadHitCache = createHitCalcCache();
-            const uploadSharedBase = createSharedBaselineCache();
-            if (payload.recordEdits) {
-                applySharedRecord(uploadCtx, uploadCtx.originRecord, payload.recordEdits, hits);
-                dcRefreshDiscOverrides(uploadCtx);
-                restampRecordEffects(allHits, uploadCtx.originRecord);
-                for (const key of payload.recordEdits.talentKeys || []) uploadCtx.effectsDisabled.add(key);
-            } else {
-                dcEnsureHitLevels(uploadCtx, hits);
-                dcRebuildDiscLevels(uploadCtx);
+            const primaryCtx = buildUploadCtx(hits, payload.recordEdits);
+            const primary = computeGainsForCtx(primaryCtx, hits);
+            if (!primary) return null;
+            const toughnessKeys = primary.collectedEffects
+                .filter(ef => Number(ef.configId) === 990050012)
+                .map(ef => ef.key);
+            let noToughness = null;
+            if (toughnessKeys.length) {
+                const noToughCtx = buildUploadCtx(hits, payload.recordEdits, toughnessKeys);
+                const secondary = computeGainsForCtx(noToughCtx, hits);
+                if (secondary) noToughness = secondary.gains;
             }
-            const totals = computeTotalsPass(uploadCtx, hits, uploadHitCache, parseTimeToMs);
-            const totalDamage = totals.totalCalc;
-            const charDamages = totals.byChar.map(([name, damage]) => ({ name, damage }));
-            const collectedEffects = dcCollectAttrFixEffects(uploadCtx, hits);
-            const charList = dcPlayerCharNames(hits);
-            const hasEmblems = collectedEffects.some(ef => typeof ef.source === 'string' && ef.source.endsWith(' Emblems'));
-            const mainDiscs = (uploadCtx.originRecord?.discStats || []).slice(0, 3)
-                .map(d => ({ id: Number(d.id), name: resolveRecordDiscName(d.id) }))
-                .filter(d => Number.isSafeInteger(d.id) && d.id > 0);
-            const discSpecs = mainDiscs.map(d => ({
-                kind: 'group', groupKey: `disc:${d.name}`, label: `disc:${d.id}`,
-            }));
-            const res = computeCharDeltas(uploadCtx, hits, uploadHitCache, uploadSharedBase, collectedEffects, {
-                charList,
-                charEffectKeysMap: new Map(),
-                groupEffectKeysMap: new Map(),
-                potsMaxState: { active: false, prev: new Map() },
-                potsAllState: { active: false, prev: new Map() },
-                quickToggleSpecs: [...discSpecs, ...(hasEmblems ? [{ kind: 'group', groupKey: 'emblems', label: 'emblems' }] : [])],
-            });
-            if (!res || !res.deltas) return null;
-            const out = [];
-            for (const [name, delta] of Object.entries(res.deltas)) {
-                const denom = res.baseTotal - delta;
-                if (denom > 0) {
-                    const gain_pct = ((res.baseTotal / denom) - 1) * 100;
-                    if (Number.isFinite(gain_pct)) {
-                        out.push({ name, gain_pct: Math.round(gain_pct * 10) / 10 });
-                    }
-                }
-            }
-            let emblemGainPct = null;
-            if (hasEmblems && res.quick && Number.isFinite(res.quick.emblems)) {
-                const embDenom = res.baseTotal - res.quick.emblems;
-                if (embDenom > 0) {
-                    const g = ((res.baseTotal / embDenom) - 1) * 100;
-                    if (Number.isFinite(g)) emblemGainPct = Math.round(g * 10) / 10;
-                }
-            }
-            const discGains = mainDiscs.flatMap((d, index) => {
-                const delta = res.quick?.[`disc:${d.id}`];
-                const denom = res.baseTotal - delta;
-                const gain_pct = ((res.baseTotal / denom) - 1) * 100;
-                const info = dcDiscLevelInfo(uploadCtx, index);
-                return Number.isFinite(delta) && denom > 0 && Number.isFinite(gain_pct)
-                    ? [{ id: d.id, gain_pct: Math.round(gain_pct * 10) / 10,
-                        copies: info?.copiesRec ?? null,
-                        harmony1: info?.harmony?.[0]?.rec ?? null,
-                        harmony2: info?.harmony?.[1]?.rec ?? null }] : [];
-            });
-            return { charGains: out.length ? out : null, emblemGainPct, discGains, totalDamage, charDamages };
+            return { ...primary.gains, noToughness };
         }
 
         case 'COMPUTE_EMBLEM_GAIN': {

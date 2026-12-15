@@ -21,6 +21,7 @@ import {
     recMonsterFallbackUrl,
     recElemBadgeUrl,
     recInitials,
+    TOUGHNESS_BROKEN_ICON_URL,
     REC_ELEM_TINT,
     ELEM_ACCENT,
     ELEM_ORDER,
@@ -48,6 +49,7 @@ let _selectedAuthor = '';   // '' = All Users
 let _selectedElement = '';  // '' = All Elements
 let _selectedCharId = 0;    // 0 = All Characters
 let _selectedEnemy = '';    // '' = All Enemies
+let _normalizeToughness = false;
 let _activeLogId = null;
 const _rowElCache = new Map();   // log.id -> rendered .hub-run-row element
 const _charTileCache = new Map(); // charId -> <button class="hub-char-tile">
@@ -176,10 +178,24 @@ function getLogElement(log) {
     return 'Other';
 }
 
+function effectiveLogMetrics(log) {
+    const nt = _normalizeToughness ? log?.no_toughness : null;
+    if (!nt) return log;
+    return {
+        ...log,
+        total_damage: nt.total_damage,
+        dps: nt.dps,
+        calculated_char_damages: nt.calculated_char_damages,
+        char_gains: nt.char_gains,
+        disc_gains: nt.disc_gains,
+        emblem_gain_pct: nt.emblem_gain_pct,
+    };
+}
+
 function sortLogs(logs) {
     const arr = [...logs];
     if (_sortBy === 'damage') {
-        arr.sort((a, b) => (b.total_damage - a.total_damage) || b.created_at.localeCompare(a.created_at));
+        arr.sort((a, b) => (effectiveLogMetrics(b).total_damage - effectiveLogMetrics(a).total_damage) || b.created_at.localeCompare(a.created_at));
     } else if (_sortBy === 'oldest') {
         arr.sort((a, b) => a.created_at.localeCompare(b.created_at));
     } else {
@@ -250,6 +266,7 @@ export function initHubTab(hooks = {}) {
                         <option value="damage">Highest Damage</option>
                         <option value="oldest">Oldest</option>
                     </select>
+                    <button type="button" id="hubNormalizeToughnessBtn" class="hub-top-btn hub-tough-btn" aria-pressed="false" title="Toggle toughness break (990050012) off to normalize logs">Toughness</button>
                     <button type="button" id="hubRefreshBtn" class="hub-top-btn" title="Refresh logs">Refresh</button>
                     <button type="button" id="hubOpenWebBtn" class="hub-top-btn local-only" title="Open Mog Hub in browser and sync your edit/delete tokens">Web Hub</button>
                 </div>
@@ -263,7 +280,19 @@ export function initHubTab(hooks = {}) {
     const backBtn = page.querySelector('#hubBackBtn');
     const searchInput = page.querySelector('#hubSearchInput');
     const sortSelect = page.querySelector('#hubSortSelect');
+    const normBtn = page.querySelector('#hubNormalizeToughnessBtn');
     const refreshBtn = page.querySelector('#hubRefreshBtn');
+
+    normBtn.addEventListener('click', () => {
+        _normalizeToughness = !_normalizeToughness;
+        normBtn.setAttribute('aria-pressed', _normalizeToughness ? 'true' : 'false');
+        normBtn.classList.toggle('is-off', _normalizeToughness);
+        for (const [id, rowEl] of _rowElCache) {
+            const log = _logs.find(l => l.id === id);
+            if (log?.no_toughness) updateRowMetrics(rowEl, log);
+        }
+        renderHubList();
+    });
 
     refreshBtn.addEventListener('click', async () => {
         refreshBtn.disabled = true;
@@ -817,10 +846,11 @@ function renderTopbarHeader() {
 }
 
 function renderMiniDamageShare(log) {
+    const metrics = effectiveLogMetrics(log);
     const dmgList = Array.isArray(log.attacker_damages) ? log.attacker_damages : [];
     const gainMap = new Map();
-    if (Array.isArray(log.char_gains)) {
-        for (const g of log.char_gains) {
+    if (Array.isArray(metrics.char_gains)) {
+        for (const g of metrics.char_gains) {
             if (g && g.name && Number.isFinite(g.gain_pct)) {
                 gainMap.set(g.name, g.gain_pct);
             }
@@ -839,8 +869,8 @@ function renderMiniDamageShare(log) {
 
     const rows = [];
     let total = 0;
-    const calculated = Array.isArray(log.calculated_char_damages) && log.calculated_char_damages.length
-        ? new Map(log.calculated_char_damages.map(d => [d.name, Number(d.damage) || 0])) : null;
+    const calculated = Array.isArray(metrics.calculated_char_damages) && metrics.calculated_char_damages.length
+        ? new Map(metrics.calculated_char_damages.map(d => [d.name, Number(d.damage) || 0])) : null;
     const entries = calculated
         ? [...dmgList, ...(log.team_order || []).filter(id => !dmgList.some(entry => entry.id === id)).map(id => ({ id }))]
         : dmgList;
@@ -859,7 +889,7 @@ function renderMiniDamageShare(log) {
         const ob = teamOrder.has(b.id) ? teamOrder.get(b.id) : Infinity;
         return oa !== ob ? oa - ob : b.dmg - a.dmg;
     });
-    const denom = calculated ? (Number(log.total_damage) || 0) : (total > 0 ? total : (Number(log.total_damage) || 0));
+    const denom = calculated ? (Number(metrics.total_damage) || 0) : (total > 0 ? total : (Number(metrics.total_damage) || 0));
     for (const r of rows) {
         r.share = denom > 0 ? r.dmg / denom : 0;
     }
@@ -886,6 +916,61 @@ function renderMiniDamageShare(log) {
     };
 }
 
+function renderSubmetaHtml(log) {
+    let totalPots = 0;
+    if (Array.isArray(log.char_pots)) {
+        for (const p of log.char_pots) {
+            if (p && Number.isFinite(p.count) && p.count > 0) {
+                totalPots += Math.round(p.count);
+            }
+        }
+    }
+
+    const discTag = (Array.isArray(log.discs) && log.discs.length && discF2pMap.size > 0)
+        ? (log.discs.some(did => !discF2pMap.has(Number(did))) ? 'Sig Discs' : 'F2p Discs')
+        : '';
+
+    const metrics = effectiveLogMetrics(log);
+    const submetaParts = [];
+    if (totalPots > 0) submetaParts.push(`<span>${totalPots} pots</span>`);
+    if (discTag) submetaParts.push(`<span>${discTag}</span>`);
+    if (Number.isFinite(metrics.emblem_gain_pct)) {
+        const sign = metrics.emblem_gain_pct >= 0 ? '+' : '';
+        submetaParts.push(`<span class="hub-emblem-gain" title="Total damage gain from emblems">${sign}${metrics.emblem_gain_pct.toFixed(1)}% emblems</span>`);
+    }
+    if (log.no_toughness) {
+        const breakTitle = _normalizeToughness
+            ? 'Has toughness break (990050012) — currently normalized off'
+            : 'Includes toughness break (990050012)';
+        submetaParts.push(`<span class="hub-break-badge${_normalizeToughness ? ' is-normalized' : ''}" title="${breakTitle}"><img class="hub-break-ico" src="${TOUGHNESS_BROKEN_ICON_URL}" alt="Break"></span>`);
+    }
+    return submetaParts.length
+        ? `<div class="hub-row-meta hub-row-submeta">${submetaParts.join('<span class="hub-meta-sep">·</span>')}</div>`
+        : '';
+}
+
+function updateRowMetrics(rowEl, log) {
+    const shareEl = rowEl.querySelector('.hub-share');
+    if (shareEl) {
+        const tmp = document.createElement('div');
+        tmp.innerHTML = renderMiniDamageShare(log).html;
+        if (tmp.firstElementChild) shareEl.replaceWith(tmp.firstElementChild);
+    }
+    const metrics = effectiveLogMetrics(log);
+    const emblemEl = rowEl.querySelector('.hub-emblem-gain');
+    if (emblemEl && Number.isFinite(metrics.emblem_gain_pct)) {
+        const sign = metrics.emblem_gain_pct >= 0 ? '+' : '';
+        emblemEl.textContent = `${sign}${metrics.emblem_gain_pct.toFixed(1)}% emblems`;
+    }
+    const breakEl = rowEl.querySelector('.hub-break-badge');
+    if (breakEl) {
+        breakEl.classList.toggle('is-normalized', _normalizeToughness);
+        breakEl.title = _normalizeToughness
+            ? 'Has toughness break (990050012) — currently normalized off'
+            : 'Includes toughness break (990050012)';
+    }
+}
+
 function renderRunRow(log, elem, allCharNames) {
     const team = getPlayerTeam(log);
     const enemy = getMainEnemy(log);
@@ -903,19 +988,6 @@ function renderRunRow(log, elem, allCharNames) {
             }
         }
     }
-
-    let totalPots = 0;
-    if (Array.isArray(log.char_pots)) {
-        for (const p of log.char_pots) {
-            if (p && Number.isFinite(p.count) && p.count > 0) {
-                totalPots += Math.round(p.count);
-            }
-        }
-    }
-
-    const discTag = (Array.isArray(log.discs) && log.discs.length && discF2pMap.size > 0)
-        ? (log.discs.some(did => !discF2pMap.has(Number(did))) ? 'Sig Discs' : 'F2p Discs')
-        : '';
 
     const teamHtml = team.slice(0, 3).map((p, idx) => {
         const isMain = idx === 0;
@@ -938,16 +1010,7 @@ function renderRunRow(log, elem, allCharNames) {
         </div>
     ` : '';
 
-    const submetaParts = [];
-    if (totalPots > 0) submetaParts.push(`<span>${totalPots} pots</span>`);
-    if (discTag) submetaParts.push(`<span>${discTag}</span>`);
-    if (Number.isFinite(log.emblem_gain_pct)) {
-        const sign = log.emblem_gain_pct >= 0 ? '+' : '';
-        submetaParts.push(`<span title="Total damage gain from emblems">${sign}${log.emblem_gain_pct.toFixed(1)}% emblems</span>`);
-    }
-    const submetaHtml = submetaParts.length
-        ? `<div class="hub-row-meta hub-row-submeta">${submetaParts.join('<span class="hub-meta-sep">·</span>')}</div>`
-        : '';
+    const submetaHtml = renderSubmetaHtml(log);
 
     return `
         <div class="hub-row${isActive ? ' hub-row-active' : ''}" data-log-id="${escapeHtml(log.id)}">

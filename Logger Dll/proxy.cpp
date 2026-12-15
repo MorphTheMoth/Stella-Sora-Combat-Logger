@@ -162,8 +162,11 @@ static std::atomic<GameDataController_o*> g_gdc{nullptr};
 //  Capture GDC singleton from any GameDataController method
 //  All Get* methods follow (GameDataController_o* __this, int32_t key, MethodInfo*)
 // =============================================================================
-using FnGdcGet = void* (__fastcall*)(GameDataController_o*, int32_t, void*);
-static FnGdcGet g_OrigGdcGetMonster = nullptr;
+using FnGdcGet    = void* (__fastcall*)(GameDataController_o*, int32_t, void*);
+using FnGdcGetI64 = void* (__fastcall*)(GameDataController_o*, int64_t, void*);
+static FnGdcGet    g_OrigGdcGetMonster                   = nullptr;
+static FnGdcGetI64 g_OrigGdcGetMonsterValueTempleteAdjust = nullptr;
+static FnGdcGetI64 g_OrigGdcGetMonsterValueTempleteModify = nullptr;
 
 // Record the GDC singleton the first time any hooked Get* method fires.
 static inline void CaptureGdc(GameDataController_o* __this) {
@@ -172,27 +175,47 @@ static inline void CaptureGdc(GameDataController_o* __this) {
 }
 
 // =============================================================================
-//  Dummy-model override (Blitz test UI, "Dummy 1" -> model dropdown)
-//  A monster's combat model is MonsterSkin[Monster.FAId]: both the preload pass
-//  (AdventureModulePreloadAssetsMrg$$PreloadMonster) and the actual spawn
-//  (AdventureLevelController$$SpawnMonster) read the row's fAId_.  We rewrite
-//  fAId_ in place for the one row the test UI targets - model only, since stats,
-//  AI (fCId_) and skills are untouched.
-//  NOTE: this only covers the C# engine path (preload/spawn). Lua UI (boss HP
-//  bar, result/pause screens) reads _G.DataTable via ConfigTable, never GDC -
-//  its mirror patch (__SSL_MONPATCH wrapping ConfigTable.GetData) lives in
-//  kScoreBossSettlePatch in dummy.cpp.
+//  Dummy overrides (Blitz test UI, "Dummy 1" / ScoreBossLevel 1, Monster 6310010)
+//  Three hooks cooperate so Dummy 1 keeps its own all-element weaknesses while
+//  matching a latest Boss Blitz boss's HP bar progression and optional toughness:
+//   1. HotfixDataController.GetMonster(int)
+//      - fAId_                : model swap from the dropdown (0 = original)
+//      - toughnessBrokenTime_ : 100000 (10 s) when toughness ON, original (0) when OFF
+//      - isToughnessRecorver_ : true when toughness ON, original (false) when OFF
+//   2. HotfixDataController.GetMonsterValueTempleteAdjust(long)
+//      - templateId_          : latest boss's TemplateId (e.g. 9078 -> 2,533,781 base HP,
+//                               295,000,000 base Toughness) instead of 7871 (10B HP, 0 tough)
+//      - toughnessRatio_      : 0 when toughness ON, -10000 (-100% -> 0 max) when OFF
+//      (EET / WeakEET / elemental resistance fixes on row 6310010 stay untouched.)
+//   3. HotfixDataController.GetMonsterValueTempleteModify(long)
+//      - Dummy 1's MonsterAttributeContact GroupId (1001, exclusive to test dummies)
+//        copies hpFix_ from the latest boss's modify group (e.g. 1021) for Lv 1..100,
+//        and copies toughnessFix_ when toughness ON (0 when OFF). AtkFix / ENVAMENDFix
+//        stay 0 so DPS testing is unaffected.
+//  NOTE: Lua UI (boss HP/toughness HUD, icons, names) reads _G.DataTable via
+//  ConfigTable, never GDC - its mirror patch (__SSL_MONPATCH) lives in dummy.cpp.
 // =============================================================================
-static std::atomic<int32_t> g_DummyMonsterId{0};   // Nova.Client.Monster.Id to rewrite
-static std::atomic<int32_t> g_DummySkinId{0};      // MonsterSkin.Id to substitute (0 = original)
-// Pristine fAId_ per monster row.  The dropdown can retarget to another level
-// (= another Monster row) at any time, and switching back must restore that
-// row's own original model, not the previously selected row's.
+static std::atomic<int32_t> g_DummyMonsterId{6310010};       // ScoreBossLevel 1 Monster.Id
+static std::atomic<int32_t> g_DummyTempleteId{6310010};      // Monster.Templete key in Adjust table
+static std::atomic<int32_t> g_DummySkinId{0};                // MonsterSkin.Id (0 = original)
+static std::atomic<bool>    g_DummyToughnessEnabled{false};  // Toughness bar toggle
+static std::atomic<int32_t> g_DummyHpTemplateId{9078};       // Latest Blitz boss TemplateId (Season 14: 9078)
+static std::atomic<int32_t> g_DummySrcModifyGroupId{1021};   // Latest Blitz boss Modify GroupId (Season 14: 1021)
+static std::atomic<int32_t> g_DummyModifyGroupId{1001};      // Dummy 1 Modify GroupId (exclusive to test dummies)
+static std::atomic<int32_t> g_DummyToughBrokenTime{100000};  // Latest Blitz boss ToughnessBrokenTime (10 s)
+static std::atomic<bool>    g_DummyToughCanRecover{true};    // Latest Blitz boss IsToughnessRecorver
+
+struct DummyOrigTough {
+    int32_t brokenTime;
+    uint8_t canRecover;
+};
+// Pristine Monster row fields per monsterId so toggling/retargeting restores cleanly.
 static std::mutex g_DummyOrigMutex;
-static std::unordered_map<int32_t, int32_t> g_DummyOrigFAId;
+static std::unordered_map<int32_t, int32_t>        g_DummyOrigFAId;
+static std::unordered_map<int32_t, DummyOrigTough> g_DummyOrigTough;
 
 // Nova.Client.Monster (dump.cs:233375) - one row of the 'Monster' bin table.
-// Only id_/fCId_/fAId_ are read; the other fields keep the offsets right.
+// Only id_/fCId_/fAId_ are read directly; later fields resolve via FieldOffsetInObject.
 struct Nova_Client_Monster_o {
     void* klass;             // 0x00
     void* monitor;           // 0x08
@@ -209,42 +232,180 @@ struct Nova_Client_Monster_o {
 };
 static_assert(offsetof(Nova_Client_Monster_o, fAId_) == 0x44, "Nova.Client.Monster.fAId_ offset");
 
-// Set from the test-button chunk each pump: the row to touch and the skin to put
-// in it (skin 0 = put the original value back). monsterId 0 = leave everything
-// alone (tables not loaded yet / no selection).
-void SetDummySkinOverride(int32_t monsterId, int32_t skinId) {
-    const int32_t prevSkin = g_DummySkinId.load(std::memory_order_relaxed);
-    if (g_DummyMonsterId.load(std::memory_order_relaxed) == monsterId && prevSkin == skinId)
-        return;
-    g_DummyMonsterId.store(monsterId, std::memory_order_relaxed);
-    g_DummySkinId.store(skinId, std::memory_order_relaxed);
-    log("[dummy] model selection: monster=%d skin=%d", monsterId, skinId);
+static int32_t CachedFieldOffset(const void* obj, const char* name, std::atomic<int32_t>& cache) {
+    int32_t off = cache.load(std::memory_order_relaxed);
+    if (off != 0) return off;
+    off = hybrid::FieldOffsetInObject(obj, name);
+    if (off > 0) {
+        cache.store(off, std::memory_order_relaxed);
+    } else if (off == -2) {
+        cache.store(-2, std::memory_order_relaxed);
+        log("[dummy] field '%s' not found in runtime class", name);
+    }
+    return off;
 }
 
-// Rewrite (or restore) fAId_ on the targeted table row. The engine re-reads the
-// row from the GDC dictionary on every preload/spawn, so the value only has to be
-// current by the time the level spawns its monsters - which the pump guarantees
-// (the dropdown is picked while the formation panel is open, seconds before the
-// entry, and the pump runs during the level load too).
-static void ApplyDummySkin(void* monster) {
+// Updated from the test-button chunk each pump (and right before Alt+1..5 entry).
+// Zero values keep existing defaults so early entries before tables load still work.
+void SetDummyOverrides(int32_t monsterId, int32_t templeteId, int32_t skinId,
+                       bool toughnessEnabled, int32_t hpTemplateId,
+                       int32_t srcModifyGroupId, int32_t dummyModifyGroupId,
+                       int32_t toughBrokenTime, bool toughCanRecover) {
+    if (monsterId <= 0) monsterId = g_DummyMonsterId.load(std::memory_order_relaxed);
+    if (templeteId <= 0) templeteId = g_DummyTempleteId.load(std::memory_order_relaxed);
+    if (hpTemplateId <= 0) hpTemplateId = g_DummyHpTemplateId.load(std::memory_order_relaxed);
+    if (srcModifyGroupId <= 0) srcModifyGroupId = g_DummySrcModifyGroupId.load(std::memory_order_relaxed);
+    if (dummyModifyGroupId <= 0) dummyModifyGroupId = g_DummyModifyGroupId.load(std::memory_order_relaxed);
+    if (toughBrokenTime <= 0) toughBrokenTime = g_DummyToughBrokenTime.load(std::memory_order_relaxed);
+
+    const bool changed =
+        g_DummyMonsterId.load(std::memory_order_relaxed) != monsterId ||
+        g_DummyTempleteId.load(std::memory_order_relaxed) != templeteId ||
+        g_DummySkinId.load(std::memory_order_relaxed) != skinId ||
+        g_DummyToughnessEnabled.load(std::memory_order_relaxed) != toughnessEnabled ||
+        g_DummyHpTemplateId.load(std::memory_order_relaxed) != hpTemplateId ||
+        g_DummySrcModifyGroupId.load(std::memory_order_relaxed) != srcModifyGroupId ||
+        g_DummyModifyGroupId.load(std::memory_order_relaxed) != dummyModifyGroupId ||
+        g_DummyToughBrokenTime.load(std::memory_order_relaxed) != toughBrokenTime ||
+        g_DummyToughCanRecover.load(std::memory_order_relaxed) != toughCanRecover;
+
+    if (!changed) return;
+    g_DummyMonsterId.store(monsterId, std::memory_order_relaxed);
+    g_DummyTempleteId.store(templeteId, std::memory_order_relaxed);
+    g_DummySkinId.store(skinId, std::memory_order_relaxed);
+    g_DummyToughnessEnabled.store(toughnessEnabled, std::memory_order_relaxed);
+    g_DummyHpTemplateId.store(hpTemplateId, std::memory_order_relaxed);
+    g_DummySrcModifyGroupId.store(srcModifyGroupId, std::memory_order_relaxed);
+    g_DummyModifyGroupId.store(dummyModifyGroupId, std::memory_order_relaxed);
+    g_DummyToughBrokenTime.store(toughBrokenTime, std::memory_order_relaxed);
+    g_DummyToughCanRecover.store(toughCanRecover, std::memory_order_relaxed);
+    log("[dummy] config: monster=%d tmpl=%d skin=%d tough=%s srcTmpl=%d srcGrp=%d dummyGrp=%d broken=%d rec=%d",
+        monsterId, templeteId, skinId, toughnessEnabled ? "ON" : "OFF",
+        hpTemplateId, srcModifyGroupId, dummyModifyGroupId, toughBrokenTime, toughCanRecover ? 1 : 0);
+}
+
+// Rewrite (or restore) fAId_, toughnessBrokenTime_, and isToughnessRecorver_
+// on the targeted Monster row.
+static void ApplyDummyMonster(void* monster) {
     if (monster == nullptr) return;
     const int32_t target = g_DummyMonsterId.load(std::memory_order_relaxed);
     if (target == 0) return;
     auto* row = reinterpret_cast<Nova_Client_Monster_o*>(monster);
-    if (row->id_ != target) return;          // only the selected row is ever touched
-    int32_t orig;
+    if (row->id_ != target) return;          // only the dummy row is ever touched
+
+    // 1. Model skin (fAId_)
+    int32_t origFAId;
     {
         std::lock_guard<std::mutex> lk(g_DummyOrigMutex);
         auto it = g_DummyOrigFAId.find(target);
         if (it == g_DummyOrigFAId.end())
             it = g_DummyOrigFAId.emplace(target, row->fAId_).first;
-        orig = it->second;
+        origFAId = it->second;
     }
     const int32_t skin = g_DummySkinId.load(std::memory_order_relaxed);
-    const int32_t want = (skin > 0) ? skin : orig;
-    if (row->fAId_ == want) return;
-    log("[dummy] monster %d model: skin %d -> %d", target, row->fAId_, want);
-    row->fAId_ = want;
+    const int32_t wantSkin = (skin > 0) ? skin : origFAId;
+    if (row->fAId_ != wantSkin) {
+        log("[dummy] monster %d model: skin %d -> %d", target, row->fAId_, wantSkin);
+        row->fAId_ = wantSkin;
+    }
+
+    // 2. Toughness broken duration + recover flag
+    static std::atomic<int32_t> s_offBrokenTime{0};
+    static std::atomic<int32_t> s_offCanRecover{0};
+    const int32_t offBroken = CachedFieldOffset(monster, "toughnessBrokenTime_", s_offBrokenTime);
+    const int32_t offRec    = CachedFieldOffset(monster, "isToughnessRecorver_", s_offCanRecover);
+    if (offBroken > 0 && offRec > 0) {
+        auto* pBroken = reinterpret_cast<int32_t*>(reinterpret_cast<uint8_t*>(monster) + offBroken);
+        auto* pRec    = reinterpret_cast<uint8_t*>(reinterpret_cast<uint8_t*>(monster) + offRec);
+        DummyOrigTough origTough;
+        {
+            std::lock_guard<std::mutex> lk(g_DummyOrigMutex);
+            auto it = g_DummyOrigTough.find(target);
+            if (it == g_DummyOrigTough.end())
+                it = g_DummyOrigTough.emplace(target, DummyOrigTough{ *pBroken, *pRec }).first;
+            origTough = it->second;
+        }
+        const bool toughOn = g_DummyToughnessEnabled.load(std::memory_order_relaxed);
+        const int32_t wantBroken = toughOn ? g_DummyToughBrokenTime.load(std::memory_order_relaxed) : origTough.brokenTime;
+        const uint8_t wantRec    = toughOn ? (g_DummyToughCanRecover.load(std::memory_order_relaxed) ? 1 : 0) : origTough.canRecover;
+        if (*pBroken != wantBroken || *pRec != wantRec) {
+            log("[dummy] monster %d toughness cfg: brokenTime %d -> %d, recover %u -> %u",
+                target, *pBroken, wantBroken, (unsigned)*pRec, (unsigned)wantRec);
+            *pBroken = wantBroken;
+            *pRec    = wantRec;
+        }
+    }
+}
+
+// Point Dummy 1's MonsterValueTempleteAdjust row at the latest Boss Blitz boss's
+// TemplateId (base HP + base Toughness) while leaving EET/WeakEET/res intact, and
+// gate toughness via toughnessRatio_ (0 = full, -10000 = 0 max -> bar hidden).
+static void ApplyDummyTempleteAdjust(void* row, int64_t key) {
+    if (row == nullptr) return;
+    const int32_t targetTmpl = g_DummyTempleteId.load(std::memory_order_relaxed);
+    if (targetTmpl == 0 || key != targetTmpl) return;
+
+    static std::atomic<int32_t> s_offTemplateId{0};
+    static std::atomic<int32_t> s_offToughRatio{0};
+    const int32_t offTmpl  = CachedFieldOffset(row, "templateId_", s_offTemplateId);
+    const int32_t offRatio = CachedFieldOffset(row, "toughnessRatio_", s_offToughRatio);
+    if (offTmpl <= 0 || offRatio <= 0) return;
+
+    auto* pTmpl  = reinterpret_cast<int32_t*>(reinterpret_cast<uint8_t*>(row) + offTmpl);
+    auto* pRatio = reinterpret_cast<int32_t*>(reinterpret_cast<uint8_t*>(row) + offRatio);
+
+    const int32_t wantTmpl  = g_DummyHpTemplateId.load(std::memory_order_relaxed);
+    const bool    toughOn   = g_DummyToughnessEnabled.load(std::memory_order_relaxed);
+    const int32_t wantRatio = toughOn ? 0 : -10000;
+
+    if ((wantTmpl > 0 && *pTmpl != wantTmpl) || *pRatio != wantRatio) {
+        log("[dummy] adjust %lld: templateId %d -> %d, toughnessRatio %d -> %d (tough=%s)",
+            (long long)key, *pTmpl, wantTmpl > 0 ? wantTmpl : *pTmpl,
+            *pRatio, wantRatio, toughOn ? "ON" : "OFF");
+        if (wantTmpl > 0) *pTmpl = wantTmpl;
+        *pRatio = wantRatio;
+    }
+}
+
+// Copy per-level HpFix (and ToughnessFix when toughness ON; 0 when OFF) from the
+// latest Boss Blitz boss's MonsterValueTempleteModify group onto Dummy 1's own
+// exclusive modify group (1001001..1001100). AtkFix and ENVAMENDFix stay 0.
+static void ApplyDummyTempleteModify(GameDataController_o* __this, void* row, int64_t key) {
+    if (!__this || row == nullptr) return;
+    const int64_t dummyGrp = g_DummyModifyGroupId.load(std::memory_order_relaxed);
+    const int64_t srcGrp   = g_DummySrcModifyGroupId.load(std::memory_order_relaxed);
+    if (dummyGrp <= 0 || srcGrp <= 0 || dummyGrp == srcGrp) return;
+    if (key < dummyGrp * 1000 + 1 || key > dummyGrp * 1000 + 100) return;
+
+    const int64_t lv     = key - dummyGrp * 1000;
+    const int64_t srcKey = srcGrp * 1000 + lv;
+    uint64_t a[2] = { (uint64_t)(uintptr_t)__this, (uint64_t)srcKey };
+    void* srcRow = reinterpret_cast<void*>(hybrid::DupCall(a, 2));
+    if (srcRow == nullptr) return;
+
+    static std::atomic<int32_t> s_offHpFix{0};
+    static std::atomic<int32_t> s_offToughFix{0};
+    const int32_t offHp    = CachedFieldOffset(row, "hpFix_", s_offHpFix);
+    const int32_t offTough = CachedFieldOffset(row, "toughnessFix_", s_offToughFix);
+    if (offHp <= 0 || offTough <= 0) return;
+
+    auto* pDstHp    = reinterpret_cast<int64_t*>(reinterpret_cast<uint8_t*>(row) + offHp);
+    auto* pDstTough = reinterpret_cast<int64_t*>(reinterpret_cast<uint8_t*>(row) + offTough);
+    const int64_t srcHp    = *reinterpret_cast<const int64_t*>(reinterpret_cast<const uint8_t*>(srcRow) + offHp);
+    const int64_t srcTough = *reinterpret_cast<const int64_t*>(reinterpret_cast<const uint8_t*>(srcRow) + offTough);
+
+    const bool    toughOn   = g_DummyToughnessEnabled.load(std::memory_order_relaxed);
+    const int64_t wantTough = toughOn ? srcTough : 0;
+
+    if (*pDstHp != srcHp || *pDstTough != wantTough) {
+        *pDstHp    = srcHp;
+        *pDstTough = wantTough;
+        if (lv == 1 || lv == 2 || lv == 5 || lv == 10 || lv == 30 || srcTough != 0) {
+            log("[dummy] modify Lv %lld (key=%lld <- %lld): hpFix=%lld toughFix=%lld",
+                (long long)lv, (long long)key, (long long)srcKey,
+                (long long)srcHp, (long long)wantTough);
+        }
+    }
 }
 
 static void* __fastcall GdcHook_GetHitDamage(GameDataController_o* __this, int32_t key, void* method) {
@@ -254,7 +415,19 @@ static void* __fastcall GdcHook_GetHitDamage(GameDataController_o* __this, int32
 static void* __fastcall GdcHook_GetMonster(GameDataController_o* __this, int32_t key, void* method) {
     CaptureGdc(__this);
     void* row = g_OrigGdcGetMonster(__this, key, method);
-    ApplyDummySkin(row);
+    ApplyDummyMonster(row);
+    return row;
+}
+static void* __fastcall GdcHook_GetMonsterValueTempleteAdjust(GameDataController_o* __this, int64_t key, void* method) {
+    CaptureGdc(__this);
+    void* row = g_OrigGdcGetMonsterValueTempleteAdjust(__this, key, method);
+    ApplyDummyTempleteAdjust(row, key);
+    return row;
+}
+static void* __fastcall GdcHook_GetMonsterValueTempleteModify(GameDataController_o* __this, int64_t key, void* method) {
+    CaptureGdc(__this);
+    void* row = g_OrigGdcGetMonsterValueTempleteModify(__this, key, method);
+    ApplyDummyTempleteModify(__this, row, key);
     return row;
 }
 
@@ -1026,6 +1199,13 @@ static void* __fastcall HyOrig_GdcGetMonster(GameDataController_o* self, int32_t
     return (void*)hybrid::DupCall(a, 2);
 }
 
+static void* __fastcall HyOrig_GdcGetI64(GameDataController_o* self, int64_t key, void* method) {
+    if (hybrid::CurrentRetValid()) return (void*)hybrid::CurrentRetValue();
+    uint64_t a[2] = { (uint64_t)(uintptr_t)self, (uint64_t)key };
+    (void)method;
+    return (void*)hybrid::DupCall(a, 2);
+}
+
 // Damage value: same treatment.  The out parameters are the ones the engine's
 // own call wrote; only the return value is needed here.  The fallback duplicate
 // is safe because CommonHelper.CalculateNormalDamage only writes the static
@@ -1055,8 +1235,10 @@ static int64_t __fastcall HyOrig_CalcNormalDamage(
 }
 
 static void InstallHybridOriginals() {
-    g_OrigCalcNormalDamage = &HyOrig_CalcNormalDamage;
-    g_OrigGdcGetMonster    = &HyOrig_GdcGetMonster;
+    g_OrigCalcNormalDamage                = &HyOrig_CalcNormalDamage;
+    g_OrigGdcGetMonster                   = &HyOrig_GdcGetMonster;
+    g_OrigGdcGetMonsterValueTempleteAdjust = &HyOrig_GdcGetI64;
+    g_OrigGdcGetMonsterValueTempleteModify = &HyOrig_GdcGetI64;
 }
 
 // ── outgoing hotfix calls: see the HyGet* adapters above (next to the
@@ -1095,6 +1277,14 @@ static void HY_GetHitDamage(void* mi, const hybrid::StackObject* s, const int* o
 
 static void HY_GetMonster(void* mi, const hybrid::StackObject* s, const int* o, void*) {
     (void)GdcHook_GetMonster((GameDataController_o*)hybrid::Ptr(s, o[0]), hybrid::I32(s, o[1]), mi);
+}
+
+static void HY_GetMonsterValueTempleteAdjust(void* mi, const hybrid::StackObject* s, const int* o, void*) {
+    (void)GdcHook_GetMonsterValueTempleteAdjust((GameDataController_o*)hybrid::Ptr(s, o[0]), hybrid::I64(s, o[1]), mi);
+}
+
+static void HY_GetMonsterValueTempleteModify(void* mi, const hybrid::StackObject* s, const int* o, void*) {
+    (void)GdcHook_GetMonsterValueTempleteModify((GameDataController_o*)hybrid::Ptr(s, o[0]), hybrid::I64(s, o[1]), mi);
 }
 
 static void HY_CopyBattleData(void* mi, const hybrid::StackObject* s, const int* o, void*) {
@@ -1228,6 +1418,8 @@ static const hybrid::TargetDesc g_HybridTargets[] = {
     { "PlayerAdventureActor",        "SavePlayerAttributeSnapshot",      1,  hybrid::Mode::After, false, HY_SavePlayerSnapshot },
     { "HotfixDataController",        "GetHitDamage",                     2,  hybrid::Mode::Entry, false, HY_GetHitDamage },
     { "HotfixDataController",        "GetMonster",                       2,  hybrid::Mode::After, true,  HY_GetMonster },
+    { "HotfixDataController",        "GetMonsterValueTempleteAdjust",    2,  hybrid::Mode::After, true,  HY_GetMonsterValueTempleteAdjust },
+    { "HotfixDataController",        "GetMonsterValueTempleteModify",    2,  hybrid::Mode::After, true,  HY_GetMonsterValueTempleteModify },
 };
 
 // Install the hotfix attach layer.  Returns true when it is live; without it

@@ -182,7 +182,7 @@ async function syncOwnedLogs() {
                 headers: { 'Content-Type': 'application/json', 'X-Delete-Token': old },
                 body: JSON.stringify({ owner_token: token }),
             });
-            if (res.ok) {
+            if (res.ok || res.status === 403 || res.status === 404) {
                 removeDeleteToken(id);
                 try { await backupToken(id, null); } catch {}
             }
@@ -289,7 +289,18 @@ export async function fetchHubLogMeta(id) {
     return data;
 }
 
-export async function uploadHubLog({ blob, filename = 'log.sslog.gz', title, author, notes = '', tags = '', charGains = null, emblemGainPct = null, discGains = null, totalDamage = null, charDamages = null, recordEdits = null }) {
+function serializeNoToughness(nt) {
+    if (!nt || !Number.isFinite(nt.totalDamage) || nt.totalDamage < 0) return null;
+    return {
+        total_damage: nt.totalDamage,
+        calculated_char_damages: nt.charDamages || [],
+        char_gains: nt.charGains || [],
+        disc_gains: nt.discGains || [],
+        emblem_gain_pct: nt.emblemGainPct ?? null,
+    };
+}
+
+export async function uploadHubLog({ blob, filename = 'log.sslog.gz', title, author, notes = '', tags = '', charGains = null, emblemGainPct = null, discGains = null, totalDamage = null, charDamages = null, noToughness = null, recordEdits = null }) {
     const ownerToken = await ensureOwnerToken();
     const fd = new FormData();
     fd.append('title', title);
@@ -309,6 +320,8 @@ export async function uploadHubLog({ blob, filename = 'log.sslog.gz', title, aut
         fd.append('calculated_total_damage', String(totalDamage));
     }
     if (Array.isArray(charDamages)) fd.append('calculated_char_damages', JSON.stringify(charDamages));
+    const ntPayload = serializeNoToughness(noToughness);
+    if (ntPayload) fd.append('no_toughness', JSON.stringify(ntPayload));
     if (recordEdits) fd.append('record_edits', JSON.stringify(recordEdits));
     fd.append('file', blob, filename);
 
@@ -358,6 +371,7 @@ export async function saveHubRecordEdits(id, token, recordEdits, gains) {
             emblem_gain_pct: gains?.emblemGainPct ?? null,
             total_damage: gains?.totalDamage,
             calculated_char_damages: gains?.charDamages || [],
+            no_toughness: serializeNoToughness(gains?.noToughness),
         }),
     });
     const data = await res.json().catch(() => ({}));

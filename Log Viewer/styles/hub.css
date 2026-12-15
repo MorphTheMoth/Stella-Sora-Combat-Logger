@@ -425,6 +425,15 @@ body.hub-page-open #quickSwap {
     border-color: #4a4a4a;
     color: #eee;
 }
+.hub-top-btn.active {
+    background: #363636;
+    border-color: #6a6a6a;
+    color: #fff;
+}
+.hub-tough-btn.is-off {
+    text-decoration: line-through;
+    color: #8f8f8f;
+}
 .hub-btn-primary {
     background: #2f2f2f;
     border-color: #555;
@@ -700,6 +709,22 @@ body.hub-page-open #quickSwap {
 .hub-meta-stat {
     color: #cfcfcf;
     font-variant-numeric: tabular-nums;
+}
+.hub-break-badge {
+    display: inline-flex;
+    align-items: center;
+}
+.hub-break-badge .hub-break-ico {
+    width: 24px;
+    height: 24px;
+    margin: -5px 0;
+    display: block;
+    object-fit: contain;
+    flex-shrink: 0;
+}
+.hub-break-badge.is-normalized {
+    opacity: 0.35;
+    filter: grayscale(1);
 }
 
 /* Compact Total Damage + 3-char ledger */

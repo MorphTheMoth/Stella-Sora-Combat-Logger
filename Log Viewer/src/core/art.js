@@ -4,6 +4,7 @@
 
 export const REC_NEBULA = 'https://raw.githubusercontent.com/MorphTheMoth/Nebula-Record-Builder/main/data/';
 export const REC_ASSETS = 'https://raw.githubusercontent.com/AutumnVN/ssassets/main/';
+export const TOUGHNESS_BROKEN_ICON_URL = `${REC_ASSETS}export/assets/assetbundles/icon/buff/Icon_ToughnessBroken.webp`;
 const REC_HEAD_VARIANT = '02';
 
 export function recHeadUrl(charId) {
