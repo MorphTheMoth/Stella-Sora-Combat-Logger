@@ -434,6 +434,10 @@ body.hub-page-open #quickSwap {
     text-decoration: line-through;
     color: #8f8f8f;
 }
+.hub-tough-btn.is-on {
+    color: #8fd88f;
+    border-color: #3f6b3f;
+}
 .hub-btn-primary {
     background: #2f2f2f;
     border-color: #555;
@@ -749,6 +753,9 @@ body.hub-page-open #quickSwap {
     font-weight: 700;
     color: #e8e8e8;
     font-variant-numeric: tabular-nums;
+}
+.hub-share-total.is-toughness-boosted b {
+    color: #8fd88f;
 }
 .hub-share-ledger {
     flex: 1 1 auto;

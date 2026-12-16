@@ -54,7 +54,7 @@ void EnsureScoreBossTestButton();
 // Provided by proxy.cpp: Dummy 1 overrides (model skin, latest-boss HP bar
 // template/modify group, and toughness bar toggle).
 void SetDummyOverrides(int32_t monsterId, int32_t templeteId, int32_t skinId,
-                       bool toughnessEnabled, int32_t hpTemplateId,
+                       int32_t toughnessPct, int32_t hpTemplateId,
                        int32_t srcModifyGroupId, int32_t dummyModifyGroupId,
                        int32_t toughBrokenTime, bool toughCanRecover);
 
@@ -261,7 +261,7 @@ static void ApplyDummyStateString(const char* s) {
     int mon = 0, tmpl = 0, skin = 0, tough = 0, hpTmpl = 0, srcGrp = 0, dummyGrp = 0, broken = 0, rec = 1;
     if (sscanf(s, "%d:%d:%d:%d:%d:%d:%d:%d:%d",
                &mon, &tmpl, &skin, &tough, &hpTmpl, &srcGrp, &dummyGrp, &broken, &rec) == 9) {
-        SetDummyOverrides(mon, tmpl, skin, tough != 0, hpTmpl, srcGrp, dummyGrp, broken, rec != 0);
+        SetDummyOverrides(mon, tmpl, skin, tough, hpTmpl, srcGrp, dummyGrp, broken, rec != 0);
     }
 }
 
@@ -309,15 +309,22 @@ static void RequestScoreBossTestEntry(int levelId) {
 // was already open when the patch installed. Runs on the Unity main thread only
 // (WM_TIMER pump installed with the WndProc subclass, plus Hook_ModuleClearData).
 static const char* kTestButtonChunk = R"lua(
-if __SSL_TB == nil or __SSL_TB.v ~= 30 then
+if __SSL_TB == nil or __SSL_TB.v ~= 36 then
   local prevSel = (__SSL_TB ~= nil and __SSL_TB.sel) or 0
   local prevMdl = (__SSL_TB ~= nil and __SSL_TB.mdl) or 0
-  local prevTough = (__SSL_TB ~= nil and __SSL_TB.tough == true) or false
-  __SSL_TB = { v = 30, patched = false, go = nil, dd = nil, dd2 = nil, btnTough = nil,
-    ctrl = nil, tplDeploy = nil, lastCtrl = 'never', sel = prevSel, mdl = prevMdl, tough = prevTough,
+  local prevToughIdx = (__SSL_TB ~= nil and __SSL_TB.toughIdx) or ((__SSL_TB ~= nil and __SSL_TB.tough == true) and 2 or 0)
+  local prevDrawer = (__SSL_TB ~= nil and __SSL_TB.drawerOpen == true) or false
+  if __SSL_TB ~= nil and __SSL_TB.btnTough ~= nil then
+    pcall(function() __SSL_TB.btnTough:SetActive(false) end)
+  end
+  __SSL_TB = { v = 36, patched = false, go = nil, btnCfg = nil, dd = nil, dd2 = nil, ddTough = nil,
+    ctrl = nil, tplDeploy = nil, lastCtrl = 'never', sel = prevSel, mdl = prevMdl,
+    toughIdx = prevToughIdx, drawerOpen = prevDrawer,
     levels = { 1, 998, 999, 12, 13 },
     labels = { 'Floor 1', 'Floor 998', 'Floor 999', 'Floor 12', 'Floor 13' },
     dummyLevel = 1, dummyTarget = 0, dummyTemplete = 0, dummyGroup = 0, latest = nil,
+    toughPcts = { 0, 50, 100, 125, 150, 200, 250, 300 },
+    toughLabels = { 'Off (0x)', 'Light (0.5x)', 'Low (1x)', 'Medium (1.25x)', 'Solid (1.5x)', 'High (2x)', 'Heavy (2.5x)', 'Full (3x)' },
     models = { 0, 9912101, 9912102, 5054101, 3093101, 7000101, 7200101, 1651001, 5058101 },
     modelLabels = { 'King Glopo III', 'Sherlock', 'Sherlock Small', 'Flavor Dread', 'Hazana', 'Opera Ghost: Rovina', 'Celsia Red', 'Lithe Beauty', 'Evernight Emberflies' } }
 end
@@ -333,6 +340,7 @@ local UI = __SSL_UI
 __SSL_TB.enter = function()
   UI.closeDrop(__SSL_TB.dd)
   UI.closeDrop(__SSL_TB.dd2)
+  UI.closeDrop(__SSL_TB.ddTough)
   local ok, res = pcall(function()
     if PlayerData == nil or PlayerData.ScoreBoss == nil then
       error('ScoreBoss data not ready (open Boss Blitz once first)')
@@ -414,7 +422,9 @@ __SSL_TB.wireButton = function(tplGo)
     -- ATK pill: it carries an attribute renderer that overwrites the label.)
     local tRt = tplGo:GetComponent('RectTransform')
     if tRt ~= nil then
-      UI.place(go, tplGo, tRt.anchoredPosition.x - (tRt.sizeDelta.x + 28), tRt.anchoredPosition.y)
+      local bw = tRt.rect.width
+      if bw == nil or bw < 1 then bw = tRt.sizeDelta.x end
+      UI.place(go, tplGo, tRt.anchoredPosition.x - (bw + 28), tRt.anchoredPosition.y)
     end
     UI.renameTree(go)
     UI.setText(go, __SSL_TB.selLabel())
@@ -445,7 +455,7 @@ __SSL_TB.wireLevelDD = function(rootTr, tplGo)
       -- Selecting closes the popup: flip the chevron now instead of waiting
       -- for the next pump, and show/hide the skin bar immediately.
       UI.setArrows(dd, false)
-      pcall(function() __SSL_TB.refreshModelDD() end)
+      pcall(function() __SSL_TB.refreshDrawer() end)
       printLog('[SSL] level pick: Lv' .. tostring(__SSL_TB.selLevel()))
     end)
     UI.flipUp(dd)
@@ -556,48 +566,88 @@ __SSL_TB.latestBossStats = function()
   end
   return { hpTmpl = 9078, srcGrp = 1021, brokenTime = 100000, canRecover = true }
 end
+__SSL_TB.toughPct = function()
+  local list = __SSL_TB.toughPcts
+  if type(list) ~= 'table' then return 0 end
+  return tonumber(list[(__SSL_TB.toughIdx or 0) + 1]) or 0
+end
 __SSL_TB.dummyStateStr = function()
   local mon, tmpl, dgrp = __SSL_TB.dummyMeta()
   local skin = __SSL_TB.modelSkin()
-  local tough = (__SSL_TB.tough == true) and 1 or 0
+  local tough = __SSL_TB.toughPct()
   local lat = __SSL_TB.latestBossStats()
   return tostring(mon) .. ':' .. tostring(tmpl) .. ':' .. tostring(skin) .. ':' .. tostring(tough)
     .. ':' .. tostring(lat.hpTmpl) .. ':' .. tostring(lat.srcGrp) .. ':' .. tostring(dgrp)
     .. ':' .. tostring(lat.brokenTime) .. ':' .. tostring(lat.canRecover and 1 or 0)
 end
-__SSL_TB.toughLabel = function()
-  return (__SSL_TB.tough == true) and 'Toughness: ON' or 'Toughness: OFF'
-end
-__SSL_TB.updateToughBtn = function()
-  local go = __SSL_TB.btnTough
-  if not UI.alive(go) then return end
-  UI.setText(go, __SSL_TB.toughLabel())
-  UI.autoSize(go, 16)
+__SSL_TB.setDropCaption = function(ddGo, prefix, label)
+  if not UI.alive(ddGo) then return end
   pcall(function()
-    local cg = go:GetComponent('CanvasGroup')
-    if cg == nil then cg = go:AddComponent(typeof(CS.UnityEngine.CanvasGroup)) end
-    if cg ~= nil then cg.alpha = (__SSL_TB.tough == true) and 1.0 or 0.68 end
+    local dd = UI.dropComp(ddGo)
+    if dd ~= nil and dd.captionText ~= nil then
+      local want = prefix .. tostring(label or '')
+      if dd.captionText.text ~= want then dd.captionText.text = want end
+      dd.captionText.enableAutoSizing = true
+      dd.captionText.fontSizeMin = 14
+    end
   end)
 end
-__SSL_TB.wireToughBtn = function(rootTr, tplGo)
+__SSL_TB.wireConfigBtn = function(tplGo)
   local ok, res = pcall(function()
     if tplGo == nil then error('no template') end
-    local go = UI.alive(__SSL_TB.btnTough) and __SSL_TB.btnTough or UI.clone(tplGo, rootTr, 'SSL_ToughToggle')
-    __SSL_TB.btnTough = go
-    UI.renameTree(go)
+    local rootTr = tplGo.transform.parent
+    if rootTr == nil then error('no template parent') end
+    local go = UI.alive(__SSL_TB.btnCfg) and __SSL_TB.btnCfg or UI.clone(tplGo, rootTr, 'SSL_ConfigBtn')
+    __SSL_TB.btnCfg = go
     local tRt = tplGo:GetComponent('RectTransform')
+    local dRt = UI.alive(__SSL_TB.go) and __SSL_TB.go:GetComponent('RectTransform') or nil
     if tRt ~= nil then
-      local bh = tRt.rect.height
-      if bh == nil or bh < 1 then bh = tRt.sizeDelta.y end
-      UI.place(go, tplGo, tRt.anchoredPosition.x, tRt.anchoredPosition.y + bh + 10)
+      local bw = tRt.rect.width
+      if bw == nil or bw < 1 then bw = tRt.sizeDelta.x end
+      local baseX = (dRt ~= nil) and dRt.anchoredPosition.x or (tRt.anchoredPosition.x - (bw + 28))
+      local baseY = (dRt ~= nil) and dRt.anchoredPosition.y or tRt.anchoredPosition.y
+      UI.place(go, tplGo, baseX - (bw + 28), baseY)
     end
-    __SSL_TB.updateToughBtn()
+    UI.renameTree(go)
+    UI.setText(go, __SSL_TB.drawerOpen and 'Close' or 'Config')
+    go.transform:SetAsLastSibling()
     UI.onClick(go, function()
-      __SSL_TB.tough = not (__SSL_TB.tough == true)
-      __SSL_TB.updateToughBtn()
-      printLog('[SSL] dummy toughness: ' .. (__SSL_TB.tough and 'ON' or 'OFF'))
+      __SSL_TB.drawerOpen = not (__SSL_TB.drawerOpen == true)
+      UI.setText(go, __SSL_TB.drawerOpen and 'Close' or 'Config')
+      __SSL_TB.refreshDrawer()
     end)
-    return 'tough-btn'
+    return 'cfg-btn'
+  end)
+  if ok then return res else return 'ERR:' .. tostring(res) end
+end
+__SSL_TB.wireToughDD = function(rootTr, tplGo)
+  local ok, res = pcall(function()
+    local tpl = __SSL_TB.ddTemplate()
+    local dd = UI.alive(__SSL_TB.ddTough) and __SSL_TB.ddTough or UI.clone(tpl, rootTr, 'SSL_ToughDropdown')
+    __SSL_TB.ddTough = dd
+    UI.renameTree(dd)
+    UI.manage(dd)
+    local cRt = UI.alive(__SSL_TB.btnCfg) and __SSL_TB.btnCfg:GetComponent('RectTransform') or nil
+    if cRt ~= nil then
+      local bh = cRt.rect.height
+      if bh == nil or bh < 1 then bh = cRt.sizeDelta.y end
+      UI.place(dd, tplGo, cRt.anchoredPosition.x, cRt.anchoredPosition.y + (bh + 10))
+    end
+    UI.fillDrop(dd, __SSL_TB.toughLabels, __SSL_TB.toughIdx or 0, function(idx)
+      __SSL_TB.toughIdx = tonumber(idx) or 0
+      UI.setArrows(dd, false)
+      local lbl = (__SSL_TB.toughLabels or {})[(__SSL_TB.toughIdx or 0) + 1] or '?'
+      __SSL_TB.setDropCaption(dd, 'Tough: ', lbl)
+      printLog('[SSL] dummy toughness: ' .. tostring(lbl) .. ' (' .. tostring(__SSL_TB.toughPct()) .. '%)')
+    end)
+    UI.flipUp(dd)
+    local w = UI.fitBar(dd, __SSL_TB.go)
+    UI.fitList(dd, w)
+    UI.setArrows(dd, false)
+    local curLbl = (__SSL_TB.toughLabels or {})[(__SSL_TB.toughIdx or 0) + 1] or '?'
+    __SSL_TB.setDropCaption(dd, 'Tough: ', curLbl)
+    dd.transform:SetAsLastSibling()
+    return 'tough-dd'
   end)
   if ok then return res else return 'ERR:' .. tostring(res) end
 end
@@ -619,8 +669,8 @@ __SSL_TB.wireModelDD = function(rootTr, tplGo)
     UI.fillDrop(dd, __SSL_TB.modelLabels, __SSL_TB.mdl or 0, function(idx)
       __SSL_TB.mdl = tonumber(idx) or 0
       UI.setArrows(dd, false)
-      printLog('[SSL] dummy model: ' .. tostring((__SSL_TB.modelLabels or {})[(__SSL_TB.mdl or 0) + 1] or '?')
-        .. ' (' .. tostring(__SSL_TB.modelSkin()) .. ')')
+      local lbl = (__SSL_TB.modelLabels or {})[(__SSL_TB.mdl or 0) + 1] or '?'
+      printLog('[SSL] dummy model: ' .. tostring(lbl) .. ' (' .. tostring(__SSL_TB.modelSkin()) .. ')')
     end)
     UI.flipUp(dd)
     local w = UI.fitBar(dd, __SSL_TB.go)
@@ -631,35 +681,50 @@ __SSL_TB.wireModelDD = function(rootTr, tplGo)
   end)
   if ok then return res else return 'ERR:' .. tostring(res) end
 end
--- Instant skin-bar + toughness-toggle show/hide for level picks and Shift+Alt
--- presets, without waiting for the next pump tick (sync re-asserts on its tick).
-__SSL_TB.refreshModelDD = function()
-  local want = false
-  pcall(function() want = __SSL_TB.wantModelDD() end)
-  if want then
-    pcall(function()
-      local tpl = __SSL_TB.tplDeploy
-      if tpl ~= nil then
-        __SSL_TB.wireModelDD(tpl.transform.parent, tpl)
-        __SSL_TB.wireToughBtn(tpl.transform.parent, tpl)
-      end
-    end)
-    if UI.alive(__SSL_TB.btnTough) then
-      __SSL_TB.btnTough:SetActive(true)
-      __SSL_TB.updateToughBtn()
-    end
+-- Show/hide the collapsible Dummy settings drawer (Floor / Model / Toughness)
+-- stacked cleanly above the Dummy button (never overlapping BuildDetail).
+__SSL_TB.closeDrawerDrops = function()
+  UI.closeDrop(__SSL_TB.dd)
+  UI.closeDrop(__SSL_TB.dd2)
+  UI.closeDrop(__SSL_TB.ddTough)
+  if UI.alive(__SSL_TB.dd) then __SSL_TB.dd:SetActive(false) end
+  if UI.alive(__SSL_TB.dd2) then __SSL_TB.dd2:SetActive(false) end
+  if UI.alive(__SSL_TB.ddTough) then __SSL_TB.ddTough:SetActive(false) end
+end
+__SSL_TB.refreshDrawer = function()
+  local tpl = __SSL_TB.tplDeploy
+  if not (__SSL_TB.drawerOpen == true) or tpl == nil then
+    __SSL_TB.closeDrawerDrops()
+    return
+  end
+  local parentTr = tpl.transform.parent
+  local listRes = __SSL_TB.wireLevelDD(parentTr, tpl)
+  if tostring(listRes):sub(1, 3) == 'ERR' then
+    __SSL_TB.closeDrawerDrops()
+    return
+  end
+  if UI.alive(__SSL_TB.dd) then __SSL_TB.dd:SetActive(true) end
+  local wantModel = false
+  pcall(function() wantModel = __SSL_TB.wantModelDD() end)
+  if wantModel then
+    pcall(function() __SSL_TB.wireModelDD(parentTr, tpl) end)
     if UI.alive(__SSL_TB.dd2) then
       __SSL_TB.dd2:SetActive(true)
       __SSL_TB.dd2.transform:SetAsLastSibling()
     end
-    if UI.alive(__SSL_TB.dd) then __SSL_TB.dd.transform:SetAsLastSibling() end
   else
     if UI.alive(__SSL_TB.dd2) then
       UI.closeDrop(__SSL_TB.dd2)
       __SSL_TB.dd2:SetActive(false)
     end
-    if UI.alive(__SSL_TB.btnTough) then __SSL_TB.btnTough:SetActive(false) end
   end
+  pcall(function() __SSL_TB.wireToughDD(parentTr, tpl) end)
+  if UI.alive(__SSL_TB.ddTough) then
+    __SSL_TB.ddTough:SetActive(true)
+    __SSL_TB.ddTough.transform:SetAsLastSibling()
+  end
+  if UI.alive(__SSL_TB.dd2) and wantModel then __SSL_TB.dd2.transform:SetAsLastSibling() end
+  if UI.alive(__SSL_TB.dd) then __SSL_TB.dd.transform:SetAsLastSibling() end
 end
 -- Single place that (re)creates the clones and mirrors Deploy's visibility.
 -- Called from OnEnable (panel open), Refresh (team added/loaded), and the pump.
@@ -671,12 +736,9 @@ __SSL_TB.sync = function(ctrl)
   if not __SSL_TB.isBlitzFormation(ctrl) then
     -- Other formation modes reuse this ctrl class; never show our clones there.
     -- Close popups BEFORE deactivating or their click-eaters orphan.
-    UI.closeDrop(__SSL_TB.dd)
-    UI.closeDrop(__SSL_TB.dd2)
+    __SSL_TB.closeDrawerDrops()
     if UI.alive(__SSL_TB.go) then __SSL_TB.go:SetActive(false) end
-    if UI.alive(__SSL_TB.dd) then __SSL_TB.dd:SetActive(false) end
-    if UI.alive(__SSL_TB.dd2) then __SSL_TB.dd2:SetActive(false) end
-    if UI.alive(__SSL_TB.btnTough) then __SSL_TB.btnTough:SetActive(false) end
+    if UI.alive(__SSL_TB.btnCfg) then __SSL_TB.btnCfg:SetActive(false) end
     return 'nonblitz'
   end
   local tplGo = ctrl._mapNode.btnStartBattle.gameObject
@@ -684,6 +746,9 @@ __SSL_TB.sync = function(ctrl)
   if not UI.alive(__SSL_TB.go) then
     local r = __SSL_TB.wireButton(tplGo)
     if tostring(r):sub(1, 3) == 'ERR' then return r end
+  end
+  if not UI.alive(__SSL_TB.btnCfg) then
+    __SSL_TB.wireConfigBtn(tplGo)
   end
   local show = false
   pcall(function() show = tplGo.activeSelf == true end)
@@ -693,30 +758,19 @@ __SSL_TB.sync = function(ctrl)
     -- any component that re-localizes on enable.
     if show then UI.setText(__SSL_TB.go, __SSL_TB.selLabel()) end
   end
-  local listRes = 'nolist'
-  if show then
-    listRes = __SSL_TB.wireLevelDD(tplGo.transform.parent, tplGo)
-    if tostring(listRes):sub(1, 3) == 'ERR' then
-      -- Prefab gone (game update): dropdowns stay hidden, everything else works.
-      UI.closeDrop(__SSL_TB.dd)
-      UI.closeDrop(__SSL_TB.dd2)
-      if UI.alive(__SSL_TB.dd) then __SSL_TB.dd:SetActive(false) end
-      if UI.alive(__SSL_TB.dd2) then __SSL_TB.dd2:SetActive(false) end
-      if UI.alive(__SSL_TB.btnTough) then __SSL_TB.btnTough:SetActive(false) end
-    else
-      if UI.alive(__SSL_TB.dd) then __SSL_TB.dd:SetActive(true) end
-      UI.pollDrop(__SSL_TB.dd)
-      __SSL_TB.refreshModelDD()
-      UI.pollDrop(__SSL_TB.dd2)
-    end
-  else
-    UI.closeDrop(__SSL_TB.dd)
-    UI.closeDrop(__SSL_TB.dd2)
-    if UI.alive(__SSL_TB.dd) then __SSL_TB.dd:SetActive(false) end
-    if UI.alive(__SSL_TB.dd2) then __SSL_TB.dd2:SetActive(false) end
-    if UI.alive(__SSL_TB.btnTough) then __SSL_TB.btnTough:SetActive(false) end
+  if UI.alive(__SSL_TB.btnCfg) then
+    __SSL_TB.btnCfg:SetActive(show)
+    if show then UI.setText(__SSL_TB.btnCfg, __SSL_TB.drawerOpen and 'Close' or 'Config') end
   end
-  return (show and 'shown' or 'hidden') .. ' ' .. tostring(listRes)
+  if show and __SSL_TB.drawerOpen then
+    __SSL_TB.refreshDrawer()
+    UI.pollDrop(__SSL_TB.dd)
+    UI.pollDrop(__SSL_TB.dd2)
+    UI.pollDrop(__SSL_TB.ddTough)
+  else
+    __SSL_TB.closeDrawerDrops()
+  end
+  return (show and 'shown' or 'hidden') .. (__SSL_TB.drawerOpen and ' drawer' or '')
 end
 if not __SSL_TB.patched then
   pcall(function()

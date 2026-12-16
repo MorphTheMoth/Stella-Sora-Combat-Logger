@@ -54,7 +54,8 @@ let _selectedAuthor = '';   // '' = All Users
 let _selectedElement = '';  // '' = All Elements
 let _selectedCharId = 0;    // 0 = All Characters
 let _selectedEnemy = '';    // '' = All Enemies
-let _normalizeToughness = false;
+let _toughnessMode = 'default'; // 'default' | 'off' | 'on'
+const NO_BREAK_TOUGHNESS_GAIN = 50 / 180 / 2;
 let _activeLogId = null;
 const _rowElCache = new Map();   // log.id -> rendered .hub-run-row element
 const _charTileCache = new Map(); // charId -> <button class="hub-char-tile">
@@ -184,17 +185,36 @@ function getLogElement(log) {
 }
 
 function effectiveLogMetrics(log) {
-    const nt = _normalizeToughness ? log?.no_toughness : null;
-    if (!nt) return log;
-    return {
-        ...log,
-        total_damage: nt.total_damage,
-        dps: nt.dps,
-        calculated_char_damages: nt.calculated_char_damages,
-        char_gains: nt.char_gains,
-        disc_gains: nt.disc_gains,
-        emblem_gain_pct: nt.emblem_gain_pct,
-    };
+    if (!log) return log;
+    if (_toughnessMode === 'off') {
+        const nt = log.no_toughness;
+        if (!nt) return log;
+        return {
+            ...log,
+            total_damage: nt.total_damage,
+            dps: nt.dps,
+            calculated_char_damages: nt.calculated_char_damages,
+            char_gains: nt.char_gains,
+            disc_gains: nt.disc_gains,
+            emblem_gain_pct: nt.emblem_gain_pct,
+        };
+    }
+    if (_toughnessMode === 'on' && !log.no_toughness) {
+        const mult = 1 + NO_BREAK_TOUGHNESS_GAIN;
+        const scaleDmg = (v) => (Number.isFinite(Number(v)) ? Number(v) * mult : v);
+        return {
+            ...log,
+            total_damage: scaleDmg(log.total_damage),
+            dps: scaleDmg(log.dps),
+            calculated_char_damages: Array.isArray(log.calculated_char_damages)
+                ? log.calculated_char_damages.map(d => (d ? { ...d, damage: scaleDmg(d.damage) } : d))
+                : log.calculated_char_damages,
+            attacker_damages: Array.isArray(log.attacker_damages)
+                ? log.attacker_damages.map(d => (d ? { ...d, damage: scaleDmg(d.damage) } : d))
+                : log.attacker_damages,
+        };
+    }
+    return log;
 }
 
 function sortLogs(logs) {
@@ -288,13 +308,24 @@ export function initHubTab(hooks = {}) {
     const normBtn = page.querySelector('#hubNormalizeToughnessBtn');
     const refreshBtn = page.querySelector('#hubRefreshBtn');
 
+    const syncToughnessBtn = () => {
+        normBtn.setAttribute('aria-pressed', _toughnessMode === 'default' ? 'false' : 'true');
+        normBtn.classList.toggle('is-off', _toughnessMode === 'off');
+        normBtn.classList.toggle('is-on', _toughnessMode === 'on');
+        normBtn.title = _toughnessMode === 'off'
+            ? 'Toughness: All Off — break (990050012) removed (click for All On)'
+            : (_toughnessMode === 'on'
+                ? `Toughness: All On — logs without breaks gain +${(NO_BREAK_TOUGHNESS_GAIN * 100).toFixed(1)}% (click for Default)`
+                : 'Toughness: Default (click for All Off)');
+    };
+    syncToughnessBtn();
+
     normBtn.addEventListener('click', () => {
-        _normalizeToughness = !_normalizeToughness;
-        normBtn.setAttribute('aria-pressed', _normalizeToughness ? 'true' : 'false');
-        normBtn.classList.toggle('is-off', _normalizeToughness);
+        _toughnessMode = _toughnessMode === 'default' ? 'off' : (_toughnessMode === 'off' ? 'on' : 'default');
+        syncToughnessBtn();
         for (const [id, rowEl] of _rowElCache) {
             const log = _logs.find(l => l.id === id);
-            if (log?.no_toughness) updateRowMetrics(rowEl, log);
+            if (log) updateRowMetrics(rowEl, log);
         }
         renderHubList();
     });
@@ -852,7 +883,7 @@ function renderTopbarHeader() {
 
 function renderMiniDamageShare(log) {
     const metrics = effectiveLogMetrics(log);
-    const dmgList = Array.isArray(log.attacker_damages) ? log.attacker_damages : [];
+    const dmgList = Array.isArray(metrics.attacker_damages) ? metrics.attacker_damages : [];
     const gainMap = new Map();
     if (Array.isArray(metrics.char_gains)) {
         for (const g of metrics.char_gains) {
@@ -912,10 +943,16 @@ function renderMiniDamageShare(log) {
             + `</div>`;
     }).join('');
 
+    const isToughnessBoosted = _toughnessMode === 'on' && !log.no_toughness && !log.is_testing;
+    const totalCls = `hub-share-total${isToughnessBoosted ? ' is-toughness-boosted' : ''}`;
+    const totalTitle = log.is_testing
+        ? ' title="Testing log"'
+        : (isToughnessBoosted ? ` title="Simulated toughness break (+${(NO_BREAK_TOUGHNESS_GAIN * 100).toFixed(1)}%)"` : '');
+
     return {
         names: rows.map(r => r.name),
         html: `<div class="hub-share">
-            <div class="hub-share-total"><b${log.is_testing ? ' title="Testing log"' : ''}>${log.is_testing ? '---' : formatDamage(denom)}</b></div>
+            <div class="${totalCls}"><b${totalTitle}>${log.is_testing ? '---' : formatDamage(denom)}</b></div>
             <div class="hub-share-ledger">${ledger}</div>
         </div>`,
     };
@@ -959,10 +996,11 @@ function renderSubmetaHtml(log) {
     if (log.no_toughness) {
         const bg = breakGainPct(log);
         const breakText = bg != null ? `${bg >= 0 ? '+' : ''}${bg.toFixed(1)}%` : '';
-        const breakTitle = _normalizeToughness
+        const isOff = _toughnessMode === 'off';
+        const breakTitle = isOff
             ? 'Has toughness break (990050012) — currently normalized off'
             : 'Total damage gain from toughness break (990050012)';
-        submetaParts.push(`<span class="hub-submeta-stat hub-break-badge${_normalizeToughness ? ' is-normalized' : ''}" title="${breakTitle}">${renderSubmetaStatIcon(TOUGHNESS_BROKEN_ICON_URL, TOUGHNESS_BROKEN_ICON_FALLBACK_URL, 'Break', 'hub-break-ico')}${breakText ? `<span class="hub-submeta-val">${breakText}</span>` : ''}</span>`);
+        submetaParts.push(`<span class="hub-submeta-stat hub-break-badge${isOff ? ' is-normalized' : ''}" title="${breakTitle}">${renderSubmetaStatIcon(TOUGHNESS_BROKEN_ICON_URL, TOUGHNESS_BROKEN_ICON_FALLBACK_URL, 'Break', 'hub-break-ico')}${breakText ? `<span class="hub-submeta-val">${breakText}</span>` : ''}</span>`);
     }
     return submetaParts.length
         ? `<div class="hub-row-meta hub-row-submeta">${submetaParts.join('<span class="hub-meta-sep">·</span>')}</div>`
@@ -985,8 +1023,9 @@ function updateRowMetrics(rowEl, log) {
     }
     const breakEl = rowEl.querySelector('.hub-break-badge');
     if (breakEl) {
-        breakEl.classList.toggle('is-normalized', _normalizeToughness);
-        breakEl.title = _normalizeToughness
+        const isOff = _toughnessMode === 'off';
+        breakEl.classList.toggle('is-normalized', isOff);
+        breakEl.title = isOff
             ? 'Has toughness break (990050012) — currently normalized off'
             : 'Total damage gain from toughness break (990050012)';
     }

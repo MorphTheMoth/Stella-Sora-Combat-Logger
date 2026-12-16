@@ -198,7 +198,7 @@ static inline void CaptureGdc(GameDataController_o* __this) {
 static std::atomic<int32_t> g_DummyMonsterId{6310010};       // ScoreBossLevel 1 Monster.Id
 static std::atomic<int32_t> g_DummyTempleteId{6310010};      // Monster.Templete key in Adjust table
 static std::atomic<int32_t> g_DummySkinId{0};                // MonsterSkin.Id (0 = original)
-static std::atomic<bool>    g_DummyToughnessEnabled{false};  // Toughness bar toggle
+static std::atomic<int32_t> g_DummyToughnessPct{0};      // Toughness % (0=Off, 100=1x, etc.)
 static std::atomic<int32_t> g_DummyHpTemplateId{9078};       // Latest Blitz boss TemplateId (Season 14: 9078)
 static std::atomic<int32_t> g_DummySrcModifyGroupId{1021};   // Latest Blitz boss Modify GroupId (Season 14: 1021)
 static std::atomic<int32_t> g_DummyModifyGroupId{1001};      // Dummy 1 Modify GroupId (exclusive to test dummies)
@@ -248,9 +248,10 @@ static int32_t CachedFieldOffset(const void* obj, const char* name, std::atomic<
 // Updated from the test-button chunk each pump (and right before Alt+1..5 entry).
 // Zero values keep existing defaults so early entries before tables load still work.
 void SetDummyOverrides(int32_t monsterId, int32_t templeteId, int32_t skinId,
-                       bool toughnessEnabled, int32_t hpTemplateId,
+                       int32_t toughnessPct, int32_t hpTemplateId,
                        int32_t srcModifyGroupId, int32_t dummyModifyGroupId,
                        int32_t toughBrokenTime, bool toughCanRecover) {
+    if (toughnessPct < 0) toughnessPct = 0;
     if (monsterId <= 0) monsterId = g_DummyMonsterId.load(std::memory_order_relaxed);
     if (templeteId <= 0) templeteId = g_DummyTempleteId.load(std::memory_order_relaxed);
     if (hpTemplateId <= 0) hpTemplateId = g_DummyHpTemplateId.load(std::memory_order_relaxed);
@@ -262,7 +263,7 @@ void SetDummyOverrides(int32_t monsterId, int32_t templeteId, int32_t skinId,
         g_DummyMonsterId.load(std::memory_order_relaxed) != monsterId ||
         g_DummyTempleteId.load(std::memory_order_relaxed) != templeteId ||
         g_DummySkinId.load(std::memory_order_relaxed) != skinId ||
-        g_DummyToughnessEnabled.load(std::memory_order_relaxed) != toughnessEnabled ||
+        g_DummyToughnessPct.load(std::memory_order_relaxed) != toughnessPct ||
         g_DummyHpTemplateId.load(std::memory_order_relaxed) != hpTemplateId ||
         g_DummySrcModifyGroupId.load(std::memory_order_relaxed) != srcModifyGroupId ||
         g_DummyModifyGroupId.load(std::memory_order_relaxed) != dummyModifyGroupId ||
@@ -273,14 +274,14 @@ void SetDummyOverrides(int32_t monsterId, int32_t templeteId, int32_t skinId,
     g_DummyMonsterId.store(monsterId, std::memory_order_relaxed);
     g_DummyTempleteId.store(templeteId, std::memory_order_relaxed);
     g_DummySkinId.store(skinId, std::memory_order_relaxed);
-    g_DummyToughnessEnabled.store(toughnessEnabled, std::memory_order_relaxed);
+    g_DummyToughnessPct.store(toughnessPct, std::memory_order_relaxed);
     g_DummyHpTemplateId.store(hpTemplateId, std::memory_order_relaxed);
     g_DummySrcModifyGroupId.store(srcModifyGroupId, std::memory_order_relaxed);
     g_DummyModifyGroupId.store(dummyModifyGroupId, std::memory_order_relaxed);
     g_DummyToughBrokenTime.store(toughBrokenTime, std::memory_order_relaxed);
     g_DummyToughCanRecover.store(toughCanRecover, std::memory_order_relaxed);
-    log("[dummy] config: monster=%d tmpl=%d skin=%d tough=%s srcTmpl=%d srcGrp=%d dummyGrp=%d broken=%d rec=%d",
-        monsterId, templeteId, skinId, toughnessEnabled ? "ON" : "OFF",
+    log("[dummy] config: monster=%d tmpl=%d skin=%d tough=%d%% srcTmpl=%d srcGrp=%d dummyGrp=%d broken=%d rec=%d",
+        monsterId, templeteId, skinId, toughnessPct,
         hpTemplateId, srcModifyGroupId, dummyModifyGroupId, toughBrokenTime, toughCanRecover ? 1 : 0);
 }
 
@@ -325,7 +326,7 @@ static void ApplyDummyMonster(void* monster) {
                 it = g_DummyOrigTough.emplace(target, DummyOrigTough{ *pBroken, *pRec }).first;
             origTough = it->second;
         }
-        const bool toughOn = g_DummyToughnessEnabled.load(std::memory_order_relaxed);
+        const bool toughOn = g_DummyToughnessPct.load(std::memory_order_relaxed) > 0;
         const int32_t wantBroken = toughOn ? g_DummyToughBrokenTime.load(std::memory_order_relaxed) : origTough.brokenTime;
         const uint8_t wantRec    = toughOn ? (g_DummyToughCanRecover.load(std::memory_order_relaxed) ? 1 : 0) : origTough.canRecover;
         if (*pBroken != wantBroken || *pRec != wantRec) {
@@ -355,13 +356,13 @@ static void ApplyDummyTempleteAdjust(void* row, int64_t key) {
     auto* pRatio = reinterpret_cast<int32_t*>(reinterpret_cast<uint8_t*>(row) + offRatio);
 
     const int32_t wantTmpl  = g_DummyHpTemplateId.load(std::memory_order_relaxed);
-    const bool    toughOn   = g_DummyToughnessEnabled.load(std::memory_order_relaxed);
-    const int32_t wantRatio = toughOn ? 0 : -10000;
+    const int32_t toughPct  = g_DummyToughnessPct.load(std::memory_order_relaxed);
+    const int32_t wantRatio = (toughPct <= 0) ? -10000 : (toughPct - 100) * 100;
 
     if ((wantTmpl > 0 && *pTmpl != wantTmpl) || *pRatio != wantRatio) {
-        log("[dummy] adjust %lld: templateId %d -> %d, toughnessRatio %d -> %d (tough=%s)",
+        log("[dummy] adjust %lld: templateId %d -> %d, toughnessRatio %d -> %d (tough=%d%%)",
             (long long)key, *pTmpl, wantTmpl > 0 ? wantTmpl : *pTmpl,
-            *pRatio, wantRatio, toughOn ? "ON" : "OFF");
+            *pRatio, wantRatio, toughPct);
         if (wantTmpl > 0) *pTmpl = wantTmpl;
         *pRatio = wantRatio;
     }
@@ -394,8 +395,8 @@ static void ApplyDummyTempleteModify(GameDataController_o* __this, void* row, in
     const int64_t srcHp    = *reinterpret_cast<const int64_t*>(reinterpret_cast<const uint8_t*>(srcRow) + offHp);
     const int64_t srcTough = *reinterpret_cast<const int64_t*>(reinterpret_cast<const uint8_t*>(srcRow) + offTough);
 
-    const bool    toughOn   = g_DummyToughnessEnabled.load(std::memory_order_relaxed);
-    const int64_t wantTough = toughOn ? srcTough : 0;
+    const int32_t toughPct  = g_DummyToughnessPct.load(std::memory_order_relaxed);
+    const int64_t wantTough = (toughPct <= 0) ? 0 : (srcTough * toughPct) / 100;
 
     if (*pDstHp != srcHp || *pDstTough != wantTough) {
         *pDstHp    = srcHp;
