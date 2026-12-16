@@ -993,14 +993,20 @@ function renderSubmetaHtml(log) {
         const sign = metrics.emblem_gain_pct >= 0 ? '+' : '';
         submetaParts.push(`<span class="hub-submeta-stat hub-emblem-gain" title="Total damage gain from emblems">${renderSubmetaStatIcon(HUB_EMBLEM_ICON_URL, HUB_EMBLEM_ICON_FALLBACK_URL, 'Emblems')}<span class="hub-submeta-val">${sign}${metrics.emblem_gain_pct.toFixed(1)}%</span></span>`);
     }
-    if (log.no_toughness) {
+    if (log.no_toughness || (log.break_count > 0 && _toughnessMode !== 'on')) {
         const bg = breakGainPct(log);
         const breakText = bg != null ? `${bg >= 0 ? '+' : ''}${bg.toFixed(1)}%` : '';
+        const breakCount = Number.isFinite(log.break_count) && log.break_count > 0 ? Math.round(log.break_count) : 0;
+        const breakCountHtml = breakCount > 0 ? `<span class="hub-submeta-val hub-break-count">${breakCount}x</span>` : '';
         const isOff = _toughnessMode === 'off';
         const breakTitle = isOff
             ? 'Has toughness break (990050012) — currently normalized off'
-            : 'Total damage gain from toughness break (990050012)';
-        submetaParts.push(`<span class="hub-submeta-stat hub-break-badge${isOff ? ' is-normalized' : ''}" title="${breakTitle}">${renderSubmetaStatIcon(TOUGHNESS_BROKEN_ICON_URL, TOUGHNESS_BROKEN_ICON_FALLBACK_URL, 'Break', 'hub-break-ico')}${breakText ? `<span class="hub-submeta-val">${breakText}</span>` : ''}</span>`);
+            : `${breakCount > 0 ? `${breakCount} toughness break${breakCount === 1 ? '' : 's'} — ` : ''}Total damage gain from toughness break (990050012)`;
+        submetaParts.push(`<span class="hub-submeta-stat hub-break-badge${isOff ? ' is-normalized' : ''}" title="${breakTitle}">${breakCountHtml}${renderSubmetaStatIcon(TOUGHNESS_BROKEN_ICON_URL, TOUGHNESS_BROKEN_ICON_FALLBACK_URL, 'Break', 'hub-break-ico')}${breakText ? `<span class="hub-submeta-val">${breakText}</span>` : ''}</span>`);
+    } else if (_toughnessMode === 'on') {
+        const simPct = (NO_BREAK_TOUGHNESS_GAIN * 100).toFixed(1);
+        const breakTitle = `Simulated toughness break (+${simPct}%)`;
+        submetaParts.push(`<span class="hub-submeta-stat hub-break-badge is-simulated" title="${breakTitle}">${renderSubmetaStatIcon(TOUGHNESS_BROKEN_ICON_URL, TOUGHNESS_BROKEN_ICON_FALLBACK_URL, 'Break', 'hub-break-ico')}<span class="hub-submeta-val">+${simPct}%</span></span>`);
     }
     return submetaParts.length
         ? `<div class="hub-row-meta hub-row-submeta">${submetaParts.join('<span class="hub-meta-sep">·</span>')}</div>`
@@ -1014,20 +1020,20 @@ function updateRowMetrics(rowEl, log) {
         tmp.innerHTML = renderMiniDamageShare(log).html;
         if (tmp.firstElementChild) shareEl.replaceWith(tmp.firstElementChild);
     }
-    const metrics = effectiveLogMetrics(log);
-    const emblemEl = rowEl.querySelector('.hub-emblem-gain');
-    if (emblemEl && Number.isFinite(metrics.emblem_gain_pct)) {
-        const sign = metrics.emblem_gain_pct >= 0 ? '+' : '';
-        const valEl = emblemEl.querySelector('.hub-submeta-val');
-        if (valEl) valEl.textContent = `${sign}${metrics.emblem_gain_pct.toFixed(1)}%`;
-    }
-    const breakEl = rowEl.querySelector('.hub-break-badge');
-    if (breakEl) {
-        const isOff = _toughnessMode === 'off';
-        breakEl.classList.toggle('is-normalized', isOff);
-        breakEl.title = isOff
-            ? 'Has toughness break (990050012) — currently normalized off'
-            : 'Total damage gain from toughness break (990050012)';
+    const infoEl = rowEl.querySelector('.hub-row-info');
+    if (infoEl) {
+        const oldSubmeta = infoEl.querySelector('.hub-row-submeta');
+        const nextHtml = renderSubmetaHtml(log);
+        if (nextHtml) {
+            const tmp = document.createElement('div');
+            tmp.innerHTML = nextHtml;
+            if (tmp.firstElementChild) {
+                if (oldSubmeta) oldSubmeta.replaceWith(tmp.firstElementChild);
+                else infoEl.appendChild(tmp.firstElementChild);
+            }
+        } else if (oldSubmeta) {
+            oldSubmeta.remove();
+        }
     }
 }
 

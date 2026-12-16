@@ -732,6 +732,9 @@ body.hub-page-open #quickSwap {
     opacity: 0.35;
     filter: grayscale(1);
 }
+.hub-break-badge.is-simulated .hub-submeta-val {
+    color: #8fd88f;
+}
 
 /* Compact Total Damage + 3-char ledger */
 .hub-share {
