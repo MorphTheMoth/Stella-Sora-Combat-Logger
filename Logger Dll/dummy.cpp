@@ -312,7 +312,7 @@ static const char* kTestButtonChunk = R"lua(
 if __SSL_TB == nil or __SSL_TB.v ~= 36 then
   local prevSel = (__SSL_TB ~= nil and __SSL_TB.sel) or 0
   local prevMdl = (__SSL_TB ~= nil and __SSL_TB.mdl) or 0
-  local prevToughIdx = (__SSL_TB ~= nil and __SSL_TB.toughIdx) or ((__SSL_TB ~= nil and __SSL_TB.tough == true) and 2 or 0)
+  local prevToughIdx = (__SSL_TB ~= nil and __SSL_TB.toughIdx) or ((__SSL_TB ~= nil and __SSL_TB.tough == true) and 3 or 0)
   local prevDrawer = (__SSL_TB ~= nil and __SSL_TB.drawerOpen == true) or false
   if __SSL_TB ~= nil and __SSL_TB.btnTough ~= nil then
     pcall(function() __SSL_TB.btnTough:SetActive(false) end)
@@ -323,8 +323,8 @@ if __SSL_TB == nil or __SSL_TB.v ~= 36 then
     levels = { 1, 998, 999, 12, 13 },
     labels = { 'Floor 1', 'Floor 998', 'Floor 999', 'Floor 12', 'Floor 13' },
     dummyLevel = 1, dummyTarget = 0, dummyTemplete = 0, dummyGroup = 0, latest = nil,
-    toughPcts = { 0, 50, 100, 125, 150, 200, 250, 300 },
-    toughLabels = { 'Off (0x)', 'Light (0.5x)', 'Low (1x)', 'Medium (1.25x)', 'Solid (1.5x)', 'High (2x)', 'Heavy (2.5x)', 'Full (3x)' },
+    toughPcts = { 0, 50, 75, 100, 110, 125, 140, 160, 200, 300 },
+    toughLabels = { '0x', '0.5x', '0.75x', '1x', '1.1x', '1.25x', '1.4x', '1.6x', '2x', '3x' },
     models = { 0, 9912101, 9912102, 5054101, 3093101, 7000101, 7200101, 1651001, 5058101 },
     modelLabels = { 'King Glopo III', 'Sherlock', 'Sherlock Small', 'Flavor Dread', 'Hazana', 'Opera Ghost: Rovina', 'Celsia Red', 'Lithe Beauty', 'Evernight Emberflies' } }
 end
