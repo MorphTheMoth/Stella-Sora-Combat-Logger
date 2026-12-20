@@ -160,16 +160,160 @@ export const DATA_TABLE_ENTRIES = [
     ['discF2pMap', discF2pMap],
 ];
 
+let _activeLogSnapshotRestore = null;
+
+export function clearLogValueSnapshot() {
+    if (!_activeLogSnapshotRestore) return;
+    for (const [map, savedEntries] of _activeLogSnapshotRestore) {
+        for (const [k, prev] of savedEntries) {
+            if (prev === undefined) map.delete(k);
+            else map.set(k, prev);
+        }
+    }
+    _activeLogSnapshotRestore = null;
+    resetResolveLevelMapCache();
+}
+
+export function applyLogValueSnapshot(snap) {
+    clearLogValueSnapshot();
+    if (!snap || typeof snap !== 'object') return;
+    const restore = [];
+    const patchMap = (map, pairs) => {
+        if (!pairs.length) return;
+        const saved = [];
+        for (let i = 0; i < pairs.length; i++) {
+            const [k, v] = pairs[i];
+            saved.push([k, map.has(k) ? map.get(k) : undefined]);
+            if (v === undefined) map.delete(k);
+            else map.set(k, v);
+        }
+        restore.push([map, saved]);
+    };
+
+    if (snap.ev && typeof snap.ev === 'object') {
+        const pairs = [];
+        for (const [k, raw] of Object.entries(snap.ev)) {
+            const id = parseInt(k, 10);
+            if (!id || !Array.isArray(raw)) continue;
+            const entry = { effectType: raw[0] ?? null };
+            if (raw.length > 1) {
+                entry.attrType = raw[1] ?? null;
+                entry.subType = raw[2] ?? null;
+                entry.value = raw[3] ?? null;
+                entry.step = raw.length > 4 ? (raw[4] ?? null) : null;
+                entry.threshold = raw.length > 5 ? (raw[5] ?? null) : null;
+                entry.cap = raw.length > 6 ? (raw[6] ?? null) : null;
+            }
+            pairs.push([id, entry]);
+        }
+        patchMap(effectValueTable, pairs);
+    }
+
+    if (snap.oav && typeof snap.oav === 'object') {
+        const pairs = [];
+        for (const [k, raw] of Object.entries(snap.oav)) {
+            const id = parseInt(k, 10);
+            if (!id || !Array.isArray(raw) || !raw.length) continue;
+            const slots = [];
+            for (let i = 0; i < raw.length; i++) {
+                const s = raw[i];
+                if (!Array.isArray(s) || s.length < 4) continue;
+                slots.push({ slotNum: s[0], attrType: s[1], subType: s[2], value: s[3] });
+            }
+            if (slots.length) pairs.push([id, slots]);
+        }
+        patchMap(onceAttrValueTable, pairs);
+    }
+
+    if (snap.gem && typeof snap.gem === 'object') {
+        const pairs = [];
+        for (const [k, raw] of Object.entries(snap.gem)) {
+            const id = parseInt(k, 10);
+            if (!id || !Array.isArray(raw) || raw.length < 4) continue;
+            const prev = gemAttrValueById.get(id);
+            pairs.push([id, prev
+                ? { ...prev, attrType: raw[0], first: raw[1], second: raw[2], value: raw[3] }
+                : { id, attrType: raw[0], first: raw[1], second: raw[2], value: raw[3], typeId: null, level: null, rarity: null, effectId: null }
+            ]);
+        }
+        patchMap(gemAttrValueById, pairs);
+    }
+
+    if (snap.hit && typeof snap.hit === 'object') {
+        const pairs = [];
+        for (const [k, raw] of Object.entries(snap.hit)) {
+            const id = parseInt(k, 10);
+            if (!id || !Array.isArray(raw) || raw.length < 2) continue;
+            const prev = hitLadderFallback.get(id);
+            const db = Number(raw[0]) || 0;
+            const sp = Array.isArray(raw[1]) ? raw[1] : [];
+            const hasLt = raw.length >= 4;
+            const lt = hasLt ? (Number(raw[2]) || 0) : (prev ? prev.lt : 0);
+            const ld = hasLt ? (Number(raw[3]) || 0) : (prev ? prev.ld : 0);
+            pairs.push([id, prev
+                ? { ...prev, lt, ld, db, sp }
+                : { t: 'hit', lt, ld, db, sp, sa: [], tp: [], ta: [], ap: [], pi: [] }
+            ]);
+        }
+        patchMap(hitLadderFallback, pairs);
+    }
+
+    if (snap.lm && typeof snap.lm === 'object') {
+        const lmPairs = [];
+        const potPairs = [];
+        const msPairs = [];
+        for (const [k, raw] of Object.entries(snap.lm)) {
+            const id = parseInt(k, 10);
+            if (!id || !Array.isArray(raw) || raw.length < 2) continue;
+            const lt = Number(raw[0]) || 0;
+            const ld = Number(raw[1]) || 0;
+            const ms = raw.length >= 3 && raw[2] != null ? raw[2] : null;
+            lmPairs.push([id, { lt, ld }]);
+            if (ld >= 500000 && ld < 600000) {
+                potPairs.push([id, ld]);
+            } else if (effectIdPot.has(id)) {
+                potPairs.push([id, undefined]);
+            }
+            if (ms != null) {
+                msPairs.push([id, ms]);
+            } else if (effectMainOrSupport.has(id)) {
+                msPairs.push([id, undefined]);
+            }
+        }
+        patchMap(effectLevelMetaFallback, lmPairs);
+        patchMap(effectIdPot, potPairs);
+        patchMap(effectMainOrSupport, msPairs);
+    }
+
+    if (restore.length) _activeLogSnapshotRestore = restore;
+    resetResolveLevelMapCache();
+}
+
 // Export all engine-needed tables for Web Worker hydration (structured-clone-safe).
+// Always exports the live unpatched tables so new workers don't inherit another log's snapshot.
 export function exportTablesForWorker() {
+    const restoreMap = _activeLogSnapshotRestore
+        ? new Map(_activeLogSnapshotRestore.map(([m, entries]) => [m, entries]))
+        : null;
     const out = {};
     for (const [name, map] of DATA_TABLE_ENTRIES) {
-        out[name] = map;
+        const saved = restoreMap?.get(map);
+        if (saved && saved.length) {
+            const clean = new Map(map);
+            for (const [k, prev] of saved) {
+                if (prev === undefined) clean.delete(k);
+                else clean.set(k, prev);
+            }
+            out[name] = clean;
+        } else {
+            out[name] = map;
+        }
     }
     return out;
 }
 
 export function hydrateTablesFromWorker(payload) {
+    clearLogValueSnapshot();
     if (!payload) return;
     for (const [name, map] of DATA_TABLE_ENTRIES) {
         const src = payload[name];

@@ -4,6 +4,7 @@
 // lifecycle callbacks.
 
 import { setOriginRecord, snapshotRecordGems } from './recordEffects.js';
+import { applyLogValueSnapshot, clearLogValueSnapshot } from './tables.js';
 import { calcClient } from '../worker/calcClient.js';
 import { openSaveLogModal } from '../core/shareModal.js';
 
@@ -142,6 +143,7 @@ export function resetClientState() {
     _sessionGen++;
     _inFlightBatches = 0;
     clearEventDetailCache();
+    clearLogValueSnapshot();
     setOriginRecord(null);
     resetLoadTiming();
     allEvents = [];
@@ -426,6 +428,8 @@ async function ingestCompactInWorker(text, propagateError = false) {
             _loadFrames++;
             _loadBytes += text.length;
         }
+
+        applyLogValueSnapshot(res.valueSnapshot || null);
 
         if (res.originRecord) {
             setOriginRecord(res.originRecord);

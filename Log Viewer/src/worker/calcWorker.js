@@ -5,7 +5,12 @@
 // rendering (zero duplicated math, zero chunked-yield boilerplate).
 
 import { parseTimeToMs, isPlayerHit } from '../core/utils.js';
-import { hydrateTablesFromWorker, resolveRecordDiscName } from '../data/tables.js';
+import {
+    hydrateTablesFromWorker,
+    resolveRecordDiscName,
+    applyLogValueSnapshot,
+    clearLogValueSnapshot,
+} from '../data/tables.js';
 import {
     getOriginRecord,
     setOriginRecord,
@@ -183,6 +188,7 @@ function handleMessage(type, payload) {
         }
 
         case 'RESET': {
+            clearLogValueSnapshot();
             resetCalcState(ctx);
             setOriginRecord(null);
             resetRecordIdSeq();
@@ -264,6 +270,8 @@ function handleMessage(type, payload) {
             const t0 = performance.now();
             const doc = JSON.parse(text);
             const t1 = performance.now();
+
+            applyLogValueSnapshot(doc.valueSnapshot || null);
 
             const pools = doc.pools || {};
             const hcPool = pools.hc || [];
@@ -412,6 +420,7 @@ function handleMessage(type, payload) {
                 count: rawEvents.length,
                 hasReset,
                 originRecord,
+                valueSnapshot: doc.valueSnapshot || null,
                 parseMs: t1 - t0,
                 enrichMs: t2 - t1,
             };

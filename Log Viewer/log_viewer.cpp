@@ -33,6 +33,8 @@
 
 #include "mongoose.h"
 #include "../Logger Dll/include/json.hpp"
+#include "gzip_util.h"
+#include "value_snapshot.h"
 
 using json = nlohmann::json;
 
@@ -1105,211 +1107,116 @@ static std::string SanitiseName(const std::string& raw) {
     return out;
 }
 
-// =============================================================================
-//  Minimal self-contained RFC 1952 gzip (LZ77 + RFC 1951 fixed Huffman)
-//  Zero external library dependencies - works identically on Linux & Windows.
-// =============================================================================
-static uint32_t Crc32(const uint8_t* data, size_t len) {
-    static uint32_t table[256];
-    static bool init = false;
-    if (!init) {
-        for (uint32_t i = 0; i < 256; ++i) {
-            uint32_t c = i;
-            for (int k = 0; k < 8; ++k)
-                c = (c & 1) ? (0xEDB88320u ^ (c >> 1)) : (c >> 1);
-            table[i] = c;
+static ValueSnapshotStore g_value_snapshots;
+
+static bool LoadStellaDataJsonFile(const std::string& relative, json& out) {
+    std::string base = g_stella_data_dir.empty()
+        ? (g_mogs_data_dir + "/data") : g_stella_data_dir;
+    std::string filepath = base + "/" + relative;
+    std::string body;
+    {
+        std::ifstream f(filepath, std::ios::binary);
+        if (f.good()) {
+            std::stringstream ss;
+            ss << f.rdbuf();
+            body = ss.str();
         }
-        init = true;
     }
-    uint32_t crc = 0xFFFFFFFFu;
-    for (size_t i = 0; i < len; ++i)
-        crc = table[(crc ^ data[i]) & 0xFFu] ^ (crc >> 8);
-    return crc ^ 0xFFFFFFFFu;
+    if (body.empty() && g_stella_data_dir.empty()) {
+        body = FetchRemoteFile(std::string(STELLA_DATA_REMOTE_BASE) + relative);
+        if (!body.empty()) CacheToMogsData(filepath, body);
+    }
+    if (body.empty()) return false;
+    try {
+        out = json::parse(body);
+        return out.is_object();
+    } catch (...) {
+        return false;
+    }
 }
 
-struct BitWriter {
-    std::string out;
-    uint32_t buf = 0;
-    int bits = 0;
+static void InitValueSnapshots() {
+    g_value_snapshots.configure(
+        [](const std::string& rel, json& out) { return LoadStellaDataJsonFile(rel, out); },
+        [](const std::string& msg) { ServerLog("%s", msg.c_str()); }
+    );
+}
 
-    void putBits(uint32_t val, int n) {
-        buf |= (val << bits);
-        bits += n;
-        while (bits >= 8) {
-            out.push_back(static_cast<char>(buf & 0xFFu));
-            buf >>= 8;
-            bits -= 8;
+static std::atomic<bool> g_cache_bust_busy{false};
+
+static void InvalidateInMemoryCaches() {
+    g_value_snapshots.invalidate();
+    std::lock_guard<std::mutex> lk(file_mutex);
+    g_saved_index_cache.clear();
+}
+
+static uintmax_t BustMogsDataCache(const std::string& scope, bool resync, bool& outResynced) {
+    outResynced = false;
+    uintmax_t removed = 0;
+    std::error_code ec;
+
+    auto removeSubpath = [&](const std::filesystem::path& p) {
+        if (std::filesystem::exists(p, ec)) {
+            uintmax_t n = std::filesystem::remove_all(p, ec);
+            if (!ec && n != static_cast<uintmax_t>(-1)) removed += n;
         }
-    }
+    };
 
-    // Write n bits MSB-first (used for RFC 1951 Huffman codes)
-    void putBitsRev(uint32_t val, int n) {
-        uint32_t rev = 0;
-        for (int i = 0; i < n; ++i) {
-            rev = (rev << 1) | (val & 1u);
-            val >>= 1;
+    auto stripCacheKeys = [&](const std::vector<std::string>& keys) {
+        if (g_mogs_data_dir.empty()) return;
+        std::string cachePath = g_mogs_data_dir + "/" + MOGS_CACHE_REL;
+        json cache;
+        {
+            std::ifstream in(cachePath);
+            if (!in.good()) return;
+            std::stringstream ss; ss << in.rdbuf();
+            try { cache = json::parse(ss.str()); } catch (...) { return; }
         }
-        putBits(rev, n);
-    }
-
-    void emitFixedLitLen(int sym) {
-        if (sym <= 143)      putBitsRev(static_cast<uint32_t>(sym + 48), 8);
-        else if (sym <= 255) putBitsRev(static_cast<uint32_t>(sym - 144 + 400), 9);
-        else if (sym <= 279) putBitsRev(static_cast<uint32_t>(sym - 256), 7);
-        else                 putBitsRev(static_cast<uint32_t>(sym - 280 + 192), 8);
-    }
-
-    void flushByte() {
-        if (bits > 0) {
-            out.push_back(static_cast<char>(buf & 0xFFu));
-            buf = 0;
-            bits = 0;
+        if (cache.contains("sources") && cache["sources"].is_object()) {
+            for (const auto& k : keys) cache["sources"].erase(k);
+            WriteFile(cachePath, cache.dump(2));
         }
-    }
-};
-
-static std::string GzipCompress(const std::string& input) {
-    static constexpr int kLenBase[29] = {
-        3,4,5,6,7,8,9,10, 11,13,15,17, 19,23,27,31,
-        35,43,51,59, 67,83,99,115, 131,163,195,227, 258
-    };
-    static constexpr int kLenExtra[29] = {
-        0,0,0,0,0,0,0,0, 1,1,1,1, 2,2,2,2,
-        3,3,3,3, 4,4,4,4, 5,5,5,5, 0
-    };
-    static constexpr int kDistBase[30] = {
-        1,2,3,4, 5,7, 9,13, 17,25, 33,49, 65,97, 129,193,
-        257,385, 513,769, 1025,1537, 2049,3073, 4097,6145,
-        8193,12289, 16385,24577
-    };
-    static constexpr int kDistExtra[30] = {
-        0,0,0,0, 1,1, 2,2, 3,3, 4,4, 5,5, 6,6,
-        7,7, 8,8, 9,9, 10,10, 11,11, 12,12, 13,13
     };
 
-    const uint8_t* data = reinterpret_cast<const uint8_t*>(input.data());
-    const size_t n = input.size();
-
-    BitWriter bw;
-    bw.out.reserve(n / 4 + 64);
-
-    // 10-byte RFC 1952 gzip header
-    static constexpr uint8_t kHdr[10] = { 0x1f, 0x8b, 0x08, 0x00, 0, 0, 0, 0, 0, 0x03 };
-    bw.out.append(reinterpret_cast<const char*>(kHdr), 10);
-
-    // Deflate single final block, fixed Huffman (BFINAL=1, BTYPE=01)
-    bw.putBits(1, 1);
-    bw.putBits(1, 2);
-
-    constexpr int kWinSize = 32768;
-    constexpr int kWinMask = kWinSize - 1;
-    constexpr int kHashSize = 32768;
-    constexpr int kHashMask = kHashSize - 1;
-    constexpr int kMaxChain = 64;
-
-    std::vector<int> head(kHashSize, -1);
-    std::vector<int> prev(kWinSize, -1);
-
-    auto hash3 = [&](size_t pos) -> int {
-        return ((static_cast<int>(data[pos]) << 10) ^
-                (static_cast<int>(data[pos + 1]) << 5) ^
-                 static_cast<int>(data[pos + 2])) & kHashMask;
-    };
-
-    auto insertHash = [&](size_t pos) {
-        if (pos + 2 >= n) return;
-        int h = hash3(pos);
-        prev[pos & kWinMask] = head[h];
-        head[h] = static_cast<int>(pos);
-    };
-
-    auto findMatch = [&](size_t pos, int& outDist) -> int {
-        if (pos + 2 >= n) return 0;
-        int h = hash3(pos);
-        int cur = head[h];
-        int bestLen = 2;
-        int bestDist = 0;
-        int maxLen = static_cast<int>(std::min<size_t>(258, n - pos));
-        int minPos = (pos > static_cast<size_t>(kWinSize)) ? static_cast<int>(pos - kWinSize) : 0;
-
-        for (int steps = 0; cur >= minPos && steps < kMaxChain; ++steps) {
-            if (data[cur + bestLen] == data[pos + bestLen] &&
-                data[cur] == data[pos] &&
-                data[cur + 1] == data[pos + 1] &&
-                data[cur + 2] == data[pos + 2]) {
-                int len = 3;
-                while (len < maxLen && data[cur + len] == data[pos + len]) ++len;
-                if (len > bestLen) {
-                    bestLen = len;
-                    bestDist = static_cast<int>(pos - static_cast<size_t>(cur));
-                    if (bestLen == maxLen) break;
-                }
+    if (!g_mogs_data_dir.empty() && std::filesystem::exists(g_mogs_data_dir, ec)) {
+        std::filesystem::path root(g_mogs_data_dir);
+        if (scope == "all") {
+            for (const auto& entry : std::filesystem::directory_iterator(root, ec)) {
+                uintmax_t n = std::filesystem::remove_all(entry.path(), ec);
+                if (!ec && n != static_cast<uintmax_t>(-1)) removed += n;
             }
-            int next = prev[cur & kWinMask];
-            if (next >= cur) break;
-            cur = next;
-        }
-        if (bestLen >= 3) {
-            outDist = bestDist;
-            return bestLen;
-        }
-        return 0;
-    };
-
-    size_t pos = 0;
-    while (pos < n) {
-        int dist = 0;
-        int len = findMatch(pos, dist);
-        insertHash(pos);
-
-        // Lazy match: check if pos+1 gives a strictly better match
-        if (len >= 3 && len < 128 && pos + 1 < n) {
-            int nextDist = 0;
-            int nextLen = findMatch(pos + 1, nextDist);
-            if (nextLen > len + 1) {
-                bw.emitFixedLitLen(data[pos]);
-                ++pos;
-                continue;
+        } else if (scope == "data") {
+            removeSubpath(root / "data");
+            removeSubpath(root / "ss-lua");
+            stripCacheKeys({ "AutumnVN/StellaSoraData", "MakoStar/ss-lua" });
+        } else if (scope == "assets") {
+            removeSubpath(root / "ssassets");
+        } else if (scope == "app") {
+            for (const auto& entry : std::filesystem::directory_iterator(root, ec)) {
+                std::string name = entry.path().filename().string();
+                if (name == "data" || name == "ss-lua" || name == "ssassets" || name == MOGS_CACHE_REL)
+                    continue;
+                uintmax_t n = std::filesystem::remove_all(entry.path(), ec);
+                if (!ec && n != static_cast<uintmax_t>(-1)) removed += n;
             }
-        }
-
-        if (len >= 3) {
-            // Length code
-            int lc = 28;
-            for (int i = 0; i < 29; ++i) {
-                if (i == 28 || len < kLenBase[i + 1]) { lc = i; break; }
-            }
-            bw.emitFixedLitLen(257 + lc);
-            if (kLenExtra[lc] > 0)
-                bw.putBits(static_cast<uint32_t>(len - kLenBase[lc]), kLenExtra[lc]);
-
-            // Distance code
-            int dc = 29;
-            for (int i = 0; i < 30; ++i) {
-                if (i == 29 || dist < kDistBase[i + 1]) { dc = i; break; }
-            }
-            bw.putBitsRev(static_cast<uint32_t>(dc), 5);
-            if (kDistExtra[dc] > 0)
-                bw.putBits(static_cast<uint32_t>(dist - kDistBase[dc]), kDistExtra[dc]);
-
-            for (int k = 1; k < len; ++k) insertHash(pos + k);
-            pos += static_cast<size_t>(len);
-        } else {
-            bw.emitFixedLitLen(data[pos]);
-            ++pos;
+            stripCacheKeys({ "MorphTheMoth/Stella-Sora-Combat-Logger" });
         }
     }
 
-    // End of deflate block
-    bw.emitFixedLitLen(256);
-    bw.flushByte();
+    if (scope == "all" || scope == "data") {
+        InvalidateInMemoryCaches();
+    }
 
-    // 8-byte RFC 1952 trailer: CRC32 + ISIZE (little-endian)
-    uint32_t crc = Crc32(data, n);
-    uint32_t isize = static_cast<uint32_t>(n & 0xFFFFFFFFu);
-    for (int i = 0; i < 4; ++i) bw.out.push_back(static_cast<char>((crc >> (8 * i)) & 0xFFu));
-    for (int i = 0; i < 4; ++i) bw.out.push_back(static_cast<char>((isize >> (8 * i)) & 0xFFu));
-    return bw.out;
+    if (resync && scope != "assets" && !(g_local_mode && scope == "app")) {
+        bool syncApp = !g_local_mode && (scope == "all" || scope == "app");
+        SyncMogsData(syncApp);
+        if (syncApp) {
+            ScanStaticFolder(g_mogs_data_dir);
+        }
+        outResynced = true;
+    }
+
+    return removed;
 }
 
 // =============================================================================
@@ -1520,15 +1427,19 @@ static bool CompactLogFile(const std::string& srcPath, const std::string& dstPat
     };
     doc["events"] = std::move(events);
 
+    json snap;
+    if (g_value_snapshots.buildForDoc(doc, snap)) {
+        doc["valueSnapshot"] = std::move(snap);
+    }
+
     std::string compactJson = doc.dump();
-    std::string gzBytes = GzipCompress(compactJson);
+    std::string gzBytes = gzip_util::Compress(compactJson);
     outGzBytes = gzBytes.size();
 
-    std::ofstream dst(dstPath, std::ios::binary | std::ios::trunc);
-    if (!dst.is_open()) { errMsg = "could not write " + dstPath; return false; }
-    dst.write(gzBytes.data(), static_cast<std::streamsize>(gzBytes.size()));
-    dst.flush();
-    if (!dst.good()) { errMsg = "failed writing " + dstPath; return false; }
+    {
+        std::lock_guard<std::mutex> ioLk(g_value_snapshots.ioMutex());
+        if (!ValueSnapshotStore::writeFileAtomic(dstPath, gzBytes, errMsg)) return false;
+    }
 
     ServerLog("Compacted log '%s': %zu KB raw -> %zu KB dedup -> %zu KB gzip",
               label.c_str(), outRawBytes / 1024, compactJson.size() / 1024, outGzBytes / 1024);
@@ -1923,7 +1834,7 @@ static void fn(struct mg_connection *c, int ev, void *ev_data) {
         std::string remote = RemoteAddr(c);
 
         const bool mutatingEndpoint = uri == "/savelog" || uri == "/api/compress-saved" ||
-                                      uri == "/clear" || uri == "/cutlog";
+                                      uri == "/api/bust-cache" || uri == "/clear" || uri == "/cutlog";
         const auto* requestHost = mg_http_get_header(hm, "Host");
         const auto* requestOrigin = mg_http_get_header(hm, "Origin");
         const auto* requestSite = mg_http_get_header(hm, "Sec-Fetch-Site");
@@ -2148,12 +2059,21 @@ static void fn(struct mg_connection *c, int ev, void *ev_data) {
                 bool isCompact = false;
                 std::string saved_path = ResolveSavedLogPath(safe_name, isCompact);
                 if (!saved_path.empty() && isCompact) {
-                    std::ifstream gzFile(saved_path, std::ios::binary | std::ios::ate);
-                    if (gzFile.is_open()) {
-                        std::streamsize sz = gzFile.tellg();
-                        gzFile.seekg(0, std::ios::beg);
-                        body.resize(static_cast<size_t>(sz));
-                        gzFile.read(&body[0], sz);
+                    bool snapUpdated = false;
+                    g_value_snapshots.ensureFileHasSnapshot(saved_path, snapUpdated);
+                    bool readOk = false;
+                    {
+                        std::lock_guard<std::mutex> ioLk(g_value_snapshots.ioMutex());
+                        std::ifstream gzFile(saved_path, std::ios::binary | std::ios::ate);
+                        if (gzFile.is_open()) {
+                            std::streamsize sz = gzFile.tellg();
+                            gzFile.seekg(0, std::ios::beg);
+                            body.resize(static_cast<size_t>(sz));
+                            gzFile.read(&body[0], sz);
+                            readOk = gzFile.good();
+                        }
+                    }
+                    if (readOk) {
                         if (body.size() > kStreamThresholdBytes) {
                             mg_printf(c, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Encoding: gzip\r\nCache-Control: no-cache\r\nContent-Length: %lu\r\n\r\n", (unsigned long) body.size());
                             StreamBodyToClient(c, std::move(body));
@@ -2212,12 +2132,22 @@ static void fn(struct mg_connection *c, int ev, void *ev_data) {
                         "{\"error\":\"legacy_uncompressed\"}");
                     HttpLog(409, method, uri, query, remote);
                 } else {
-                    std::ifstream gzFile(saved_path, std::ios::binary | std::ios::ate);
-                    if (gzFile.is_open()) {
-                        std::streamsize sz = gzFile.tellg();
-                        gzFile.seekg(0, std::ios::beg);
-                        std::string body(static_cast<size_t>(sz), '\0');
-                        gzFile.read(&body[0], sz);
+                    bool snapUpdated = false;
+                    g_value_snapshots.ensureFileHasSnapshot(saved_path, snapUpdated);
+                    std::string body;
+                    bool readOk = false;
+                    {
+                        std::lock_guard<std::mutex> ioLk(g_value_snapshots.ioMutex());
+                        std::ifstream gzFile(saved_path, std::ios::binary | std::ios::ate);
+                        if (gzFile.is_open()) {
+                            std::streamsize sz = gzFile.tellg();
+                            gzFile.seekg(0, std::ios::beg);
+                            body.resize(static_cast<size_t>(sz));
+                            gzFile.read(&body[0], sz);
+                            readOk = gzFile.good();
+                        }
+                    }
+                    if (readOk) {
                         if (body.size() > kStreamThresholdBytes) {
                             mg_printf(c, "HTTP/1.1 200 OK\r\nContent-Type: application/gzip\r\nCache-Control: no-cache\r\nContent-Length: %lu\r\n\r\n", (unsigned long) body.size());
                             StreamBodyToClient(c, std::move(body));
@@ -2324,6 +2254,46 @@ static void fn(struct mg_connection *c, int ev, void *ev_data) {
             }.dump();
             mg_http_reply(c, 200, "Content-Type: application/json\r\nCache-Control: no-cache\r\n", "%s", body.c_str());
             HttpLog(200, method, uri, query, remote);
+        } else if (uri == "/api/bust-cache" && method == "POST") {
+            std::string req_body = MgStrToStd(hm->body);
+            std::string scope = "all";
+            bool resync = true;
+            try {
+                if (!req_body.empty()) {
+                    json j = json::parse(req_body);
+                    scope = j.value("scope", "all");
+                    resync = j.value("resync", true);
+                }
+            } catch (...) {}
+
+            if (scope != "all" && scope != "data" && scope != "assets" && scope != "app") {
+                json err = { {"ok", false}, {"error", "invalid scope (expected all, data, assets, or app)"} };
+                mg_http_reply(c, 400, "Content-Type: application/json\r\nCache-Control: no-store\r\n", "%s", err.dump().c_str());
+                HttpLog(400, method, uri, query, remote);
+            } else if (g_cache_bust_busy.exchange(true)) {
+                json err = { {"ok", false}, {"error", "cache bust already in progress"} };
+                mg_http_reply(c, 409, "Content-Type: application/json\r\nCache-Control: no-store\r\n", "%s", err.dump().c_str());
+                HttpLog(409, method, uri, query, remote);
+            } else {
+                auto t0 = std::chrono::steady_clock::now();
+                ServerLog("Cache bust requested (scope=%s, resync=%s)...", scope.c_str(), resync ? "true" : "false");
+                bool resynced = false;
+                uintmax_t removed = BustMogsDataCache(scope, resync, resynced);
+                g_cache_bust_busy.store(false);
+                auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                    std::chrono::steady_clock::now() - t0).count();
+                ServerLog("Cache bust complete (scope=%s, removed=%llu, resynced=%s, %lld ms).",
+                          scope.c_str(), (unsigned long long)removed, resynced ? "true" : "false", (long long)ms);
+                json ok = {
+                    {"ok", true},
+                    {"scope", scope},
+                    {"removed", removed},
+                    {"resynced", resynced},
+                    {"ms", ms},
+                };
+                mg_http_reply(c, 200, "Content-Type: application/json\r\nCache-Control: no-store\r\n", "%s", ok.dump().c_str());
+                HttpLog(200, method, uri, query, remote);
+            }
         } else if (uri == "/api/compress-saved" && method == "POST") {
             std::string req_body = MgStrToStd(hm->body);
             std::string target_name;
@@ -2928,6 +2898,11 @@ int main(int argc, char** argv) {
 
     ServerLog("Listening on http://localhost:%d", g_port);
     ServerLog("Press Ctrl+C to stop.");
+
+    // Check existing saved logs in the background and backfill value snapshots
+    // for any older .sslog.gz files that don't have one yet.
+    InitValueSnapshots();
+    std::thread([]() { g_value_snapshots.backfillDir(SavedLogsDir()); }).detach();
 
 #ifndef _WIN32
     system(("xdg-open http://localhost:" + std::to_string(g_port) + " &").c_str());
