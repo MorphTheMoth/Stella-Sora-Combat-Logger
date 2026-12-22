@@ -201,7 +201,7 @@ static const std::string ASCENSION_DIR = "Star Tower Tracker";
 static std::string g_stella_data_dir;
 static std::string g_ssassets_dir;
 static const char* STELLA_DATA_REMOTE_BASE =
-    "https://raw.githubusercontent.com/AutumnVN/StellaSoraData/refs/heads/main/";
+    "https://raw.githubusercontent.com/AutumnVN/ss-data/refs/heads/main/";
 static const char* SSASSETS_REMOTE_BASE =
     "https://raw.githubusercontent.com/AutumnVN/ssassets/main/";
 
@@ -480,7 +480,7 @@ static std::string FetchRemoteFileRetry(const std::string& url, int attempts = 3
 }
 
 struct RepoSource {
-    const char* key;          // cache key, e.g. "AutumnVN/StellaSoraData"
+    const char* key;          // cache key, e.g. "AutumnVN/ss-data"
     const char* owner;
     const char* repo;
     const char* branch;
@@ -551,8 +551,8 @@ static const RepoSource kRepoSources[] = {
     { "MorphTheMoth/Stella-Sora-Combat-Logger",
       "MorphTheMoth", "Stella-Sora-Combat-Logger", "main",
       "Log Viewer", "", true, true, nullptr },
-    { "AutumnVN/StellaSoraData",
-      "AutumnVN", "StellaSoraData", "main",
+    { "AutumnVN/ss-data",
+      "AutumnVN", "ss-data", "main",
       "EN", "data", false, false, kStellaDataFiles },
     { "MakoStar/ss-lua",
       "MakoStar", "ss-lua", "main",
@@ -1188,7 +1188,7 @@ static uintmax_t BustMogsDataCache(const std::string& scope, bool resync, bool& 
         } else if (scope == "data") {
             removeSubpath(root / "data");
             removeSubpath(root / "ss-lua");
-            stripCacheKeys({ "AutumnVN/StellaSoraData", "MakoStar/ss-lua" });
+            stripCacheKeys({ "AutumnVN/ss-data", "AutumnVN/StellaSoraData", "MakoStar/ss-lua" });
         } else if (scope == "assets") {
             removeSubpath(root / "ssassets");
         } else if (scope == "app") {
