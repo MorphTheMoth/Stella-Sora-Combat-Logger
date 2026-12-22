@@ -30,7 +30,7 @@ import {
 import {
     dcPotLevelInfo, dcSkillLevelInfo, dcCharLevelInfo,
     dcNoteLevelInfo, dcEnsureNoteLevel, dcDiscLevelInfo,
-    dcDiscEffectiveStatValue, dcRecordBuildLevelInfo, dcSyntheticRecord,
+    dcDiscEffectiveStatValue, dcDiscEffectiveCompositeStat, dcRecordBuildLevelInfo, dcSyntheticRecord,
 } from '../engine/levelTables.js';
 import { dcTalentGroupsOf } from '../engine/simulations.js';
 import { EC_UNROLLABLE_IDS } from '../engine/emblems.js';
@@ -779,11 +779,16 @@ function recFmtStatValue(rec, k, v) {
 
 function recDiscStatsHtml(d, index) {
     const rec = recView.rec || getOriginRecord();
-    return Object.entries(d?.attrs || {}).map(([k, v]) => {
+    const parts = Object.entries(d?.attrs || {}).map(([k, v]) => {
         const eff = dcDiscEffectiveStatValue(ctx, index, k, v);
         const val = fmtDiscStat(recFmtStatValue(rec, k, eff.value));
         return `<span class="rec-disc-stat${eff.changed ? ' is-changed' : ''}"><span>${esc(recStatLabel(k))}</span><b>${esc(val)}</b></span>`;
-    }).join('');
+    });
+    const comp = dcDiscEffectiveCompositeStat(ctx, index);
+    if (comp) {
+        parts.push(`<span class="rec-disc-stat${comp.changed ? ' is-changed' : ''}"><span>${esc(comp.label)}</span><b>${esc(fmtDiscStat(comp.value))}</b></span>`);
+    }
+    return parts.join('');
 }
 
 function recDiscLevelLine(row) {

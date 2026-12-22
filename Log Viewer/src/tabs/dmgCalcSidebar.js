@@ -13,7 +13,7 @@
 //   - Zero full-log synchronous scans (all totals/deltas arrive from calcWorker).
 
 import { esc, fmtVal } from '../core/utils.js';
-import { attrName, resolveActorKey, discNoteStatOf } from '../data/tables.js';
+import { effectAttrLabel, resolveActorKey, discNoteStatOf } from '../data/tables.js';
 import { getOriginRecord } from '../data/recordEffects.js';
 import { getCurrentHubLog, getAllEvents } from '../data/logLoader.js';
 import { dcDiscLevelInfo, dcDiscPartInfo, dcGetLevelOverride } from '../engine/levelTables.js';
@@ -393,8 +393,9 @@ export function renderEffectsPanel() {
                     } else {
                         const override = dcGetLevelOverride(ctx, ef, ef.side);
                         const raw = override ? override.newValue : ef.value;
+                        const overrideSubType = override ? override.newSubType : ef.subType;
                         const overrideAttrType = override ? override.newAttrType : ef.attrType;
-                        const displayAttrLabel = overrideAttrType != null ? attrName(overrideAttrType) : '';
+                        const displayAttrLabel = overrideAttrType != null ? effectAttrLabel(overrideAttrType, overrideSubType, ef.effectType) : '';
                         const isSmall = raw != null && Math.abs(raw) < 15;
                         const val = raw != null ? (isSmall ? (raw * 100).toFixed(2) + '%' : String(raw)) : '?';
                         const countStr = ef.count > 1 ? ` ×${ef.count}` : '';

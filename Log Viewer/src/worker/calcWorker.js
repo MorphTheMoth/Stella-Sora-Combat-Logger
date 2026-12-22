@@ -571,7 +571,7 @@ function buildUploadCtx(hits, recordEdits, extraDisabledKeys = null) {
         for (const key of recordEdits.talentKeys || []) uploadCtx.effectsDisabled.add(key);
     } else {
         dcEnsureHitLevels(uploadCtx, hits);
-        dcRebuildDiscLevels(uploadCtx);
+        dcRebuildDiscLevels(uploadCtx, hits);
     }
     if (extraDisabledKeys) {
         for (const key of extraDisabledKeys) uploadCtx.effectsDisabled.add(key);

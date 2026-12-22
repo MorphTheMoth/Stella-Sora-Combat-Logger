@@ -27,6 +27,7 @@ import {
     dcDiscStarAtk,
     dcDiscInferBuild,
     dcDiscPartForEffect,
+    dcDiscCompositeStat,
 } from '../data/tables.js';
 
 import { buildRecordDiscEffects, buildRecordBuildEffects } from '../data/recordEffects.js';
@@ -516,15 +517,41 @@ export function dcDiscCopiesMax(meta) {
     return (starMax > 0 ? starMax : 5) + 1;
 }
 
-export function dcRebuildDiscLevels(ctx) {
+function collectLoggedCompositeEffectIds(hits, rec) {
+    if (!hits?.length || !rec?.discStats?.length) return null;
+    let compDiscCount = 0;
+    for (const d of rec.discStats) {
+        const ladder = dcDiscLadder(d.id ?? d.discId ?? 0);
+        if (ladder && ladder.some(r => r.compositeEffectId)) compDiscCount++;
+    }
+    if (!compDiscCount) return null;
+    const found = new Set();
+    for (let i = 0; i < hits.length; i++) {
+        const effects = hits[i]?.AttackerEffects?.effects;
+        if (!effects?.length) continue;
+        for (let j = 0; j < effects.length; j++) {
+            const cid = Number(effects[j]?.configId);
+            if (!cid) continue;
+            if (dcDiscPartForEffect(cid)?.part === 'stat') {
+                found.add(cid);
+                if (found.size >= compDiscCount) return found;
+            }
+        }
+    }
+    return found.size ? found : null;
+}
+
+export function dcRebuildDiscLevels(ctx, hits = null, compEffectIds = null) {
     const prev = new Map(ctx.discLevels);
     ctx.discLevels.clear();
     const rec = ctx.originRecord;
+    const loggedCompIds = compEffectIds ?? collectLoggedCompositeEffectIds(hits, rec);
+    const compIdSet = (loggedCompIds && loggedCompIds.size) ? loggedCompIds : null;
     (rec?.discStats || []).forEach((d, idx) => {
         const discId = Number(d.id ?? d.discId ?? 0);
         if (!discId) return;
         const meta = dcDiscEditorMeta(discId);
-        const build = dcDiscInferBuild(discId, d.attrs || {});
+        const build = dcDiscInferBuild(discId, d.attrs || {}, compIdSet);
         const copiesRec = build
             ? Math.min(Math.max(build.star + 1, 1), dcDiscCopiesMax(meta))
             : 1;
@@ -584,6 +611,40 @@ export function dcRebuildDiscLevels(ctx) {
     }
     ctx.discOverrideVersion = -1;
     bumpLevelState(ctx);
+}
+
+export function dcReconcileDiscCompositeLevels(ctx, compEffectIds) {
+    if (!compEffectIds || !compEffectIds.size || !ctx.originRecord?.discStats?.length) return false;
+    let needsRebuild = false;
+    for (const st of ctx.discLevels.values()) {
+        const ladder = dcDiscLadder(st.discId);
+        if (!ladder || !ladder.some(r => r.compositeEffectId)) continue;
+        const curComp = ladder[st.recordIdx]?.compositeEffectId;
+        if (curComp && compEffectIds.has(curComp)) continue;
+        const d = ctx.originRecord.discStats[st.idx];
+        const nextBuild = d ? dcDiscInferBuild(st.discId, d.attrs || {}, compEffectIds) : null;
+        if (nextBuild?.compositeEffectId && compEffectIds.has(nextBuild.compositeEffectId)) {
+            needsRebuild = true;
+            break;
+        }
+    }
+    if (!needsRebuild) return false;
+    dcRebuildDiscLevels(ctx, null, compEffectIds);
+    return true;
+}
+
+export function dcDiscEffectiveCompositeStat(ctx, idx) {
+    const st = ctx.discLevels.get(Number(idx));
+    if (!st || !st.editable) return null;
+    const ladder = dcDiscLadder(st.discId);
+    const recRow = ladder?.[st.recordIdx];
+    const curRow = ladder?.[st.effIdx ?? st.recordIdx];
+    const effId = curRow?.compositeEffectId || recRow?.compositeEffectId;
+    if (!effId) return null;
+    const curStat = dcDiscCompositeStat(effId);
+    if (!curStat) return null;
+    const recStat = recRow?.compositeEffectId ? dcDiscCompositeStat(recRow.compositeEffectId) : null;
+    return { ...curStat, changed: !!(recStat && curStat.value !== recStat.value) };
 }
 
 export function dcDiscLevelInfo(ctx, idx) {
@@ -704,6 +765,12 @@ export function dcDiscPartInfo(ctx, row) {
             lead: leadId == null || Number(configId) === Number(leadId),
         };
     }
+    if (hit.part === 'stat') {
+        return {
+            idx, discId: hit.discId, part: 'stat',
+            level: info.level, max: info.levelMax, editable: false,
+        };
+    }
     const slot = hit.slot || 1;
     const h = info.harmony[slot - 1];
     if (!h) return null;
@@ -769,8 +836,10 @@ export function dcRefreshDiscOverrides(ctx) {
             const d = (rec.discStats || [])[st.idx];
             if (!d || !d.attrs) continue;
             const ladder = dcDiscLadder(st.discId);
-            const recRow = ladder?.[st.recordIdx]?.row || {};
-            const curRow = ladder?.[st.effIdx]?.row || {};
+            const recEntry = ladder?.[st.recordIdx];
+            const curEntry = ladder?.[st.effIdx];
+            const recRow = recEntry?.row || {};
+            const curRow = curEntry?.row || {};
             const lo = 920000000 + st.idx * 1000;
             for (const k of Object.keys(d.attrs)) {
                 const attrType = RECORD_SKEY_TO_ATTR[k];
@@ -795,6 +864,17 @@ export function dcRefreshDiscOverrides(ctx) {
                     newSubType: statRow.subType,
                 });
                 ctx.discOverrideKeys.add(key);
+            }
+            if (recEntry?.compositeEffectId && curEntry?.compositeEffectId && recEntry.compositeEffectId !== curEntry.compositeEffectId) {
+                const nextEv = effectValueTable.get(curEntry.compositeEffectId);
+                if (nextEv && nextEv.value != null) {
+                    push(recEntry.compositeEffectId, {
+                        id: curEntry.compositeEffectId,
+                        value: nextEv.value,
+                        attrType: nextEv.attrType,
+                        subType: nextEv.subType,
+                    });
+                }
             }
         }
         const rbl = ctx.recordBuildLevel;
@@ -881,7 +961,7 @@ export function dcEnsureLevelTables(ctx, hits, force = false) {
     dcRebuildSkillLevels(ctx);
     dcRebuildNoteLevels(ctx);
     dcRebuildCharLevels(ctx);
-    dcRebuildDiscLevels(ctx);
+    dcRebuildDiscLevels(ctx, hits);
     dcRebuildRecordBuildLevel(ctx);
     dcEnsureHitLevels(ctx, hits);
     ctx.levelTablesStamp = { sig, ver: ctx.levelStateVersion };

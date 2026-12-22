@@ -504,6 +504,7 @@ static bool InFileList(const char* const* list, const std::string& path) {
 //   EN/language/en_US:   tableResolver.js:970-995, Star Tower Tracker/app.js:90
 static const char* const kStellaDataFiles[] = {
     "character.json",
+    "disc.json",
     "item.json",
     "blitz.json",
     "EN/bin/HitDamage.json",
@@ -527,7 +528,11 @@ static const char* const kStellaDataFiles[] = {
     "EN/bin/MonsterManual.json",
     "EN/language/en_US/MonsterManual.json",
     "EN/bin/Disc.json",
+    "EN/bin/MainSkill.json",
     "EN/bin/SecondarySkill.json",
+    "EN/bin/DiscExtraAttribute.json",
+    "EN/bin/DiscCompositeAttribute.json",
+    "EN/bin/Attribute.json",
     "EN/bin/CharGemAttrValue.json",
     "EN/language/en_US/Skill.json",
     "EN/language/en_US/Item.json",
@@ -539,6 +544,7 @@ static const char* const kStellaDataFiles[] = {
     "EN/language/en_US/SecondarySkill.json",
     "EN/language/en_US/DiscIP.json",
     "EN/language/en_US/Character.json",
+    "EN/language/en_US/CharacterArchiveBaseInfo.json",
     nullptr
 };
 

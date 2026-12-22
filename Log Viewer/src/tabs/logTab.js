@@ -13,7 +13,8 @@ import {
 import { VirtList } from '../core/virtlist.js';
 import { getActiveTab } from '../core/tabs.js';
 import {
-    attrName, effectTypeName, effectSubTypeName, resolveRecordDiscName,
+    attrName, effectAttrLabel, effectTypeName, effectSubTypeName,
+    resolveRecordDiscName, dcDiscInferBuild, dcDiscCompositeStat,
 } from '../data/tables.js';
 import {
     getAllEvents, getEventByOrigIndex, getCachedEventDetail, fetchEventDetail,
@@ -114,7 +115,7 @@ function effectRows(effects) {
     m.forEach((v, id) => {
         const e = v.e;
         const etName = e.effectType != null ? effectTypeName(e.effectType) : '';
-        const atName = e.attrType != null ? attrName(e.attrType) : '';
+        const atName = e.attrType != null ? effectAttrLabel(e.attrType, e.subType, e.effectType) : '';
         const stName = e.subType != null ? effectSubTypeName(e.subType, e.effectType) : '';
         const raw = e.value;
         const val = raw != null ? (Math.abs(raw) < 15 ? (raw * 100).toFixed(2) + '%' : raw) : '';
@@ -310,10 +311,13 @@ export function buildEventBody(ev, subOpenStates = null, bodyEl = null, onLoaded
             <tr><th>Team</th><td>${esc((ev.team || []).join(', '))}</td></tr>`;
         (ev.discStats || []).forEach(d => {
             const name = resolveRecordDiscName(d.id) || ('Disc ' + d.id);
-            const attrs = Object.entries(d.attrs || {}).map(([k, v]) =>
+            const parts = Object.entries(d.attrs || {}).map(([k, v]) =>
                 ev.pct?.[k] ? `${k} +${(v * (ev.ifp || 1e-4) * 100).toFixed(2)}%` : `${k} +${v}`
-            ).join(', ');
-            h += `<tr><th>${esc(name)}</th><td>${esc(attrs || '(no stats)')}</td></tr>`;
+            );
+            const inferred = dcDiscInferBuild(d.id, d.attrs || {});
+            const comp = inferred?.compositeEffectId ? dcDiscCompositeStat(inferred.compositeEffectId) : null;
+            if (comp) parts.push(`${comp.label} +${(comp.value * 100).toFixed(2)}%`);
+            h += `<tr><th>${esc(name)}</th><td>${esc(parts.join(', ') || '(no stats)')}</td></tr>`;
         });
         h += `</table></div>`;
         return h;

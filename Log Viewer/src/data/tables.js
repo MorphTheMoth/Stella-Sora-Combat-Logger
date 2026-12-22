@@ -358,8 +358,33 @@ export function resolveHitLevelMap(hitDamageId) {
     return hitLadderFallback.get(Number(hitDamageId)) || null;
 }
 
+export const ELEMENT_NAMES = { 1: 'Aqua', 2: 'Ignis', 3: 'Terra', 4: 'Ventus', 5: 'Lux', 6: 'Umbra' };
+
 export function attrName(i) {
     return ATTR_NAMES[i] ?? '?';
+}
+
+export function effectAttrLabel(attrType, subType, effectType) {
+    const base = attrName(attrType);
+    if ((effectType === 52 || effectType === 56) && base && base !== '?') {
+        const el = ELEMENT_NAMES[subType];
+        if (el) return `${el} ${base}`;
+    }
+    return base;
+}
+
+export function dcDiscCompositeStat(effectId) {
+    const id = Number(effectId);
+    const ev = effectValueTable.get(id);
+    if (!ev || ev.attrType == null || ev.value == null) return null;
+    return {
+        effectId: id,
+        effectType: ev.effectType,
+        attrType: ev.attrType,
+        subType: ev.subType,
+        value: ev.value,
+        label: effectAttrLabel(ev.attrType, ev.subType, ev.effectType),
+    };
 }
 
 export function attrEffectLabel(configId) {
@@ -466,12 +491,13 @@ export function dcDiscStarAtk(discId, star) {
     return (tbl && tbl[Number(star) || 0]) || 0;
 }
 
-export function dcDiscInferBuild(discId, attrs) {
+export function dcDiscInferBuild(discId, attrs, loggedCompositeEffectIds = null) {
     const d = discInfoById.get(Number(discId));
     if (!d || !attrs) return null;
     const rows = discBaseStatByGroup.get(d.attrBaseGroupId) || [];
     const starTbl = discStarAtkByGroup.get(d.attrExtraGroupId) || {};
     const loggedAtk = attrs.Atk;
+    let fallback = null;
     for (const cand of rows) {
         let ok = true;
         for (const [k, v] of Object.entries(attrs)) {
@@ -479,17 +505,25 @@ export function dcDiscInferBuild(discId, attrs) {
             if ((cand.row[k] || 0) !== v) { ok = false; break; }
         }
         if (!ok) continue;
+        const compositeEffectId = cand.compositeEffectId ?? null;
+        const compMatch = !!(loggedCompositeEffectIds && compositeEffectId && loggedCompositeEffectIds.has(compositeEffectId));
         const baseAtk = cand.row.Atk || 0;
+        let match = null;
         if (loggedAtk == null || baseAtk === loggedAtk) {
-            return { phase: cand.break, level: cand.lvl, star: 0, baseAtk, row: cand.row };
-        }
-        for (const [star, extra] of Object.entries(starTbl)) {
-            if (baseAtk + extra === loggedAtk) {
-                return { phase: cand.break, level: cand.lvl, star: Number(star), baseAtk, row: cand.row };
+            match = { phase: cand.break, level: cand.lvl, star: 0, baseAtk, row: cand.row, compositeEffectId };
+        } else {
+            for (const [star, extra] of Object.entries(starTbl)) {
+                if (baseAtk + extra === loggedAtk) {
+                    match = { phase: cand.break, level: cand.lvl, star: Number(star), baseAtk, row: cand.row, compositeEffectId };
+                    break;
+                }
             }
         }
+        if (!match) continue;
+        if (!loggedCompositeEffectIds || !compositeEffectId || compMatch) return match;
+        if (!fallback) fallback = match;
     }
-    return null;
+    return fallback;
 }
 
 export function dcDiscEditorMeta(discId) {

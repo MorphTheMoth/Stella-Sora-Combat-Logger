@@ -16,7 +16,7 @@ import {
     REC_ELEM_TINT, recHeadUrl, recPotUrl, recDiscUrl, recInitials, recDiscTag,
 } from '../core/art.js';
 import {
-    charMeta, potentialNameById, attrName, resolveActorKey,
+    charMeta, potentialNameById, effectAttrLabel, resolveActorKey,
     resolveRecordDiscName, discNoteStatOf,
 } from '../data/tables.js';
 import { getOriginRecord } from '../data/recordEffects.js';
@@ -191,7 +191,7 @@ function statCell(ef, row) {
         : eiSubTypeLabel(overrideSubType, ef.effectType);
     const gemTxt = ef._gemLevel ? `+${ef._gemLevel}` : '';
     const unitTxt = [eiShowUnitWord ? unitWord : '', gemTxt].filter(Boolean).join(' ');
-    const attrLabel = attrName(overrideAttrType != null ? overrideAttrType : ef.attrType);
+    const attrLabel = effectAttrLabel(overrideAttrType != null ? overrideAttrType : ef.attrType, overrideSubType, ef.effectType);
     const isSmall = raw != null && Math.abs(raw) < 15;
     const valStr = raw != null ? (isSmall ? (raw * 100).toFixed(2) + '%' : String(raw)) : '?';
     const sign = raw != null && raw < 0 ? '' : '+';

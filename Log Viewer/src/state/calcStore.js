@@ -14,6 +14,7 @@ import {
     dcPotLevelable,
     resolveRecordDiscName,
     dcDiscLadder,
+    dcDiscPartForEffect,
 } from '../data/tables.js';
 import {
     getOriginRecord,
@@ -46,6 +47,7 @@ import {
     dcNoteEffectiveLevel,
     dcEnsureNoteLevel,
     dcDiscCopiesMax,
+    dcReconcileDiscCompositeLevels,
     dcRefreshDiscOverrides,
     dcIsTalentRow,
     dcEnsureLevelTables,
@@ -199,9 +201,11 @@ function applyCollectedFromWorker(fv, sv, rows) {
     if (!rows || filteredVersion !== fv || ctx.recordStampVersion !== sv) return false;
     collectedCache = { key: `${fv}|${sv}`, rows };
     dcRewirePotKeys(ctx, rows);
+    const compIds = new Set();
     for (let i = 0; i < rows.length; i++) {
         const ef = rows[i];
         if (ef.configId == null) continue;
+        if (dcDiscPartForEffect(ef.configId)?.part === 'stat') compIds.add(Number(ef.configId));
         if (ef.levelTypeData === 3 && ef.levelData != null) {
             ctx.skillScaled.set(ef.configId, ef.levelData);
             if (ef.valueConfigId != null && ef.valueConfigId > ef.configId) {
@@ -221,6 +225,10 @@ function applyCollectedFromWorker(fv, sv, rows) {
                 dcEnsurePotLevel(ctx, ef.levelSource, Math.floor(((ef.valueConfigId - lo0) % 100) / 10), ef._charId);
             }
         }
+    }
+    if (compIds.size && dcReconcileDiscCompositeLevels(ctx, compIds)) {
+        dcRefreshDiscOverrides(ctx);
+        syncStateToWorker(null);
     }
     return true;
 }

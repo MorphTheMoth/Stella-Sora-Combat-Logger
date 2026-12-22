@@ -403,6 +403,7 @@ function buildEffectTable(dataFiles) {
         jScoreBoss, jScoreBossLang, jItemLangRoot, jItemRoot,
         jOnceAttr, jSecSkillLang, jChar, jSkill,
         jSkillLang, jPotential, jBlitz, jDiscIP,
+        jDisc, jDiscCompositeAttr,
     } = dataFiles;
 
     const charMap = {};
@@ -685,17 +686,43 @@ function buildEffectTable(dataFiles) {
         }
     }
 
+    // Disc composite main-stat effects (DiscCompositeAttribute.json)
+    if (jDiscCompositeAttr && jDisc && jItemLangRoot) {
+        const discsByBaseGroup = new Map();
+        for (const [, d] of Object.entries(jDisc)) {
+            const did = parseInt(d.Id, 10);
+            const gid = parseInt(d.AttrBaseGroupId, 10);
+            if (!did || !gid) continue;
+            if (!discsByBaseGroup.has(gid)) discsByBaseGroup.set(gid, []);
+            discsByBaseGroup.get(gid).push(did);
+        }
+        for (const [, row] of Object.entries(jDiscCompositeAttr)) {
+            const effId = parseInt(row.EffectId, 10);
+            const gid = parseInt(row.GroupId, 10);
+            if (!effId || !gid || effectTable.has(effId)) continue;
+            const cands = discsByBaseGroup.get(gid);
+            if (!cands || !cands.length) continue;
+            const prefix = Math.trunc(effId / 1000);
+            const discId = cands.find(id => id % 10000 === prefix) ?? cands[0];
+            const discName = jItemLangRoot[`Item.${discId}.1`];
+            if (!discName) continue;
+            effectTable.set(effId, { charName: '?', label: `${discName} : Stat 2`, levelTypeData: -1, source: 'Discs' });
+        }
+    }
+
     // 7-digit disc buff ID decode
     if (jItemLangRoot) {
         const tryDecodeDisc = (buffId) => {
             if (buffId < 1000000 || buffId > 9999999) return false;
             const discId = Math.trunc(buffId / 1000);
             const digit5 = Math.trunc(buffId / 100) % 10;
-            if (digit5 > 2) return false;
+            if (digit5 > 2 && digit5 !== 9) return false;
             const discName = jItemLangRoot[`Item.21${discId}.1`];
             if (!discName) return false;
             let label;
-            if (digit5 === 0) {
+            if (digit5 === 9) {
+                label = `${discName} : Stat 2`;
+            } else if (digit5 === 0) {
                 const melodyName = jDiscIP?.[`DiscIP.21${discId}.2`];
                 label = melodyName ? `${discName}: Melody - ${melodyName}` : `${discName}: Melody`;
             } else {
@@ -914,7 +941,7 @@ function discEffectStat(effId, jEffectValue, jBuffValue, visited) {
     return null;
 }
 
-function buildDiscEditorTables(jDisc, jMainSkill, jSecondarySkill, jDiscExtraAttr, jAttribute, jSecSkillLang, jEffectValue, jBuffValue) {
+function buildDiscEditorTables(jDisc, jMainSkill, jSecondarySkill, jDiscExtraAttr, jAttribute, jSecSkillLang, jEffectValue, jBuffValue, jDiscCompositeAttr) {
     discMelodyById.clear();
     discHarmonyById.clear();
     harmonyLayerByGroup.clear();
@@ -923,6 +950,21 @@ function buildDiscEditorTables(jDisc, jMainSkill, jSecondarySkill, jDiscExtraAtt
     recordBuildLevelStats.clear();
     discInfoById.clear();
     discPartByEffectId.clear();
+
+    const compByAttrId = new Map();
+    const compEffectIdsByGroup = new Map();
+    if (jDiscCompositeAttr) {
+        for (const [, row] of Object.entries(jDiscCompositeAttr)) {
+            const effId = parseInt(row.EffectId, 10);
+            const gid = parseInt(row.GroupId, 10);
+            if (!effId) continue;
+            if (row.Id != null) compByAttrId.set(String(row.Id), effId);
+            if (gid) {
+                if (!compEffectIdsByGroup.has(gid)) compEffectIdsByGroup.set(gid, new Set());
+                compEffectIdsByGroup.get(gid).add(effId);
+            }
+        }
+    }
 
     const melodyByGroup = new Map();
     if (jMainSkill) {
@@ -1020,6 +1062,17 @@ function buildDiscEditorTables(jDisc, jMainSkill, jSecondarySkill, jDiscExtraAtt
                     }
                 }
             });
+            if (attrBaseGroupId) {
+                const compIds = compEffectIdsByGroup.get(attrBaseGroupId);
+                if (compIds) {
+                    const disc4 = discId % 10000;
+                    for (const effId of compIds) {
+                        if (Math.trunc(effId / 1000) === disc4 || !discPartByEffectId.has(effId)) {
+                            discPartByEffectId.set(effId, { discId, part: 'stat', slot: 2 });
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -1046,10 +1099,12 @@ function buildDiscEditorTables(jDisc, jMainSkill, jSecondarySkill, jDiscExtraAtt
             }
             if (discBaseGroups.size && !discBaseGroups.has(gid)) continue;
             if (!discBaseStatByGroup.has(gid)) discBaseStatByGroup.set(gid, []);
+            const compEffId = compByAttrId.get(String(row.Id)) || null;
             discBaseStatByGroup.get(gid).push({
                 break: Number(row.Break) || 0,
                 lvl: Number(row.lvl) || 0,
                 row,
+                ...(compEffId ? { compositeEffectId: compEffId } : {}),
             });
         }
         for (const list of discBaseStatByGroup.values()) {
@@ -1134,6 +1189,7 @@ export async function initTables() {
         [`${bin}SecondarySkill.json`, 'secondarySkill'],
         [`${bin}MainSkill.json`, 'mainSkill'],
         [`${bin}DiscExtraAttribute.json`, 'discExtraAttr'],
+        [`${bin}DiscCompositeAttribute.json`, 'discCompositeAttr'],
         [`${bin}Attribute.json`, 'attribute'],
         [`${DATA_ROOT}blitz.json`, 'blitz'],
         [`${lang}DiscIP.json`, 'discIP'],
@@ -1178,7 +1234,7 @@ export async function initTables() {
         jBuff, jBuffValue, jWord, jWordLang, jTalent, jTalentLang,
         jOnceAttr, jOnceAttrValue, jScoreBoss, jScoreBossLang,
         jPotential, jMonsterSkin, jSecSkillLang, jSecondarySkill, jMainSkill,
-        jDiscExtraAttr, jAttribute, jBlitz, jDiscIP,
+        jDiscExtraAttr, jDiscCompositeAttr, jAttribute, jBlitz, jDiscIP,
         jGemAttrValue, jDisc, jSubNotePromote, jMonsterManual, jMonsterManualLang, jCharArchiveLang, jDiscRoot,
     ] = await Promise.all(responses.map((res, i) => parseJsonResponse(res, URLS[i][0], URLS[i][1])));
 
@@ -1243,7 +1299,7 @@ export async function initTables() {
 
     buildDiscEditorTables(
         jDisc, jMainSkill, jSecondarySkill, jDiscExtraAttr,
-        jAttribute, jSecSkillLang, jEffectValue, jBuffValue
+        jAttribute, jSecSkillLang, jEffectValue, jBuffValue, jDiscCompositeAttr
     );
 
     gemAttrValueById.clear();
@@ -1291,6 +1347,7 @@ export async function initTables() {
         jOnceAttr, jScoreBoss, jScoreBossLang,
         jItemRoot, jItemLangRoot, jSecSkillLang,
         jChar, jSkill, jSkillLang, jPotential, jBlitz, jDiscIP,
+        jDisc, jDiscCompositeAttr,
     });
 
     buildSkillTable(jChar, jSkill, jSkillLang);
