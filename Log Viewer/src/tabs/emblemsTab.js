@@ -3,8 +3,8 @@
 // rollable emblem line against a blank-emblem (or pinned-base) baseline.
 //
 // All baseline analysis and per-character table math run off the main thread
-// in calcWorker.js. Pin changes use REFRESH_EMBLEMS_BASE and patch cells in
-// place so scroll position and focus survive with 0ms UI lag.
+// in calcWorker.js. Pin changes use REFRESH_EMBLEMS_BASE to recalculate the
+// displayed gains and reorder the existing character tables.
 //
 // Bug fixes over legacy emblemsComparison.js:
 //   - Clears ecBaseSel and ecScopeByChar cleanly on log swap (resetEmblemsTab).
@@ -56,10 +56,13 @@ function ecFindRowById(charId, key) {
     return t.rows.find(r => ecBaseKeyOf(r) === key) || null;
 }
 
-function ecSortRows(rows, team) {
+function ecSortRows(rows, team, anyPinned) {
     const pctOf = r => {
-        const g = team ? (r.teamGains ?? r.gains) : r.gains;
-        const b = team ? (r.teamBases ?? r.bases) : r.bases;
+        const onBase = anyPinned && r.bGains;
+        const g = onBase ? (team ? (r.teamBGains ?? r.bGains) : r.bGains)
+            : (team ? (r.teamGains ?? r.gains) : r.gains);
+        const b = onBase ? (team ? (r.teamBBases ?? r.bBases) : r.bBases)
+            : (team ? (r.teamBases ?? r.bases) : r.bases);
         return (g && g[0] != null && b && b[0] > 0) ? (g[0] / b[0]) * 100 : -Infinity;
     };
     rows.sort((a, b) => {
@@ -177,7 +180,14 @@ function ecScheduleSoftRefresh() {
             const res = await calcClient.refreshEmblemsBase(ecBaseSel);
             if (!res || seq !== _ecRenderSeq || !panel.classList.contains('visible')) return;
             ecLastData = res;
-            ecPatchBaseCells();
+            const focused = document.activeElement?.closest('.ec-base-sel');
+            const focusChar = focused?.dataset.ecPinChar;
+            const focusKey = focused?.dataset.ecPinKey;
+            renderEmblemsTable();
+            if (focusChar && focusKey) {
+                [...panel.querySelectorAll('.ec-base-sel')].find(el =>
+                    el.dataset.ecPinChar === focusChar && el.dataset.ecPinKey === focusKey)?.focus();
+            }
         } finally {
             if (seq === _ecRenderSeq) ecSetLoading(false);
         }
@@ -245,7 +255,7 @@ function ecBuildColTableHtml(t, q, activeTiers, visCols, anyPinned) {
             });
         });
     }
-    ecSortRows(rows, useTeam);
+    ecSortRows(rows, useTeam, anyPinned);
 
     const ths = `<th class="ei-th ei-th-name" style="width:100%">Effect</th>`
         + `<th class="ei-th ei-th-num ec-base-th" title="Click a line's ×1/×2/×3 to pin it into the comparison's base">${anyPinned ? 'equip' : ''}</th>`

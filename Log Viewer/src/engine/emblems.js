@@ -579,7 +579,7 @@ export function ecComputeCharTable(ctx, charId, base, baseSel) {
     for (const row of candidates.potRows) {
         if (row.charId !== charId) continue;
         const st = ctx.potLevels.get(row.potId);
-        if (!st) continue;
+        if (!st || dcPotEffectiveLevel(ctx, st) <= 0) continue;
         let gains = null, bases = null, teamGains = null, teamBases = null;
         const Lb = dcPotEffectiveLevel(ctx, st, extDisabled);
         const Lc = ecPotLcand(st);
