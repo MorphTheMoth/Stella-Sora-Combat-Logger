@@ -1,4 +1,17 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
+* {
+    scrollbar-width: thin;
+    scrollbar-color: #3a3a3a #181818;
+}
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: #181818; }
+::-webkit-scrollbar-thumb {
+    background: #3a3a3a;
+    border: 2px solid #181818;
+    border-radius: 2px;
+}
+::-webkit-scrollbar-thumb:hover { background: #4d4d4d; }
+::-webkit-scrollbar-corner { background: #181818; }
 body { font-family: sans-serif; background: #161616; color: #ddd; overflow: hidden; }
 html, body { height: 100%; }
 

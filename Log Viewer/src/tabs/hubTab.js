@@ -1147,11 +1147,8 @@ export function renderHubList() {
 
     const sorted = sortLogs(visible);
     const allCharNames = new Set();
-    let rowsEl = contentEl.querySelector('.hub-elem-rows');
-    if (!rowsEl) {
-        contentEl.innerHTML = '<section class="hub-elem-board"><div class="hub-elem-rows"></div></section>';
-        rowsEl = contentEl.querySelector('.hub-elem-rows');
-    }
+    const rowsEl = contentEl;
+    if (!rowsEl.querySelector('.hub-row')) rowsEl.replaceChildren();
     const rowNodes = sorted.map(log => {
         let el = _rowElCache.get(log.id);
         if (!el) {
