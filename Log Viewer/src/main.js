@@ -15,6 +15,7 @@ import {
     fetchHubLogMeta,
     getDeleteToken,
     saveHubRecordEdits,
+    setHubLogVisibility,
 } from './core/hubConfig.js';
 import { openShareModal } from './core/shareModal.js';
 import { initTables, isHubMetaSeeded } from './data/tableBuilders.js';
@@ -24,6 +25,7 @@ import {
     isBacklogDone,
     getCurrentSavedLog,
     getCurrentHubLog,
+    getAllEvents,
     loadSavedLogsList,
     onSavedLogChange,
     saveLog,
@@ -439,6 +441,9 @@ function closeHubPage() {
 function updateHubBanner(meta) {
     const banner = document.getElementById('hubActiveBanner');
     const textEl = document.getElementById('hubBannerText');
+    const simBadge = document.getElementById('hubBannerSimBadge');
+    const unlistedBadge = document.getElementById('hubBannerUnlistedBadge');
+    const visBtn = document.getElementById('hubBannerVisibilityBtn');
     const returnBtn = document.getElementById('hubBannerReturnBtn');
     const saveBtn = document.getElementById('hubBannerSaveEditsBtn');
     _savedRecordEditFingerprint = null;
@@ -452,9 +457,20 @@ function updateHubBanner(meta) {
     if (!banner || !textEl) return;
     if (!meta) {
         banner.classList.add('hidden');
+        simBadge?.classList.add('hidden');
+        unlistedBadge?.classList.add('hidden');
+        visBtn?.classList.add('hidden');
         return;
     }
     textEl.textContent = `Shared Log: ${meta.title} - by ${meta.author}`;
+    simBadge?.classList.toggle('hidden', !meta.is_simulated);
+    unlistedBadge?.classList.toggle('hidden', !meta.is_unlisted);
+    if (visBtn) {
+        const owned = Boolean(getDeleteToken(meta.id));
+        visBtn.classList.toggle('hidden', !owned);
+        visBtn.textContent = meta.is_unlisted ? 'List on Hub' : 'Hide from Hub';
+        visBtn.disabled = false;
+    }
     if (returnBtn) {
         returnBtn.textContent = isHostedHub() ? 'Back to Hub' : 'Back to Local';
     }
@@ -514,6 +530,20 @@ async function openHubLog(meta, { historyMode = 'push' } = {}) {
 }
 
 // ─── Log loader lifecycle wiring ──────────────────────────────────────────────
+function updateLocalSimBadge() {
+    const badge = document.getElementById('localSimBadge');
+    if (!badge) return;
+    if (getCurrentHubLog()) {
+        badge.classList.add('hidden');
+        return;
+    }
+    const events = getAllEvents();
+    const isSim = events.some(ev => ev && ev.Type === 'Reset' && (
+        ev.Simulated === true || String(ev.ResetId || '').toLowerCase().startsWith('headless-')
+    ));
+    badge.classList.toggle('hidden', !isSim);
+}
+
 setLoaderHooks({
     onReset() {
         clearTimeout(_streamTimer);
@@ -525,28 +555,34 @@ setLoaderHooks({
         resetEffectImpactTab();
         resetEmblemsTab();
         resetRecordTab();
+        updateLocalSimBadge();
         if (getActiveTab() === 'record') renderRecordTab();
     },
     onInitialBatch() {
         filterState.dirtyHits = true;
         markLogDirty(true);
+        updateLocalSimBadge();
         scheduleLogRefresh();
         scheduleStreamingHitTabRefresh();
     },
     onIncrementalBatch() {
         filterState.dirtyHits = true;
+        updateLocalSimBadge();
         scheduleLogRefresh();
         scheduleStreamingHitTabRefresh();
     },
     onBacklogDone() {
         updateLogStats();
+        updateLocalSimBadge();
         scheduleStreamingHitTabRefresh();
     },
     onStatsChange() {
+        updateLocalSimBadge();
         if (getActiveTab() === 'log') updateLogStats();
     },
     onHubLogChange(meta) {
         updateHubBanner(meta);
+        updateLocalSimBadge();
     },
 });
 
@@ -605,6 +641,24 @@ function bindStaticDom() {
             btn.textContent = 'Save edits to the hub';
             btn.disabled = false;
             updateSaveEditsButton();
+        }
+    });
+    document.getElementById('hubBannerVisibilityBtn')?.addEventListener('click', async e => {
+        const meta = getCurrentHubLog();
+        const token = meta && getDeleteToken(meta.id);
+        if (!meta || !token) return;
+        const btn = e.currentTarget;
+        const nextUnlisted = !meta.is_unlisted;
+        btn.disabled = true;
+        try {
+            const res = await setHubLogVisibility(meta.id, nextUnlisted, token);
+            meta.is_unlisted = Boolean(res.is_unlisted);
+            document.getElementById('hubBannerUnlistedBadge')?.classList.toggle('hidden', !meta.is_unlisted);
+            btn.textContent = meta.is_unlisted ? 'List on Hub' : 'Hide from Hub';
+        } catch (err) {
+            alert(`Could not update visibility: ${err?.message || 'Unknown error'}`);
+        } finally {
+            btn.disabled = false;
         }
     });
     document.getElementById('hubBannerCopyBtn')?.addEventListener('click', async e => {

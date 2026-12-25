@@ -40,10 +40,46 @@ body.hub-page-open #quickSwap {
     display: none;
 }
 .hub-active-banner-info {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     font-weight: 600;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+.hub-row-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+.hub-sim-badge,
+.hub-unlisted-badge {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    padding: 1px 6px;
+    border-radius: 2px;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1.4;
+    letter-spacing: 0.2px;
+}
+.hub-sim-badge {
+    background: #242a30;
+    border: 1px solid #486277;
+    color: #9ec6e8;
+}
+.hub-unlisted-badge {
+    background: #29251c;
+    border: 1px solid #6b5a3a;
+    color: #dec99e;
+}
+.hub-sim-badge.hidden,
+.hub-unlisted-badge.hidden,
+.hub-active-banner-actions .hub-btn.hidden {
+    display: none;
 }
 .hub-active-banner-actions {
     display: flex;

@@ -97,6 +97,10 @@ export function openShareModal({ savedLogName = null, onSaveLive = null, onUploa
                     <input type="checkbox" id="hubShareRecordEdits">
                     <span>Share with record edits</span>
                 </label>
+                <label class="hub-mass-check hub-share-option">
+                    <input type="checkbox" id="hubShareUnlisted">
+                    <span>Unlisted (hidden from public Hub)</span>
+                </label>
 
                 <div class="hub-modal-status hidden" id="hubModalStatus"></div>
                 <div class="hub-modal-success hidden" id="hubModalSuccess"></div>
@@ -193,6 +197,7 @@ export function openShareModal({ savedLogName = null, onSaveLive = null, onUploa
 
         try {
             const recordEdits = backdrop.querySelector('#hubShareRecordEdits').checked ? (savedRecordEdits || captureSharedRecordEdits()) : null;
+            const unlisted = Boolean(backdrop.querySelector('#hubShareUnlisted')?.checked);
             let targetSavedName = savedLogName;
             if (isLiveLocal) {
                 const saveName = saveNameInput.value.trim();
@@ -229,7 +234,7 @@ export function openShareModal({ savedLogName = null, onSaveLive = null, onUploa
                 ? rawGains.emblemGainPct
                 : null;
             setStatus(`Uploading (${formatBytes(blob.size)})…`);
-            const result = await uploadHubLog({ blob, filename: `${targetSavedName}.sslog.gz`, title, author, charGains, emblemGainPct, discGains: rawGains?.discGains, totalDamage: rawGains?.totalDamage, charDamages: rawGains?.charDamages, noToughness: rawGains?.noToughness, recordEdits });
+            const result = await uploadHubLog({ blob, filename: `${targetSavedName}.sslog.gz`, title, author, charGains, emblemGainPct, discGains: rawGains?.discGains, totalDamage: rawGains?.totalDamage, charDamages: rawGains?.charDamages, noToughness: rawGains?.noToughness, recordEdits, unlisted });
             busy = false;
             close();
             if (typeof onUploaded === 'function') {

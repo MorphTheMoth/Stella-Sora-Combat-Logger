@@ -300,13 +300,15 @@ function serializeNoToughness(nt) {
     };
 }
 
-export async function uploadHubLog({ blob, filename = 'log.sslog.gz', title, author, notes = '', tags = '', charGains = null, emblemGainPct = null, discGains = null, totalDamage = null, charDamages = null, noToughness = null, recordEdits = null }) {
+export async function uploadHubLog({ blob, filename = 'log.sslog.gz', title, author, notes = '', tags = '', charGains = null, emblemGainPct = null, discGains = null, totalDamage = null, charDamages = null, noToughness = null, recordEdits = null, unlisted = false, simulated = false }) {
     const ownerToken = await ensureOwnerToken();
     const fd = new FormData();
     fd.append('title', title);
     fd.append('author', author);
     if (notes) fd.append('notes', notes);
     if (tags) fd.append('tags', tags);
+    if (unlisted) fd.append('unlisted', 'true');
+    if (simulated) fd.append('simulated', 'true');
     if (Array.isArray(charGains) && charGains.length) {
         fd.append('char_gains', JSON.stringify(charGains));
     }
@@ -357,6 +359,20 @@ export async function renameHubLog(id, title, token) {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `Rename failed (HTTP ${res.status})`);
+    return data;
+}
+
+export async function setHubLogVisibility(id, unlisted, token) {
+    const res = await fetch(`${_hubBaseUrl}/api/hub/logs/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-Delete-Token': token,
+        },
+        body: JSON.stringify({ unlisted: Boolean(unlisted) }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Visibility update failed (HTTP ${res.status})`);
     return data;
 }
 
