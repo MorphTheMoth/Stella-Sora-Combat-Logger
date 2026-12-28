@@ -40,19 +40,21 @@ static std::atomic<int64_t>   g_LastLogicTickWallMs{0};
 static constexpr int64_t FP_ONE  = 4294967296LL;  // 2^32
 static constexpr int64_t FDP_ONE = 16777216LL;     // 2^24
 
-std::string gameTime() {
+static int64_t combatTimeMs() {
     int64_t wallBase = g_CombatStartWallMs.load(std::memory_order_relaxed);
-    int64_t totalMs;
     if (wallBase != 0) {
         // Fallback clock: game-time accumulation is not advancing in this mode,
         // so measure elapsed real time since the first combat event.
-        totalMs = (int64_t)GetTickCount64() - wallBase;
-    } else {
-        int64_t lockstepTime = g_GameTimeFP.load(std::memory_order_relaxed);
-        int64_t combatStart  = g_CombatStartTimeFP.load(std::memory_order_relaxed);
-        int64_t elapsedFP = combatStart != 0 ? lockstepTime - combatStart : 0;
-        totalMs = (elapsedFP * 1000LL) / FP_ONE;
+        return (int64_t)GetTickCount64() - wallBase;
     }
+    int64_t lockstepTime = g_GameTimeFP.load(std::memory_order_relaxed);
+    int64_t combatStart  = g_CombatStartTimeFP.load(std::memory_order_relaxed);
+    int64_t elapsedFP = combatStart != 0 ? lockstepTime - combatStart : 0;
+    return (elapsedFP * 1000LL) / FP_ONE;
+}
+
+std::string gameTime() {
+    int64_t totalMs  = combatTimeMs();
     int     ms       = (int)(totalMs % 1000);
     int64_t totalSec = totalMs / 1000;
     int     sec      = (int)(totalSec % 60);
@@ -104,6 +106,8 @@ void OnUpdateLogicTick() {
     }
 }
 
+static void ResetHpChangeThrottleState();
+
 void OnBattleStart() {
     if (LuaClockOwnsResetLog()) {
         // Boss Blitz: the countdown path (LuaClockRunStart) already re-based the
@@ -113,6 +117,7 @@ void OnBattleStart() {
     }
     g_CombatStartWallMs.store(0, std::memory_order_relaxed);
     g_CombatStartTimeFP.store(g_GameTimeFP.load(std::memory_order_relaxed), std::memory_order_relaxed);
+    ResetHpChangeThrottleState();
     log("[time] OnBattleStart fired; combat start=%s", gameTime().c_str());
 }
 
@@ -1130,6 +1135,7 @@ void ResetInputRecorderState() {
     std::lock_guard<std::mutex> lk(g_InputStateMutex);
     for (bool& h : g_HoldLogged) h = false;
     g_LastMoving = false;
+    ResetHpChangeThrottleState();
 }
 
 void BuildButtonInputJson(int32_t actionKey, uint8_t buttonState, bool isSimulative) {
@@ -1322,6 +1328,18 @@ static bool ReadBoolField(void* obj, void* klass, const char* name, bool def = f
     return val != 0;
 }
 
+// Cap HpChanged records to at most one per actor per second. HP changes can
+// fire per damage/heal tick, and every record is replayed against every
+// candidate disc in the Discs tab.
+static constexpr int64_t kHpChangeMinIntervalMs = 1000;
+static std::mutex g_HpChangeThrottleMutex;
+static std::unordered_map<std::string, int64_t> g_LastHpLogMs;
+
+static void ResetHpChangeThrottleState() {
+    std::lock_guard<std::mutex> lk(g_HpChangeThrottleMutex);
+    g_LastHpLogMs.clear();
+}
+
 static std::atomic<int32_t> g_LastLoggedFateCardCount{-1};
 
 static void MaybeLogFateCardCount(void* moduleCtrl, bool force) {
@@ -1421,12 +1439,25 @@ void LogAdventureEvent(void* moduleCtrl, void* baseEvent) {
     if (std::strcmp(name, "AdventureActorHpChangedEvent") == 0) {
         auto* actor = static_cast<AdventureActor_o*>(ReadObjField(baseEvent, klass, "<sender>k__BackingField"));
         if (!actor) return;
+        OnCombatEvent();
+        std::string actorId = adventureActorId(actor);
+        int64_t nowMs = combatTimeMs();
+        {
+            std::lock_guard<std::mutex> lk(g_HpChangeThrottleMutex);
+            auto [it, inserted] = g_LastHpLogMs.emplace(actorId, nowMs);
+            if (!inserted) {
+                // Also treat a negative delta as a clock reset: log the change
+                // and start a new window instead of suppressing until old time.
+                if (nowMs >= it->second && nowMs - it->second < kHpChangeMinIntervalMs)
+                    return;
+                it->second = nowMs;
+            }
+        }
         json j;
         j["Type"] = "CombatEvent";
         j["Event"] = "HpChanged";
-        OnCombatEvent();
         j["Time"] = gameTime();
-        j["Actor"] = adventureActorId(actor);
+        j["Actor"] = std::move(actorId);
         j["IsRecovery"] = ReadBoolField(baseEvent, klass, "isCovery");
         j["CurrentHp"] = (double)ReadI64Field(baseEvent, klass, "currentHp") / FDP_ONE;
         j["MaxHp"] = (double)ReadI64Field(baseEvent, klass, "maxHp") / FDP_ONE;
