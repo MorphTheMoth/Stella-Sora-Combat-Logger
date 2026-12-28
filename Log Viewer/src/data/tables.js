@@ -113,6 +113,7 @@ export const discStarAtkByGroup = new Map();
 export const discBaseStatByGroup = new Map();
 export const discInfoById = new Map();
 export const discPartByEffectId = new Map();
+export const discSimRawTables = new Map();
 export const subNoteNamesById = new Map();
 export const subNoteEffectIdByNote = new Map();
 export const gemAttrValueById = new Map();
@@ -149,6 +150,7 @@ export const DATA_TABLE_ENTRIES = [
     ['discStarAtkByGroup', discStarAtkByGroup],
     ['discBaseStatByGroup', discBaseStatByGroup],
     ['discPartByEffectId', discPartByEffectId],
+    ['discSimRawTables', discSimRawTables],
     ['gemAttrValueById', gemAttrValueById],
     ['gemAttrValueByEffectId', gemAttrValueByEffectId],
     ['effectIdPot', effectIdPot],

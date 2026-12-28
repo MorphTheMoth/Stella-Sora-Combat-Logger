@@ -91,16 +91,17 @@ export const filterState = {
     damageTypeFilter: '',
     defenderFilter: '',
     defenderAuto: true,
-    // Separate hit/log search from effect/emblem panel row search
+    // Separate hit/log search from effect/emblem/discs panel row search
     hitSearchQuery: '',
     eiSearchQuery: '',
     ecSearchQuery: '',
+    discsSearchQuery: '',
     dirtyLog: false,
     dirtyHits: false,
 };
 
 export function isHitsDomainTab(tab = getActiveTab()) {
-    return tab === 'dmgcalc' || tab === 'effectimpact' || tab === 'analytics' || tab === 'emblemscomp';
+    return tab === 'dmgcalc' || tab === 'effectimpact' || tab === 'analytics' || tab === 'emblemscomp' || tab === 'discs';
 }
 
 export function fcActiveDomain() {
@@ -110,6 +111,7 @@ export function fcActiveDomain() {
 export function getSearchQueryForTab(tab = getActiveTab()) {
     if (tab === 'effectimpact') return filterState.eiSearchQuery;
     if (tab === 'emblemscomp') return filterState.ecSearchQuery;
+    if (tab === 'discs') return filterState.discsSearchQuery;
     return filterState.hitSearchQuery;
 }
 
@@ -117,6 +119,7 @@ export function setSearchQueryForTab(val, tab = getActiveTab()) {
     const v = String(val || '');
     if (tab === 'effectimpact') filterState.eiSearchQuery = v;
     else if (tab === 'emblemscomp') filterState.ecSearchQuery = v;
+    else if (tab === 'discs') filterState.discsSearchQuery = v;
     else filterState.hitSearchQuery = v;
 }
 

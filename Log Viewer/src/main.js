@@ -110,6 +110,13 @@ import {
     resetEmblemsTab,
 } from './tabs/emblemsTab.js';
 import {
+    initDiscsTab,
+    renderDiscsTab,
+    renderDiscsView,
+    abortDiscsTab,
+    resetDiscsTab,
+} from './tabs/discsTab.js';
+import {
     initHubTab,
     refreshHubLogs,
     renderHubList,
@@ -251,8 +258,10 @@ setCalcStoreHooks({
     },
     onAfterWorkerSync() {
         const tab = getActiveTab();
+        if (tab === 'record') refreshRecordTab();
         if (tab === 'effectimpact') return renderEffectImpact();
         if (tab === 'emblemscomp') return renderEmblemsTab();
+        if (tab === 'discs') return renderDiscsTab();
         if (tab === 'analytics') return refreshAnalytics();
         if (tab === 'dmgcalc' && !isCollectCacheValid() && !isEffectsLevelEditing()) {
             renderEffectsPanel();
@@ -296,6 +305,8 @@ function handleSidebarSearchInput(val) {
         } else if (active === 'emblemscomp') {
             // EC search filters EC rows only and never wipes dcFiltered hits!
             renderEmblemsTable();
+        } else if (active === 'discs') {
+            renderDiscsView();
         }
     }, 120);
 }
@@ -313,7 +324,7 @@ setTabLifecycleHooks({
     afterSwitch(nextTab) {
         const isLogDomain = nextTab === 'log' || nextTab === 'record';
         const isHitsDomain = nextTab === 'dmgcalc' || nextTab === 'effectimpact'
-            || nextTab === 'emblemscomp' || nextTab === 'analytics';
+            || nextTab === 'emblemscomp' || nextTab === 'discs' || nextTab === 'analytics';
         const showDcSidebar = isHitsDomain || nextTab === 'record';
 
         document.getElementById('sidebarFilters')?.classList.toggle('hidden', nextTab === 'record' || nextTab === 'hub');
@@ -396,6 +407,22 @@ registerTab({
     },
     onLeave() {
         abortEmblemsTab();
+    },
+});
+
+registerTab({
+    id: 'discs',
+    btnId: 'tabDiscs',
+    panelId: 'discsPanel',
+    panelShowClass: 'visible',
+    onEnter() {
+        ensureHitsReady({ refreshActiveTab: true });
+        if (isCollectCacheValid()) {
+            renderEffectsPanel();
+        }
+    },
+    onLeave() {
+        abortDiscsTab();
     },
 });
 
@@ -554,6 +581,7 @@ setLoaderHooks({
         resetDmgCalcTab();
         resetEffectImpactTab();
         resetEmblemsTab();
+        resetDiscsTab();
         resetRecordTab();
         updateLocalSimBadge();
         if (getActiveTab() === 'record') renderRecordTab();
@@ -742,6 +770,7 @@ async function bootstrap() {
     initDmgCalcTab();
     initEffectImpactTab();
     initEmblemsTab();
+    initDiscsTab();
     initHubTab({
         onOpenLog: openHubLog,
         onOpenBuilder: async (meta, targetWindow) => {

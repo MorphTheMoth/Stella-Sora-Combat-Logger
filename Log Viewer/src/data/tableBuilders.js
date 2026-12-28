@@ -27,6 +27,7 @@ import {
     discBaseStatByGroup,
     discInfoById,
     discPartByEffectId,
+    discSimRawTables,
     subNoteNamesById,
     subNoteEffectIdByNote,
     gemAttrValueById,
@@ -1188,6 +1189,9 @@ export async function initTables() {
         [`${lang}SecondarySkill.json`, 'secSkillLang'],
         [`${bin}SecondarySkill.json`, 'secondarySkill'],
         [`${bin}MainSkill.json`, 'mainSkill'],
+        [`${bin}CharacterDes.json`, 'characterDes'],
+        [`${bin}ScriptParameter.json`, 'scriptParameter'],
+        [`${bin}ScriptParameterValue.json`, 'scriptParameterValue'],
         [`${bin}DiscExtraAttribute.json`, 'discExtraAttr'],
         [`${bin}DiscCompositeAttribute.json`, 'discCompositeAttr'],
         [`${bin}Attribute.json`, 'attribute'],
@@ -1233,7 +1237,7 @@ export async function initTables() {
         jAffinityLevel, jEffectValue, jAffix, jAffixLang,
         jBuff, jBuffValue, jWord, jWordLang, jTalent, jTalentLang,
         jOnceAttr, jOnceAttrValue, jScoreBoss, jScoreBossLang,
-        jPotential, jMonsterSkin, jSecSkillLang, jSecondarySkill, jMainSkill,
+        jPotential, jMonsterSkin, jSecSkillLang, jSecondarySkill, jMainSkill, jCharacterDes, jScriptParameter, jScriptParameterValue,
         jDiscExtraAttr, jDiscCompositeAttr, jAttribute, jBlitz, jDiscIP,
         jGemAttrValue, jDisc, jSubNotePromote, jMonsterManual, jMonsterManualLang, jCharArchiveLang, jDiscRoot,
     ] = await Promise.all(responses.map((res, i) => parseJsonResponse(res, URLS[i][0], URLS[i][1])));
@@ -1301,6 +1305,92 @@ export async function initTables() {
         jDisc, jMainSkill, jSecondarySkill, jDiscExtraAttr,
         jAttribute, jSecSkillLang, jEffectValue, jBuffValue, jDiscCompositeAttr
     );
+
+    // Build compact raw tables for offline hypothetical-disc simulation
+    discSimRawTables.clear();
+    if (jDisc) {
+        const usedMs = new Set();
+        const usedSs = new Set();
+        for (const d of Object.values(jDisc)) {
+            if (d?.MainSkillGroupId) usedMs.add(Number(d.MainSkillGroupId));
+            if (d?.SecondarySkillGroupId1) usedSs.add(Number(d.SecondarySkillGroupId1));
+            if (d?.SecondarySkillGroupId2) usedSs.add(Number(d.SecondarySkillGroupId2));
+        }
+        const simMainSkill = {};
+        const simSecSkill = {};
+        const simEffect = {};
+        const simEffectValue = {};
+        const simBuff = {};
+        const simBuffValue = {};
+        const simOnceAttrValue = {};
+
+        const wantEids = new Set();
+        const wantBids = new Set();
+
+        for (const [k, row] of Object.entries(jMainSkill || {})) {
+            if (usedMs.has(Number(row?.GroupId))) {
+                simMainSkill[k] = row;
+                for (const eid of (row.EffectId || [])) wantEids.add(String(eid));
+            }
+        }
+        for (const [k, row] of Object.entries(jSecondarySkill || {})) {
+            if (usedSs.has(Number(row?.GroupId))) {
+                simSecSkill[k] = row;
+                for (const eid of (row.EffectId || [])) wantEids.add(String(eid));
+            }
+        }
+        // Include any buff/effect/onceAttr IDs in disc id ranges (1000000..4999999) used by Disc_* C# scripts
+        for (const [k, bv] of Object.entries(jBuffValue || {})) {
+            const n = Number(k);
+            if (n >= 1000000 && n < 5000000) wantBids.add(k);
+        }
+        for (const [k, ev] of Object.entries(jEffectValue || {})) {
+            const n = Number(k);
+            if (n >= 1000000 && n < 5000000) wantEids.add(k);
+        }
+        for (const [k, oav] of Object.entries(jOnceAttrValue || {})) {
+            const n = Number(k);
+            if (n >= 1000000 && n < 5000000) simOnceAttrValue[k] = oav;
+        }
+        // Trace Effect -> BuffValue -> nested Effects
+        const queue = [...wantEids];
+        while (queue.length) {
+            const eid = queue.pop();
+            if (simEffectValue[eid]) continue;
+            if (jEffect?.[eid]) simEffect[eid] = jEffect[eid];
+            const ev = jEffectValue?.[eid];
+            if (ev) {
+                simEffectValue[eid] = ev;
+                if (Number(ev.EffectType) === 6 && ev.EffectTypeParam1 != null) {
+                    wantBids.add(String(ev.EffectTypeParam1));
+                }
+            }
+        }
+        for (const bid of wantBids) {
+            if (jBuff?.[bid]) simBuff[bid] = jBuff[bid];
+            const bv = jBuffValue?.[bid];
+            if (bv) {
+                simBuffValue[bid] = bv;
+                for (const ne of (bv.Effects || [])) {
+                    const s = String(ne);
+                    if (jEffect?.[s] && !simEffect[s]) simEffect[s] = jEffect[s];
+                    if (jEffectValue?.[s] && !simEffectValue[s]) simEffectValue[s] = jEffectValue[s];
+                }
+            }
+        }
+        discSimRawTables.set('characterDes', jCharacterDes || {});
+        discSimRawTables.set('scriptParameter', jScriptParameter || {});
+        discSimRawTables.set('scriptParameterValue', jScriptParameterValue || {});
+        discSimRawTables.set('disc', jDisc);
+        discSimRawTables.set('mainSkill', simMainSkill);
+        discSimRawTables.set('secondarySkill', simSecSkill);
+        discSimRawTables.set('effect', simEffect);
+        discSimRawTables.set('effectValue', simEffectValue);
+        discSimRawTables.set('buff', jBuff || simBuff);
+        discSimRawTables.set('buffValue', jBuffValue || simBuffValue);
+        discSimRawTables.set('onceAttr', jOnceAttr || {});
+        discSimRawTables.set('onceAttrValue', simOnceAttrValue);
+    }
 
     gemAttrValueById.clear();
     gemAttrValueByEffectId.clear();

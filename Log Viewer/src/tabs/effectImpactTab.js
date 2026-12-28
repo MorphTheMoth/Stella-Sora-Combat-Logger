@@ -17,7 +17,7 @@ import {
 } from '../core/art.js';
 import {
     charMeta, potentialNameById, effectAttrLabel, resolveActorKey,
-    resolveRecordDiscName, discNoteStatOf,
+    resolveRecordDiscName, discNoteStatOf, discSimRawTables,
 } from '../data/tables.js';
 import { getOriginRecord } from '../data/recordEffects.js';
 import {
@@ -40,6 +40,103 @@ let eiLastData = [];
 let eiDiscWholePcts = {};
 let eiGroupPcts = {};
 let _eiRenderSeq = 0;
+
+// Hypothetical (unequipped) disc simulator UI state
+let eiHypoDiscId = '';
+let eiHypoSlot = 'main';
+let eiHypoLevel = 90;
+let eiHypoCopies = 1;
+let eiHypoH1 = 5;
+let eiHypoH2 = 5;
+let eiHypoFateCards = 0;
+let eiHypoResult = null;
+let eiHypoBusy = false;
+
+function eiHypoDiscCatalog(rec) {
+    const raw = discSimRawTables.get('disc');
+    if (!raw) return [];
+    const equipped = new Set((rec?.discStats || []).map(d => String(d.id)));
+    const out = [];
+    for (const d of Object.values(raw)) {
+        if (!d?.Id) continue;
+        const id = String(d.Id);
+        const name = resolveRecordDiscName(d.Id);
+        if (!name || name === id) continue;
+        out.push({ id, name, equipped: equipped.has(id) });
+    }
+    out.sort((a, b) => Number(a.equipped) - Number(b.equipped) || a.name.localeCompare(b.name));
+    return out;
+}
+
+function eiHypoDiscHtml(rec) {
+    const catalog = eiHypoDiscCatalog(rec);
+    if (!catalog.length) return '';
+    if (!eiHypoDiscId || !catalog.some(c => c.id === eiHypoDiscId)) {
+        eiHypoDiscId = catalog[0].id;
+    }
+    const opts = catalog.map(c =>
+        `<option value="${esc(c.id)}"${c.id === eiHypoDiscId ? ' selected' : ''}>${esc(c.name)}${c.equipped ? ' (equipped)' : ''}</option>`
+    ).join('');
+    const fmtPct = v => {
+        if (v == null || !Number.isFinite(v)) return '-';
+        if (Math.abs(v) < 0.005) return '0.00%';
+        return (v >= 0 ? '+' : '') + v.toFixed(2) + '%';
+    };
+    const fmtDmg = v => (v >= 0 ? '+' : '') + Math.round(v).toLocaleString();
+    let resHtml = '';
+    if (eiHypoBusy) {
+        resHtml = `<div class="ei-hypo-res is-busy">Simulating disc replay…</div>`;
+    } else if (eiHypoResult) {
+        const r = eiHypoResult;
+        const gCls = r.deltaPct > 0.005 ? 'is-pos' : r.deltaPct < -0.005 ? 'is-neg' : 'is-zero';
+        const approx = (r.approxReasons && r.approxReasons.length)
+            ? `<span class="ei-hypo-approx" title="This log lacks some native CombatEvent triggers; approximated from hits/casts">Approx: ${esc(r.approxReasons.join(', '))}</span>`
+            : '';
+        resHtml = `<div class="ei-hypo-res">`
+            + `<span class="ei-hypo-total ${gCls}">${fmtPct(r.deltaPct)}</span>`
+            + `<span class="ei-hypo-meta">${fmtDmg(r.deltaDmg)} dmg · Static ${fmtPct(r.staticPct)} · Dynamic ${fmtPct(r.dynamicPct)} · Active ${r.activeHits}/${r.totalHits} hits</span>`
+            + approx
+            + `</div>`;
+    }
+    const isSup = eiHypoSlot === 'support';
+    return `<section class="ei-card ei-hypo-card">`
+        + `<header class="rec-col-head"><span class="rec-col-id"><span class="rec-col-name"><span class="rec-col-name-t">Simulate Unequipped Disc</span></span></span></header>`
+        + `<div class="ei-hypo-form">`
+        + `<select class="ei-hypo-sel" data-hypo="disc">${opts}</select>`
+        + `<label class="ei-hypo-fld">Slot <select data-hypo="slot"><option value="main"${!isSup ? ' selected' : ''}>Main</option><option value="support"${isSup ? ' selected' : ''}>Support</option></select></label>`
+        + `<label class="ei-hypo-fld">Lv <input type="number" min="1" max="90" value="${eiHypoLevel}" data-hypo="level"></label>`
+        + `<label class="ei-hypo-fld">Copies <input type="number" min="1" max="6" value="${eiHypoCopies}" data-hypo="copies"></label>`
+        + `<label class="ei-hypo-fld"${isSup ? ' style="opacity:.45"' : ''}>H1 <input type="number" min="0" max="5" value="${eiHypoH1}" data-hypo="h1"${isSup ? ' disabled' : ''}></label>`
+        + `<label class="ei-hypo-fld"${isSup ? ' style="opacity:.45"' : ''}>H2 <input type="number" min="0" max="5" value="${eiHypoH2}" data-hypo="h2"${isSup ? ' disabled' : ''}></label>`
+        + `<label class="ei-hypo-fld" title="Destiny Card count (for Fate Card discs)">Cards <input type="number" min="0" max="20" value="${eiHypoFateCards}" data-hypo="cards"></label>`
+        + `<button type="button" class="rec-btn is-on" data-hypo-run="1">Simulate</button>`
+        + `</div>`
+        + resHtml
+        + `</section>`;
+}
+
+async function runHypoDiscSim() {
+    if (!eiHypoDiscId) return;
+    eiHypoBusy = true;
+    renderEiTable();
+    try {
+        const res = await calcClient.computeHypotheticalDisc({
+            discId: Number(eiHypoDiscId),
+            slot: eiHypoSlot,
+            level: eiHypoLevel,
+            copies: eiHypoCopies,
+            h1: eiHypoH1,
+            h2: eiHypoH2,
+            fateCardCount: eiHypoFateCards,
+        });
+        if (res) eiHypoResult = res;
+    } catch (err) {
+        console.error('[hypoDisc]', err);
+    } finally {
+        eiHypoBusy = false;
+        renderEiTable();
+    }
+}
 
 const eiHiddenSources = new Set();
 const eiShownSources = new Set();
@@ -659,6 +756,8 @@ export function resetEffectImpactTab() {
     eiHiddenSources.clear();
     eiShownSources.clear();
     eiOpenTalents.clear();
+    eiHypoResult = null;
+    eiHypoBusy = false;
     eiSyncZeroGainChip();
 }
 
@@ -713,6 +812,10 @@ export function initEffectImpactTab() {
                 renderEiTable();
                 return;
             }
+            if (e.target.closest('[data-hypo-run]')) {
+                runHypoDiscSim();
+                return;
+            }
             const head = e.target.closest('.ei-talent-head');
             const wrap = head && head.closest('.ei-talent');
             if (wrap) {
@@ -722,6 +825,19 @@ export function initEffectImpactTab() {
                 const key = wrap.dataset.eiTalent || '';
                 if (open) eiOpenTalents.add(key); else eiOpenTalents.delete(key);
             }
+        });
+
+        panel.addEventListener('change', e => {
+            const el = e.target.closest('[data-hypo]');
+            if (!el) return;
+            const k = el.dataset.hypo;
+            if (k === 'disc') { eiHypoDiscId = el.value; eiHypoResult = null; }
+            else if (k === 'slot') { eiHypoSlot = el.value; eiHypoResult = null; renderEiTable(); }
+            else if (k === 'level') { eiHypoLevel = Math.max(1, Math.min(90, parseInt(el.value, 10) || 90)); }
+            else if (k === 'copies') { eiHypoCopies = Math.max(1, Math.min(6, parseInt(el.value, 10) || 1)); }
+            else if (k === 'h1') { eiHypoH1 = Math.max(0, Math.min(5, parseInt(el.value, 10) || 0)); }
+            else if (k === 'h2') { eiHypoH2 = Math.max(0, Math.min(5, parseInt(el.value, 10) || 0)); }
+            else if (k === 'cards') { eiHypoFateCards = Math.max(0, Math.min(20, parseInt(el.value, 10) || 0)); }
         });
 
         panel.addEventListener('error', e => {

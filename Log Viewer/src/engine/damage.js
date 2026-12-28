@@ -460,7 +460,7 @@ export function dcCollectAttrFixEffects(ctx, hits) {
 }
 
 // ─── Effect value application ─────────────────────────────────────────────────
-function applyEffectToBuf(getBuf, attrType, subType, effectType, isRecord, bySubType, allowUnknown, value, sign, hitElementType) {
+export function applyEffectToBuf(getBuf, attrType, subType, effectType, isRecord, bySubType, allowUnknown, value, sign, hitElementType) {
     if (attrType == null || attrType < 0 || attrType >= STAT_SLOTS || value == null) return;
     let slot = -1;
     if (!bySubType && !allowUnknown && isAttrFamilyType(effectType)) {

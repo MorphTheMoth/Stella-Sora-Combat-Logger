@@ -44,6 +44,7 @@ struct StackObject { uint64_t v; };
 // payload inline in the slot; narrow types (bool / byte enums) live in the low
 // byte only, so they are masked (the upper bytes are not guaranteed to be
 // meaningful).
+inline uint8_t U8  (const StackObject* s, int off) { return (uint8_t)s[off].v; }
 inline int32_t I32 (const StackObject* s, int off) { return (int32_t)(uint32_t)s[off].v; }
 inline int64_t I64 (const StackObject* s, int off) { return (int64_t)s[off].v; }
 inline bool    Bool(const StackObject* s, int off) { return (uint8_t)s[off].v != 0; }

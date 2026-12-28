@@ -24,6 +24,7 @@ struct LogConfig {
     bool effects;
     bool damage;
     bool skill_casts;
+    bool inputs;
     bool on_hit_attacker_stats;
     bool on_hit_defender_stats;
     bool on_hit_buff_list;
@@ -65,6 +66,15 @@ void logJson(const json& j);
 std::string gameTime();
 void loadConfig(const std::string& dir);
 
+void ResetInputRecorderState();
+void BuildButtonInputJson(int32_t actionKey, uint8_t buttonState, bool isSimulative);
+void BuildAssistInputJson(AdventureActor_o* actor, int32_t actionKey);
+void BuildMoveInputJson(bool moving);
+// Passive event-bus logger for disc-relevant combat events (ActorEnter/Leave,
+// MarkTrigger, ShieldAdd, ActorSpawn, SkillEnd, ActorDied, Toughness, PerfectDodge,
+// FateCardCount). Called from AdventureModuleController.DispatchEvent(BaseAdventureEvent).
+void LogAdventureEvent(void* moduleCtrl, void* baseEvent);
+void LogMinionOwner(AdventureActor_o* minion, AdventureActor_o* owner);
 // Game-time plumbing (defined in logging.cpp)
 // OnCombatEvent: lazily seed the combat-start baseline from the first combat
 //   event when ActorEffectManage$$OnBattleStart never fires (special modes).

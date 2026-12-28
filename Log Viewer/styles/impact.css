@@ -1,9 +1,9 @@
-/* ── Effect Impact panel ── */
-#eiPanel {
+/* ── Effect Impact & Discs panels ── */
+#eiPanel, #discsPanel {
     display: none; flex: 1; flex-direction: column; overflow: hidden;
     background: #1a1a1a;
 }
-#eiPanel.visible { display: flex; }
+#eiPanel.visible, #discsPanel.visible { display: flex; }
 
 .ei-empty, .ei-loading {
     flex: 1; display: flex; align-items: center; justify-content: center;
@@ -125,13 +125,13 @@
     border: 1px solid #2f2f2f; border-radius: 3px;
     font-variant-numeric: tabular-nums;
 }
-#eiPanel .ei-disc-lvls {
+#eiPanel .ei-disc-lvls, #discsPanel .ei-disc-lvls {
     display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px;
 }
-#eiPanel .ei-disc-lvls .ei-lvl-chip { margin-left: 0; }
+#eiPanel .ei-disc-lvls .ei-lvl-chip, #discsPanel .ei-disc-lvls .ei-lvl-chip { margin-left: 0; }
 /* The disc head stacks its name over the level chips (the shared column
    head is a row; on a disc card the chips would eat the name). */
-#eiPanel .ei-disc-card .rec-col-id {
+#eiPanel .ei-disc-card .rec-col-id, #discsPanel .ei-disc-card .rec-col-id {
     display: flex; flex-direction: column; align-items: flex-start;
     justify-content: center; gap: 2px;
 }
@@ -160,7 +160,7 @@
    One card per unit (character, or a team-wide bucket), the same
    .rec-col-head header the Record tab uses, and one block per granting
    section (Potentials / Skills / Talents / Emblems) inside it. */
-#eiPanel .ei-cards { flex: 1; overflow-y: auto; padding: 12px 14px 20px;
+#eiPanel .ei-cards, #discsPanel .ei-cards { flex: 1; overflow-y: auto; padding: 12px 14px 20px;
     /* Width of every row's gain column (left of the name) and the
        potential icon slot between them - the icon fills the row's
        content height (33px row − 2 × 4px padding). */
@@ -172,15 +172,15 @@
    negative margin (the scroller's own 12px/14px padding), so it scrolls
    up with the cards instead of hovering over them. At scrollTop 0 it
    still lands on the shared 43px bar line every tab uses (top 32). */
-#eiPanel .ei-cards > .rec-top { margin: -12px -14px 12px; }
-#eiPanel .ei-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+#eiPanel .ei-cards > .rec-top, #discsPanel .ei-cards > .rec-top { margin: -12px -14px 12px; }
+#eiPanel .ei-grid, #discsPanel .ei-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 10px; align-items: start; }
-#eiPanel .ei-card { background: #1c1c1c; border: 1px solid var(--rec-line-soft);
+#eiPanel .ei-card, #discsPanel .ei-card { background: #1c1c1c; border: 1px solid var(--rec-line-soft);
     border-radius: 2px; overflow: hidden; }
-#eiPanel .ei-fam + .ei-fam { border-top: 6px solid #151515; }
+#eiPanel .ei-fam + .ei-fam, #discsPanel .ei-fam + .ei-fam { border-top: 6px solid #151515; }
 /* Disc card head: the disc's whole share, on the head's right edge where
    Record puts its level stepper, in the row-value size and weight. */
-#eiPanel .ei-disc-sum {
+#eiPanel .ei-disc-sum, #discsPanel .ei-disc-sum {
     margin-left: auto; flex-shrink: 0;
     font-size: 11px; font-weight: bold; letter-spacing: 0;
     text-transform: none; font-variant-numeric: tabular-nums;
@@ -190,25 +190,27 @@
    line - so the numbers keep one column down the card. Rows with no
    potential (skills, discs, talents) drop the icon column entirely
    (.is-flat), so their names start right after the gain. */
-#eiPanel .ei-urow {
+#eiPanel .ei-urow, #discsPanel .ei-urow {
     padding: 4px 8px; min-height: 30px; border-bottom: 1px solid #262626; background: var(--rec-row);
     display: grid;
     grid-template-columns: var(--ei-gain-w) var(--ei-icon-w) minmax(0, 1fr);
     column-gap: var(--rec-row-gap); row-gap: 1px; align-items: baseline;
 }
-#eiPanel .ei-urow.is-flat { grid-template-columns: var(--ei-gain-w) minmax(0, 1fr); }
+#eiPanel .ei-urow.is-flat, #discsPanel .ei-urow.is-flat { grid-template-columns: var(--ei-gain-w) minmax(0, 1fr); }
 #eiPanel .ei-urow.is-flat .ei-uname,
-#eiPanel .ei-urow.is-flat .ei-ustat { grid-column: 2; }
+#eiPanel .ei-urow.is-flat .ei-ustat,
+#discsPanel .ei-urow.is-flat .ei-uname,
+#discsPanel .ei-urow.is-flat .ei-ustat { grid-column: 2; }
 /* "Show Coverage" off: the gain has no second line beside it any more,
    so it centres across the whole row instead of riding the name's line. */
-#eiPanel .ei-urow.no-cov .ei-ugain { grid-row: 1 / span 2; align-self: center; }
-#eiPanel .ei-urow:last-child { border-bottom: none; }
-#eiPanel .ei-urow:hover { background: #262626; }
+#eiPanel .ei-urow.no-cov .ei-ugain, #discsPanel .ei-urow.no-cov .ei-ugain { grid-row: 1 / span 2; align-self: center; }
+#eiPanel .ei-urow:last-child, #discsPanel .ei-urow:last-child { border-bottom: none; }
+#eiPanel .ei-urow:hover, #discsPanel .ei-urow:hover { background: #262626; }
 /* Gain (line 1, left) and its coverage (line 2, left) share the column;
    the name and the stat line share the wide one. */
-#eiPanel .ei-ugain { grid-column: 1; text-align: right;
+#eiPanel .ei-ugain, #discsPanel .ei-ugain { grid-column: 1; text-align: right;
     font-size: 11px; font-weight: bold; font-variant-numeric: tabular-nums; }
-#eiPanel .ei-ucov { grid-column: 1; text-align: right;
+#eiPanel .ei-ucov, #discsPanel .ei-ucov { grid-column: 1; text-align: right;
     font-size: 9px; color: var(--rec-fg-3); opacity: 0.55;
     font-variant-numeric: tabular-nums; }
 /* Potential icon slot: centred across both lines and sized to the row's
@@ -225,16 +227,16 @@
     border-radius: 1px; background: #2a2a2a;
 }
 #eiPanel .ei-icon img.is-failed { opacity: 0; }
-#eiPanel .ei-uname { grid-column: 3; min-width: 0; font-size: 11px; color: var(--rec-fg-2);
+#eiPanel .ei-uname, #discsPanel .ei-uname { grid-column: 3; min-width: 0; font-size: 11px; color: var(--rec-fg-2);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#eiPanel .ei-ustat { grid-column: 3; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+#eiPanel .ei-ustat, #discsPanel .ei-ustat { grid-column: 3; min-width: 0; overflow: hidden; text-overflow: ellipsis;
     white-space: nowrap; font-size: 10px; color: var(--rec-fg-3);
     /* Support text, not a second row: one dimmer step than the name so
        the eye lands on gain and name. */
     opacity: 0.75; }
-#eiPanel .ei-ustat b { color: var(--rec-fg-2); font-weight: normal; font-variant-numeric: tabular-nums; }
-#eiPanel .ei-unit { font-size: 9px; color: var(--rec-fg-3); }
-#eiPanel .ei-uempty { padding: 14px 10px; text-align: center; font-size: 10px;
+#eiPanel .ei-ustat b, #discsPanel .ei-ustat b { color: var(--rec-fg-2); font-weight: normal; font-variant-numeric: tabular-nums; }
+#eiPanel .ei-unit, #discsPanel .ei-unit { font-size: 9px; color: var(--rec-fg-3); }
+#eiPanel .ei-uempty, #discsPanel .ei-uempty { padding: 14px 10px; text-align: center; font-size: 10px;
     font-style: italic; color: var(--rec-fg-3); }
 /* Sub-header bars are 26px in all three tabs: Record's .rec-sec-head,
    the Emblems table's .ei-th and both of Effect Impact's levels. The
@@ -249,18 +251,107 @@
    shortest-first by eiPackColumns(), so a tall card does not leave a
    hole beside it the way a row-bound grid does. The grid here only lays
    the columns out; the cards themselves live inside .ei-pack-col. */
-#eiPanel .ei-pack {
+#eiPanel .ei-pack, #discsPanel .ei-pack {
     display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 10px; align-items: start;
 }
-#eiPanel .ei-pack-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-#eiPanel .ei-disc-card .rec-col-head { gap: 10px; }
+#eiPanel .ei-pack-col, #discsPanel .ei-pack-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+#eiPanel .ei-disc-card .rec-col-head, #discsPanel .ei-disc-card .rec-col-head { gap: 10px; }
+
+/* ─── Discs tab toolbar & badges ──────────────────────────────────────────── */
+#discsPanel .discs-top { flex-wrap: wrap; gap: 8px; }
+#discsPanel .discs-fld {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px;
+    color: var(--rec-fg-3);
+}
+#discsPanel .discs-fld.is-dim { opacity: 0.4; }
+#discsPanel .discs-fld input {
+    width: 42px; height: 22px; padding: 0 5px;
+    background: #222; color: var(--rec-fg);
+    border: 1px solid var(--rec-line); border-radius: 2px;
+    font-family: inherit; font-size: 11px; text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+#discsPanel .discs-summary {
+    margin-left: auto; display: inline-flex; align-items: center; gap: 5px;
+    font-size: 11px; color: var(--rec-fg-2); white-space: nowrap;
+}
+#discsPanel .discs-summary b { color: var(--rec-fg); font-weight: 600; }
+#discsPanel .discs-base-note { color: var(--rec-fg-3); font-size: 10px; }
+#discsPanel .discs-elem-dot {
+    width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
+}
+#discsPanel .discs-eq-chip {
+    background: #1a2d22; color: var(--rec-pos); border-color: #2a4c38;
+}
+#discsPanel .discs-approx-chip {
+    background: #2e2414; color: #d8a64a; border-color: #4d3b1e;
+}
+
+/* ─── Hypothetical unequipped disc simulator card ──────────────────────────── */
+#eiPanel .ei-hypo-card { margin-top: 10px; }
+#eiPanel .ei-hypo-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px 10px;
+}
+#eiPanel .ei-hypo-sel {
+    min-width: 210px;
+    max-width: 300px;
+    padding: 4px 8px;
+    background: var(--bg-2, #1b1f27);
+    color: var(--fg-1, #e8ecf2);
+    border: 1px solid var(--border-1, #2e3440);
+    border-radius: 6px;
+    font-size: 12px;
+}
+#eiPanel .ei-hypo-fld {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    color: var(--fg-2, #9aa4b2);
+}
+#eiPanel .ei-hypo-fld input,
+#eiPanel .ei-hypo-fld select {
+    width: 52px;
+    padding: 3px 5px;
+    background: var(--bg-2, #1b1f27);
+    color: var(--fg-1, #e8ecf2);
+    border: 1px solid var(--border-1, #2e3440);
+    border-radius: 5px;
+    font-size: 12px;
+}
+#eiPanel .ei-hypo-fld select { width: 78px; }
+#eiPanel .ei-hypo-res {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 10px;
+    padding: 8px 12px 10px;
+    border-top: 1px solid var(--border-1, rgba(255,255,255,0.06));
+    font-size: 12px;
+}
+#eiPanel .ei-hypo-total { font-size: 15px; font-weight: 700; }
+#eiPanel .ei-hypo-total.is-pos { color: var(--gain-pos, #5eead4); }
+#eiPanel .ei-hypo-total.is-neg { color: var(--gain-neg, #f87171); }
+#eiPanel .ei-hypo-meta { color: var(--fg-2, #9aa4b2); }
+#eiPanel .ei-hypo-approx {
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: rgba(245, 158, 11, 0.14);
+    color: #fbbf24;
+}
 /* Talent fold (Effect Impact): the talent's header is one more row of
    the card's list, not a section bar - same 30px row, same 11px name
    and right-aligned gain, same second line - so a character's talents
    read like the effects around them. Only the caret (leading) and the
    body's one-level step mark the fold. */
-#eiPanel .ei-talent-head {
+:is(#eiPanel, #discsPanel) .ei-talent-head {
     position: relative;
     width: 100%; margin: 0; padding: 4px 32px 4px 8px;
     text-align: left; font: inherit; color: inherit;
@@ -268,47 +359,47 @@
     border: 0; border-bottom: 1px solid #262626;
     cursor: pointer;
 }
-#eiPanel .ei-talent-head:hover { background: #262626; }
-#eiPanel .ei-talent-head:focus-visible { outline: 2px solid #aaa; outline-offset: -2px; }
-#eiPanel .ei-talent.is-open > .ei-talent-head { background: #232323; }
+:is(#eiPanel, #discsPanel) .ei-talent-head:hover { background: #262626; }
+:is(#eiPanel, #discsPanel) .ei-talent-head:focus-visible { outline: 2px solid #aaa; outline-offset: -2px; }
+:is(#eiPanel, #discsPanel) .ei-talent.is-open > .ei-talent-head { background: #232323; }
 /* Open fold: the header's own percentage steps aside - the rows it
    unfolds carry the per-effect numbers, and the talent's whole share is
    what the closed header summarises. Its coverage goes with it for the
    same reason. Both hidden by visibility, not display, so the columns
    keep their width and the open header stays in line with every row.
    Pure CSS, so the click handler needs no extra bookkeeping. */
-#eiPanel .ei-talent.is-open > .ei-talent-head .ei-ugain,
-#eiPanel .ei-talent.is-open > .ei-talent-head .ei-ucov { visibility: hidden; }
+:is(#eiPanel, #discsPanel) .ei-talent.is-open > .ei-talent-head .ei-ugain,
+:is(#eiPanel, #discsPanel) .ei-talent.is-open > .ei-talent-head .ei-ucov { visibility: hidden; }
 /* Keep the gain column aligned while giving the disclosure its own space. */
-#eiPanel .ei-talent-chev {
+:is(#eiPanel, #discsPanel) .ei-talent-chev {
     position: absolute; right: 7px; top: 50%;
     width: 16px; height: 16px; display: grid; place-items: center;
     color: #888;
     transform: translateY(-50%);
 }
-#eiPanel .ei-talent-chev svg { width: 12px; height: 12px; transition: transform 160ms ease-out; }
-#eiPanel .ei-talent-head:hover .ei-talent-chev,
-#eiPanel .ei-talent-head:focus-visible .ei-talent-chev { color: #ddd; }
-#eiPanel .ei-talent.is-open > .ei-talent-head .ei-talent-chev svg { transform: rotate(90deg); }
+:is(#eiPanel, #discsPanel) .ei-talent-chev svg { width: 12px; height: 12px; transition: transform 160ms ease-out; }
+:is(#eiPanel, #discsPanel) .ei-talent-head:hover .ei-talent-chev,
+:is(#eiPanel, #discsPanel) .ei-talent-head:focus-visible .ei-talent-chev { color: #ddd; }
+:is(#eiPanel, #discsPanel) .ei-talent.is-open > .ei-talent-head .ei-talent-chev svg { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) {
-    #eiPanel .ei-talent-chev svg { transition: none; }
+    :is(#eiPanel, #discsPanel) .ei-talent-chev svg { transition: none; }
 }
-#eiPanel .ei-talent-body { display: none; }
-#eiPanel .ei-talent.is-open .ei-talent-body { display: block; }
+:is(#eiPanel, #discsPanel) .ei-talent-body { display: none; }
+:is(#eiPanel, #discsPanel) .ei-talent.is-open .ei-talent-body { display: block; }
 /* The talent's own rows step in one level under their header. */
-#eiPanel .ei-talent-body .ei-urow { padding-left: 26px; }
-#eiPanel .ei-talent-body .ei-urow:last-child { border-bottom: 1px solid #262626; }
+:is(#eiPanel, #discsPanel) .ei-talent-body .ei-urow { padding-left: 26px; }
+:is(#eiPanel, #discsPanel) .ei-talent-body .ei-urow:last-child { border-bottom: 1px solid #262626; }
 /* A fold body row whose title became its reading is ONE line (the fold's
    header already names the group), so the value keeps the stat line's
    non-bold tabular treatment in the name slot and the row is not padded
    out to the two-line height - a nested list of readings sits tighter
    than the rows above it. */
-#eiPanel .ei-fold-child { min-height: 24px; }
+:is(#eiPanel, #discsPanel) .ei-fold-child { min-height: 24px; }
 /* With coverage on the row grows to two lines (counter under the gain);
    the reading stays on the gain's line instead of being pushed below
    it by the auto-placement cursor. */
-#eiPanel .ei-fold-child .ei-uname { grid-row: 1; }
-#eiPanel .ei-fold-child .ei-uname b { font-weight: normal; font-variant-numeric: tabular-nums; }
+:is(#eiPanel, #discsPanel) .ei-fold-child .ei-uname { grid-row: 1; }
+:is(#eiPanel, #discsPanel) .ei-fold-child .ei-uname b { font-weight: normal; font-variant-numeric: tabular-nums; }
 
 /* ── Emblems Comparison panel ──
    Same board language as the Record tab: three character columns on
@@ -498,3 +589,13 @@
 .ec-tables.ec-show-colors .ec-table-col tr.ec-tier-80:hover { background: #2a3637; }
 .ec-tables.ec-show-colors .ec-table-col tr.ec-tier-90:hover { background: #2c2c2c; }
 .ec-table-col .ei-td-stat { text-align: center; }
+
+/* Disc comparison: keep cards in aligned rows and make overrides visible. */
+#discsPanel .discs-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: start; }
+#discsPanel input[type=number] { appearance: textfield; -moz-appearance: textfield; }
+#discsPanel input[type=number]::-webkit-inner-spin-button, #discsPanel input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+#discsPanel .discs-card-ctrl { display: inline-flex; align-items: center; gap: 2px; padding: 1px 3px; color: var(--rec-fg-3); font-size: 10px; border: 1px solid var(--rec-line-soft); border-radius: 2px; }
+#discsPanel .discs-card-ctrl.is-overridden { background: #383838; color: #eee; border-color: #777; }
+#discsPanel .discs-card-ctrl input { width: 20px; padding: 0; color: inherit; background: transparent; border: 0; font: inherit; text-align: center; }
+@media (max-width: 1000px) { #discsPanel .discs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 650px) { #discsPanel .discs-grid { grid-template-columns: 1fr; } }

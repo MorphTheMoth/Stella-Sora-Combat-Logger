@@ -19,8 +19,8 @@ Neither fully-coded character ships any datamine table entry, so kits were recon
 |---|---|---|
 | Hotfix decompile | `decompilation/hotfix/<version>/Hotfix.decompiled.cs` (see version table below - default is `1.14/`, the latest) | The kit: skills, perks, buff/AddAttr/param ids, trigger tags, element-mark code. Older folders are historical comparisons; always use the latest. |
 | Il2Cpp dumps | `decompilation/il2cppDumper_out/dump.cs` | Enum values: `AdventureActorElementTriggerType` (Type1=31, Type2=32, `dump.cs:176985`), `characterJobClass` (Vanguard=1 / Balance=2 / Support=3, `dump.cs:175269`). |
-| Datamine language | `Link to StellaSoraData/EN/language/en_US/UIText.json` | Concept names: `LightMark_Trigger_Effect_01` = Lucent (#4028), `_02` = Thunderbolt (#4027). |
-| Datamine history | `Link to StellaSoraData/.git` | The only raw data for unreleased chars (see dates below). |
+| Datamine language | `StellaSoraData/EN/language/en_US/UIText.json` | Concept names: `LightMark_Trigger_Effect_01` = Lucent (#4028), `_02` = Thunderbolt (#4027). |
+| Datamine history | `StellaSoraData/.git` | The only raw data for unreleased chars (see dates below). |
 
 The datamine is auto-updated and strips unreleased content, so anything not in the current tables must be pulled from git history.
 
@@ -148,7 +148,7 @@ User's build rule: main-control `01,02,05,06,07` = Build 1, `03,04,08,09,10` = B
 
 ## Step 7 - datamine git history (dated facts)
 
-All unreleased raw data came from `Link to StellaSoraData/.git`. Dates:
+All unreleased raw data came from `StellaSoraData/.git`. Dates:
 
 - **Char 137 and 157 `unreleased.json` entries** (names `"137 Eleanor"` / `"157 Karin"`, element Ventus / Umbra): added **2026-04-16** (commit `a087da7c`, "temp 1.9"), removed **2026-07-24** (commit `9a498a99`, "sync").
 - **Char 162 `unreleased.json` entry** (name `"162 "` = still `???`, star 0, element "Ventus" - an **artifact** of generic material id 20043, not the real element): present in commit `eff8411c`, dated **2026-06-30** ("fix unrelease").

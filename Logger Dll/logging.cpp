@@ -119,6 +119,7 @@ void OnBattleStart() {
 void OnResetTime() {
     g_CombatStartTimeFP.store(0, std::memory_order_relaxed);
     g_CombatStartWallMs.store(0, std::memory_order_relaxed);
+    ResetInputRecorderState();
     log("[time] combat time reset");
 }
 
@@ -162,6 +163,7 @@ static const CfgKey kCfgKeys[] = {
     { "effects",                        &LogConfig::effects,                        true },
     { "damage",                         &LogConfig::damage,                         true },
     { "skill_casts",                    &LogConfig::skill_casts,                    true },
+    { "inputs",                         &LogConfig::inputs,                         true },
     { "on_hit_attacker_stats",          &LogConfig::on_hit_attacker_stats,          true },
     { "on_hit_defender_stats",          &LogConfig::on_hit_defender_stats,          true },
     { "on_hit_buff_list",               &LogConfig::on_hit_buff_list,               true },
@@ -929,6 +931,15 @@ void BuildHitJson(AdventureActor_o* fromActor, AdventureActor_o* toActor, Nova_C
     }
     if (toActor) {
         j["Defender"] = adventureActorId(toActor);
+        void* monsterInfo = ReadObjectFieldPtr(toActor, "<monsterInfo>k__BackingField");
+        if (monsterInfo) {
+            int32_t off = hybrid::FieldOffsetInObject(monsterInfo, "<epicType>k__BackingField");
+            if (off >= 0) {
+                int32_t rank = 0;
+                __builtin_memcpy(&rank, reinterpret_cast<uint8_t*>(monsterInfo) + off, sizeof(rank));
+                if (rank >= 1 && rank <= 8) j["DefenderEpicType"] = rank;
+            }
+        }
     }
 
     if (hitDamageConfig) {
@@ -1091,6 +1102,96 @@ void BuildSkillCastJson(int32_t skillId) {
     logJson(j);
 }
 
+static std::mutex g_InputStateMutex;
+static bool g_HoldLogged[5] = {};
+static bool g_LastMoving = false;
+
+static const char* ActionKeyName(int32_t actionKey) {
+    switch (actionKey) {
+        case 1: return "A";
+        case 2: return "B";
+        case 3: return "C";
+        case 4: return "D";
+        default: return nullptr;
+    }
+}
+
+static const char* ButtonStateName(uint8_t buttonState) {
+    switch (buttonState) {
+        case 1: return "Press";
+        case 2: return "Click";
+        case 3: return "Hold";
+        case 4: return "Cancel";
+        default: return nullptr;
+    }
+}
+
+void ResetInputRecorderState() {
+    std::lock_guard<std::mutex> lk(g_InputStateMutex);
+    for (bool& h : g_HoldLogged) h = false;
+    g_LastMoving = false;
+}
+
+void BuildButtonInputJson(int32_t actionKey, uint8_t buttonState, bool isSimulative) {
+    const char* keyName = ActionKeyName(actionKey);
+    const char* stateName = ButtonStateName(buttonState);
+    if (!keyName || !stateName) return;
+
+    {
+        std::lock_guard<std::mutex> lk(g_InputStateMutex);
+        if (buttonState == 3) {
+            if (g_HoldLogged[actionKey]) return;
+            g_HoldLogged[actionKey] = true;
+        } else {
+            g_HoldLogged[actionKey] = false;
+        }
+    }
+
+    json j;
+    j["Type"] = "Input";
+    OnCombatEvent();
+    j["Time"] = gameTime();
+    j["Kind"] = "Button";
+    j["Key"] = keyName;
+    j["State"] = stateName;
+    if (isSimulative) j["Sim"] = true;
+    logJson(j);
+}
+
+void BuildAssistInputJson(AdventureActor_o* actor, int32_t actionKey) {
+    if (actionKey != 2 && actionKey != 4) return;
+    const char* keyName = ActionKeyName(actionKey);
+    if (!keyName) return;
+
+    json j;
+    j["Type"] = "Input";
+    OnCombatEvent();
+    j["Time"] = gameTime();
+    j["Kind"] = "Assist";
+    j["Actor"] = adventureActorId(actor);
+    j["Key"] = keyName;
+    logJson(j);
+}
+
+void BuildMoveInputJson(bool moving) {
+    if (!g_JsonLog) return;
+    if (g_CombatStartTimeFP.load(std::memory_order_relaxed) == 0 && !LuaClockOwnsResetLog())
+        return;
+
+    {
+        std::lock_guard<std::mutex> lk(g_InputStateMutex);
+        if (moving == g_LastMoving) return;
+        g_LastMoving = moving;
+    }
+
+    json j;
+    j["Type"] = "Input";
+    j["Time"] = gameTime();
+    j["Kind"] = "Move";
+    j["Moving"] = moving;
+    logJson(j);
+}
+
 // =============================================================================
 //  LUA VM ORIGIN CATALOG
 // =============================================================================
@@ -1122,6 +1223,7 @@ typedef void*       (*FnIl2CppMethodGetParam)(void* method, uint32_t idx);
 typedef void*       (*FnIl2CppClassFromIl2CppType)(void* type);
 typedef void*       (*FnIl2CppArrayNew)(void* arrayClass, il2cpp_array_size_t length);
 typedef void*       (*FnIl2CppArrayClassGet)(void* elementClass, uint32_t rank);
+typedef void        (*FnIl2CppFieldGetValue)(void* obj, void* field, void* outValue);
 
 static FnIl2CppDomainGet              p_domain_get            = nullptr;
 static FnIl2CppDomainGetAssemblies    p_domain_get_assemblies = nullptr;
@@ -1139,6 +1241,7 @@ static FnIl2CppRuntimeClassInit       p_runtime_class_init    = nullptr;
 static FnIl2CppCppClassGetFieldFromName p_class_get_field     = nullptr;
 static FnIl2CppCppClassGetParent      p_class_get_parent      = nullptr;
 static FnIl2CppFieldStaticGetValue    p_field_static_get      = nullptr;
+static FnIl2CppFieldGetValue          p_field_get_value       = nullptr;
 static FnIl2CppObjectGetClass         p_object_get_class      = nullptr;
 static FnIl2CppMethodGetParam         p_method_get_param      = nullptr;
 static FnIl2CppClassFromIl2CppType    p_class_from_type       = nullptr;
@@ -1172,6 +1275,7 @@ static bool EnsureIl2CppExports() {
         req("il2cpp_class_get_field_from_name", (void**)&p_class_get_field)     &&
         req("il2cpp_class_get_parent",        (void**)&p_class_get_parent)      &&
         req("il2cpp_field_static_get_value",  (void**)&p_field_static_get)      &&
+        req("il2cpp_field_get_value",         (void**)&p_field_get_value)       &&
         req("il2cpp_object_get_class",        (void**)&p_object_get_class)      &&
         req("il2cpp_method_get_param",        (void**)&p_method_get_param)      &&
         req("il2cpp_class_from_il2cpp_type",  (void**)&p_class_from_type)       &&
@@ -1179,6 +1283,245 @@ static bool EnsureIl2CppExports() {
         req("il2cpp_array_class_get",         (void**)&p_array_class_get);
     if (!ready) log("[origin] il2cpp exports missing");
     return ready;
+}
+
+// ─── Passive event-bus logger (disc-relevant combat events) ──────────────────
+static void* ReadObjField(void* obj, void* klass, const char* name) {
+    if (!obj || !klass || !p_class_get_field || !p_field_get_value) return nullptr;
+    void* fld = p_class_get_field(klass, name);
+    if (!fld) return nullptr;
+    void* val = nullptr;
+    p_field_get_value(obj, fld, &val);
+    return val;
+}
+
+static int32_t ReadI32Field(void* obj, void* klass, const char* name, int32_t def = 0) {
+    if (!obj || !klass || !p_class_get_field || !p_field_get_value) return def;
+    void* fld = p_class_get_field(klass, name);
+    if (!fld) return def;
+    int32_t val = def;
+    p_field_get_value(obj, fld, &val);
+    return val;
+}
+
+static int64_t ReadI64Field(void* obj, void* klass, const char* name) {
+    if (!obj || !klass || !p_class_get_field || !p_field_get_value) return 0;
+    void* fld = p_class_get_field(klass, name);
+    if (!fld) return 0;
+    int64_t value = 0;
+    p_field_get_value(obj, fld, &value);
+    return value;
+}
+
+static bool ReadBoolField(void* obj, void* klass, const char* name, bool def = false) {
+    if (!obj || !klass || !p_class_get_field || !p_field_get_value) return def;
+    void* fld = p_class_get_field(klass, name);
+    if (!fld) return def;
+    uint8_t val = def ? 1 : 0;
+    p_field_get_value(obj, fld, &val);
+    return val != 0;
+}
+
+static std::atomic<int32_t> g_LastLoggedFateCardCount{-1};
+
+static void MaybeLogFateCardCount(void* moduleCtrl, bool force) {
+    if (!moduleCtrl || !p_object_get_class || !p_class_get_field || !p_field_get_value) return;
+    void* mcKlass = p_object_get_class(moduleCtrl);
+    void* dict = ReadObjField(moduleCtrl, mcKlass, "_fateInfoDic");
+    if (!dict) return;
+    void* dKlass = p_object_get_class(dict);
+    int32_t cnt = ReadI32Field(dict, dKlass, "_count", -1);
+    if (cnt < 0) cnt = ReadI32Field(dict, dKlass, "count", -1);
+    if (cnt < 0) return;
+    int32_t prev = g_LastLoggedFateCardCount.load(std::memory_order_relaxed);
+    if (!force && cnt == prev) return;
+    g_LastLoggedFateCardCount.store(cnt, std::memory_order_relaxed);
+    json j;
+    j["Type"] = "CombatEvent";
+    j["Event"] = "FateCardCount";
+    OnCombatEvent();
+    j["Time"] = gameTime();
+    j["Count"] = cnt;
+    logJson(j);
+}
+
+void LogMinionOwner(AdventureActor_o* minion, AdventureActor_o* owner) {
+    if (!g_JsonLog || !minion || !owner) return;
+    OnCombatEvent();
+    json j;
+    j["Type"] = "CombatEvent";
+    j["Event"] = "MinionOwner";
+    j["Time"] = gameTime();
+    j["Actor"] = adventureActorId(minion);
+    j["Owner"] = adventureActorId(owner);
+    logJson(j);
+}
+
+void LogAdventureEvent(void* moduleCtrl, void* baseEvent) {
+    if (!baseEvent || !g_JsonLog) return;
+    if (!EnsureIl2CppExports()) return;
+    void* klass = p_object_get_class(baseEvent);
+    if (!klass) return;
+    const char* name = p_class_get_name(klass);
+    if (!name) return;
+
+    if (std::strcmp(name, "AdventurePlayerEnterEvent") == 0) {
+        auto* actor = static_cast<AdventureActor_o*>(ReadObjField(baseEvent, klass, "player"));
+        json j;
+        j["Type"] = "CombatEvent";
+        j["Event"] = "ActorEnter";
+        OnCombatEvent();
+        j["Time"] = gameTime();
+        if (actor) j["Actor"] = adventureActorId(actor);
+        logJson(j);
+        MaybeLogFateCardCount(moduleCtrl, false);
+        return;
+    }
+    if (std::strcmp(name, "AdventurePlayerLeaveEvent") == 0) {
+        auto* actor = static_cast<AdventureActor_o*>(ReadObjField(baseEvent, klass, "player"));
+        json j;
+        j["Type"] = "CombatEvent";
+        j["Event"] = "ActorLeave";
+        OnCombatEvent();
+        j["Time"] = gameTime();
+        if (actor) j["Actor"] = adventureActorId(actor);
+        logJson(j);
+        return;
+    }
+    if (std::strcmp(name, "AdventureElementMarkTriggerEvent") == 0) {
+        auto* trig = static_cast<AdventureActor_o*>(ReadObjField(baseEvent, klass, "triggerActor"));
+        auto* mark = static_cast<AdventureActor_o*>(ReadObjField(baseEvent, klass, "markActor"));
+        json j;
+        j["Type"] = "CombatEvent";
+        j["Event"] = "MarkTrigger";
+        OnCombatEvent();
+        j["Time"] = gameTime();
+        if (trig) j["Actor"] = adventureActorId(trig);
+        if (mark) j["Target"] = adventureActorId(mark);
+        j["Element"] = ReadI32Field(baseEvent, klass, "elementType", 0);
+        j["ElementTag"] = ReadI32Field(baseEvent, klass, "elementTag", 0);
+        j["TriggerType"] = ReadI32Field(baseEvent, klass, "markTriggerType", 0);
+        logJson(j);
+        return;
+    }
+    if (std::strcmp(name, "AdventureActorAddShield") == 0) {
+        auto* from = static_cast<AdventureActor_o*>(ReadObjField(baseEvent, klass, "from"));
+        auto* to   = static_cast<AdventureActor_o*>(ReadObjField(baseEvent, klass, "to"));
+        json j;
+        j["Type"] = "CombatEvent";
+        j["Event"] = "ShieldAdd";
+        OnCombatEvent();
+        j["Time"] = gameTime();
+        if (from) j["From"] = adventureActorId(from);
+        if (to)   j["To"]   = adventureActorId(to);
+        j["ShieldId"] = ReadI32Field(baseEvent, klass, "shieldId", 0);
+        logJson(j);
+        return;
+    }
+    if (std::strcmp(name, "AdventureActorHpChangedEvent") == 0) {
+        auto* actor = static_cast<AdventureActor_o*>(ReadObjField(baseEvent, klass, "<sender>k__BackingField"));
+        if (!actor) return;
+        json j;
+        j["Type"] = "CombatEvent";
+        j["Event"] = "HpChanged";
+        OnCombatEvent();
+        j["Time"] = gameTime();
+        j["Actor"] = adventureActorId(actor);
+        j["IsRecovery"] = ReadBoolField(baseEvent, klass, "isCovery");
+        j["CurrentHp"] = (double)ReadI64Field(baseEvent, klass, "currentHp") / FDP_ONE;
+        j["MaxHp"] = (double)ReadI64Field(baseEvent, klass, "maxHp") / FDP_ONE;
+        logJson(j);
+        return;
+    }
+    if (std::strcmp(name, "AdventurActorSpawned") == 0) {
+        auto* actor = static_cast<AdventureActor_o*>(ReadObjField(baseEvent, klass, "actor"));
+        if (!actor) actor = static_cast<AdventureActor_o*>(ReadObjField(baseEvent, klass, "_actor"));
+        if (!actor) actor = static_cast<AdventureActor_o*>(ReadObjField(baseEvent, klass, "<sender>k__BackingField"));
+        json j;
+        j["Type"] = "CombatEvent";
+        j["Event"] = "ActorSpawn";
+        OnCombatEvent();
+        j["Time"] = gameTime();
+        if (actor) j["Actor"] = adventureActorId(actor);
+        logJson(j);
+        return;
+    }
+    if (std::strcmp(name, "AdventureActorProactiveReduceSkillSectionEvent") == 0) {
+        auto* actor = static_cast<AdventureActor_o*>(ReadObjField(baseEvent, klass, "<sender>k__BackingField"));
+        void* info = ReadObjField(baseEvent, klass, "skillEventInfo");
+        if (!actor || !info) return;
+        void* ik = p_object_get_class(info);
+        if (!ik) return;
+        json j;
+        j["Type"] = "CombatEvent";
+        j["Event"] = "SkillSectionReduced";
+        OnCombatEvent();
+        j["Time"] = gameTime();
+        j["Actor"] = adventureActorId(actor);
+        j["SkillId"] = ReadI32Field(info, ik, "skillId", 0);
+        j["SkillSlotType"] = ReadI32Field(info, ik, "skillSlotType", 0);
+        logJson(j);
+        return;
+    }
+    if (std::strcmp(name, "AdventureActorCastSkillEndEvent") == 0) {
+        void* info = ReadObjField(baseEvent, klass, "skillEventInfo");
+        json j;
+        j["Type"] = "CombatEvent";
+        j["Event"] = "SkillEnd";
+        OnCombatEvent();
+        j["Time"] = gameTime();
+        auto* actor = static_cast<AdventureActor_o*>(ReadObjField(baseEvent, klass, "<sender>k__BackingField"));
+        if (actor) j["Actor"] = adventureActorId(actor);
+        if (info) {
+            void* ik = p_object_get_class(info);
+            int32_t sid = ReadI32Field(info, ik, "skillId", 0);
+            if (!sid) sid = ReadI32Field(info, ik, "SkillId", 0);
+            if (sid) j["SkillId"] = sid;
+            j["SkillSlotType"] = ReadI32Field(info, ik, "skillSlotType", 0);
+        }
+        logJson(j);
+        return;
+    }
+    if (std::strcmp(name, "AdventureActorDiedEvent") == 0) {
+        auto* actor = static_cast<AdventureActor_o*>(ReadObjField(baseEvent, klass, "actor"));
+        json j;
+        j["Type"] = "CombatEvent";
+        j["Event"] = "ActorDied";
+        OnCombatEvent();
+        j["Time"] = gameTime();
+        if (actor) j["Actor"] = adventureActorId(actor);
+        logJson(j);
+        return;
+    }
+    if (std::strcmp(name, "MonsterToughnessStateChangeEvent") == 0) {
+        auto* actor  = static_cast<AdventureActor_o*>(ReadObjField(baseEvent, klass, "actor"));
+        auto* source = static_cast<AdventureActor_o*>(ReadObjField(baseEvent, klass, "source"));
+        json j;
+        j["Type"] = "CombatEvent";
+        j["Event"] = "Toughness";
+        OnCombatEvent();
+        j["Time"] = gameTime();
+        if (actor)  j["Actor"]  = adventureActorId(actor);
+        if (source) j["Source"] = adventureActorId(source);
+        j["Broken"] = ReadBoolField(baseEvent, klass, "isToughnessBroken", false);
+        logJson(j);
+        return;
+    }
+    if (std::strcmp(name, "AdventurePerfectDodgeTrigger") == 0) {
+        auto* actor = static_cast<AdventureActor_o*>(ReadObjField(baseEvent, klass, "actor"));
+        json j;
+        j["Type"] = "CombatEvent";
+        j["Event"] = "PerfectDodge";
+        OnCombatEvent();
+        j["Time"] = gameTime();
+        if (actor) j["Actor"] = adventureActorId(actor);
+        logJson(j);
+        return;
+    }
+    if (std::strcmp(name, "ActorRefreshFateCardInfo") == 0) {
+        MaybeLogFateCardCount(moduleCtrl, true);
+        return;
+    }
 }
 
 // Find a class by simple name, validated by a distinctive member so we don't
@@ -1822,6 +2165,7 @@ void LuaClockNotifyRoomEnter() {
     log("[clock] Blitz room entered; pre-fight clock started");
 
     ResetHitSnapshots();
+    ResetInputRecorderState();
     BuildResetJson();
 }
 

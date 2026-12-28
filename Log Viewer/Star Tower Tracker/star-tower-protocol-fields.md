@@ -335,7 +335,7 @@ SyncHP                 = 13
 
 ## Source Files (primary references)
 
-All fields above are traced from these source files in the Nebula server at `Link to Nebula/`:
+All fields above are traced from these source files in the Nebula private server repo:
 
 | File | What it defines |
 |------|----------------|

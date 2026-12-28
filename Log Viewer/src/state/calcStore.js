@@ -91,8 +91,8 @@ export async function restoreSharedRecordEdits(snapshot) {
 
 // ─── Tab-scoped field defaults ────────────────────────────────────────────────
 export const DC_TAB_FIELD_DEFAULTS = [
-    { key: 'critRate', tabs: ['effectimpact', 'emblemscomp', 'record'] },
-    { key: 'envAmend', tabs: ['effectimpact', 'emblemscomp', 'record'] },
+    { key: 'critRate', tabs: ['effectimpact', 'emblemscomp', 'discs', 'record'] },
+    { key: 'envAmend', tabs: ['effectimpact', 'emblemscomp', 'discs', 'record'] },
 ];
 
 // ─── Core store state ─────────────────────────────────────────────────────────

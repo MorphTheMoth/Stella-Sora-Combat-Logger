@@ -140,6 +140,10 @@ export const calcClient = {
         return post('COMPUTE_TOTALS', {}, 'totals');
     },
 
+    computePotStepValues(pots, directions) {
+        return post('COMPUTE_POT_STEP_VALUES', { pots, directions }, 'potStepValues');
+    },
+
     computeCharDeltas(opts) {
         return post('COMPUTE_CHAR_DELTAS', opts, 'deltas');
     },
@@ -154,6 +158,14 @@ export const calcClient = {
 
     computeEffectImpact(groupEffectKeys) {
         return post('COMPUTE_EFFECT_IMPACT', { groupEffectKeys }, 'ei');
+    },
+
+    computeHypotheticalDisc(spec) {
+        return post('COMPUTE_HYPOTHETICAL_DISC', spec, 'hypoDisc');
+    },
+
+    computeDiscsTab(opts) {
+        return post('COMPUTE_DISCS_TAB', opts, 'discs');
     },
 
     computeEmblems(baseSel) {

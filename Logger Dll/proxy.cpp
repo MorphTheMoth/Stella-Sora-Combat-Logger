@@ -76,6 +76,7 @@ static std::string g_SnapshotTime;
 void ResetHitSnapshots() {
     g_HaveHitSnapshot = false;
     g_SnapshotTime.clear();
+    ResetInputRecorderState();
 }
 
 // =============================================================================
@@ -682,6 +683,7 @@ static void __fastcall Hook_SetPlayerSummonAttr(AdventureActor_o* self, Adventur
             std::lock_guard<std::mutex> lk(g_MinionLinkMutex);
             g_MinionToPlayer[adventureActorId(self)] = std::move(link);
         }
+        LogMinionOwner(self, player);
     }
 }
 
@@ -700,6 +702,7 @@ static void __fastcall Hook_SetPlayerSummonSnap(AdventureActor_o* self, Adventur
             std::lock_guard<std::mutex> lk(g_MinionLinkMutex);
             g_MinionToPlayer[adventureActorId(self)] = std::move(link);
         }
+        LogMinionOwner(self, player);
     }
 }
 
@@ -1048,6 +1051,27 @@ static void* __fastcall Hook_SpawnSkill(void* self, int32_t skillId, void* metho
     return nullptr;
 }
 
+static void __fastcall Hook_DispatchButtonInput(void* self, int32_t actionKey, uint8_t buttonState, bool isSimulative, void* method) {
+    (void)self; (void)method;
+    if (!g_Cfg.inputs) return;
+    BuildButtonInputJson(actionKey, buttonState, isSimulative);
+}
+
+static void __fastcall Hook_OnCastAssistSkillEvent(void* self, int32_t actionKey, void* method) {
+    (void)method;
+    if (!g_Cfg.inputs) return;
+    BuildAssistInputJson(reinterpret_cast<AdventureActor_o*>(self), actionKey);
+}
+
+static void __fastcall Hook_OnMovementInput(void* self, bool hasInput, void* method) {
+    (void)method;
+    if (!g_Cfg.inputs || !self) return;
+    int32_t offCanInput = hybrid::FieldOffsetInObject(self, "canInput");
+    if (offCanInput >= 0 && *reinterpret_cast<const uint8_t*>(reinterpret_cast<const uint8_t*>(self) + offCanInput) == 0)
+        return;
+    BuildMoveInputJson(hasInput);
+}
+
 // AdventurePlayerController.AddEnergy(int uniqueAttackId, FP energy, AdventureActor actor, int skillId)
 // Mode::Entry - mirrors Hotfix.decompiled.cs:94251-94267 without mutating game state,
 // stashing the post-dedupe, post-cap energy + SkillEnergyInfo pool state for BuildHitJson.
@@ -1386,11 +1410,29 @@ static void HY_SpawnSkill(void* mi, const hybrid::StackObject* s, const int* o, 
     (void)Hook_SpawnSkill(hybrid::Ptr(s, o[0]), hybrid::I32(s, o[1]), mi);
 }
 
+static void HY_DispatchButtonInput(void* mi, const hybrid::StackObject* s, const int* o, void*) {
+    Hook_DispatchButtonInput(hybrid::Ptr(s, o[0]), hybrid::I32(s, o[1]),
+                             hybrid::U8(s, o[2]), hybrid::Bool(s, o[3]), mi);
+}
+
+static void HY_OnCastAssistSkillEvent(void* mi, const hybrid::StackObject* s, const int* o, void*) {
+    Hook_OnCastAssistSkillEvent(hybrid::Ptr(s, o[0]), hybrid::I32(s, o[1]), mi);
+}
+
+static void HY_OnMovementInput(void* mi, const hybrid::StackObject* s, const int* o, void*) {
+    Hook_OnMovementInput(hybrid::Ptr(s, o[0]), hybrid::Bool(s, o[1]), mi);
+}
+
 static void HY_AddEnergy(void* mi, const hybrid::StackObject* s, const int* o, void*) {
     TrueSync_FP_o energy;
     __builtin_memcpy(&energy, &s[o[2]], sizeof(energy));
     Hook_AddEnergy(hybrid::Ptr(s, o[0]), hybrid::I32(s, o[1]), energy,
                    hybrid::Ptr(s, o[3]), hybrid::I32(s, o[4]), mi);
+}
+
+static void HY_DispatchEvent(void* mi, const hybrid::StackObject* s, const int* o, void*) {
+    (void)mi;
+    LogAdventureEvent(hybrid::Ptr(s, o[0]), hybrid::Ptr(s, o[1]));
 }
 
 static const hybrid::TargetDesc g_HybridTargets[] = {
@@ -1401,12 +1443,16 @@ static const hybrid::TargetDesc g_HybridTargets[] = {
     { "AdventureLevelController",    "UpdateLogic",                      2,  hybrid::Mode::Entry, false, HY_UpdateLogic },
     { "ActorEffectManage",           "OnBattleStart",                    2,  hybrid::Mode::Entry, false, HY_BattleStart },
     { "AdventureLevelController",    "SpawnSkill",                       2,  hybrid::Mode::Entry, false, HY_SpawnSkill },
+    { "AdventurePlayerController",   "DispatchButtonInput",              4,  hybrid::Mode::Entry, false, HY_DispatchButtonInput },
+    { "PlayerAdventureActor",        "OnCastAssistSkillEvent",           2,  hybrid::Mode::Entry, false, HY_OnCastAssistSkillEvent },
+    { "PlayerAdventureActor",        "OnMovementInput",                  4,  hybrid::Mode::Entry, false, HY_OnMovementInput },
     { "AdventurePlayerController",   "AddEnergy",                        5,  hybrid::Mode::Entry, false, HY_AddEnergy },
     { "BuffEffectBase",              "OnInit",                           6,  hybrid::Mode::After, false, HY_BuffEffectOnInit },
     { "BuffEntity",                  "BuffExcute",                       3,  hybrid::Mode::After, false, HY_BuffEntityExcute },
     { "BuffEntity",                  "BuffEnd",                          2,  hybrid::Mode::Entry, false, HY_BuffEnd },
     { "CommonHelper",                "CalculateNormalDamage",           22,  hybrid::Mode::After, true,  HY_CalcNormalDamage },
     { "AdventureModuleController",   "ClearData",                        1,  hybrid::Mode::Entry, false, HY_ModuleClearData },
+    { "AdventureModuleController",   "DispatchEvent",                    2,  hybrid::Mode::Entry, false, HY_DispatchEvent },
     { "AdventureModuleHelper",       "EnterScoreBossFloor",              2,  hybrid::Mode::Entry, false, HY_EnterScoreBossFloor },
     { "AdventureActor",              "GetBothAllInfo",                   1,  hybrid::Mode::After, false, HY_GetBothAllInfo },
     { "AreaEffectEntity",            "CopyBattleData",                   2,  hybrid::Mode::After, false, HY_CopyBattleData },

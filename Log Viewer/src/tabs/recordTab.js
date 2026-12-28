@@ -12,6 +12,7 @@
 //   - Batches "Reset all" into a single restamp + worker sync + recalc pass.
 
 import { esc } from '../core/utils.js';
+import { calcClient } from '../worker/calcClient.js';
 import {
     REC_ELEM_TINT, recHeadUrl, recHeadFallbackUrl,
     recPotUrl, recNoteUrl, recDiscUrl, recInitials, recDiscTag,
@@ -127,6 +128,10 @@ const recView = {
     rec: null,
     synthetic: false,
     synSig: '',
+    showPotMinus: false,
+    showPotPlus: false,
+    valueRequest: 0,
+    valueTimer: null,
 };
 
 const recEmblemOrig = new WeakMap();
@@ -690,11 +695,13 @@ function recStepper(row) {
     const changed = row.change !== 0;
     const what = row.kind === 'char' ? `${row.name} level` : row.name;
     const min = recRowMin(row);
-    return `<span class="rec-step${changed ? ' is-changed' : ''}">`
+    const value = dir => row.kind === 'pot' && (dir < 0 ? recView.showPotMinus : recView.showPotPlus)
+        ? `<span class="rec-pot-value" data-pot-value="${dir}" data-pot-id="${row.potId}" title="Change in total calculated damage">…</span>` : '';
+    return value(-1) + `<span class="rec-step${changed ? ' is-changed' : ''}">`
         + `<button type="button" class="rec-step-btn${row.edit <= min ? ' is-limit' : ''}" data-act="dec" data-row="${row.key}" aria-label="Lower ${esc(what)}">−</button>`
         + `<input class="rec-step-val" type="text" inputmode="numeric" spellcheck="false" autocomplete="off" data-row="${row.key}" data-edit="${row.edit}" aria-label="${esc(row.kind === 'char' ? what : what + ' level')}" value="${esc(recShown(row))}">`
         + `<button type="button" class="rec-step-btn${row.edit >= row.max ? ' is-limit' : ''}" data-act="inc" data-row="${row.key}" aria-label="Raise ${esc(what)}">+</button>`
-        + `</span>`;
+        + `</span>` + value(1);
 }
 
 function recRowTitle(row) {
@@ -1191,6 +1198,8 @@ function renderBoard(panel, rec, synthetic) {
     if (synthetic) html.push('<span class="rec-top-note">reconstructed from combat</span>');
     html.push('<span class="rec-top-actions" style="margin-left:auto">');
     html.push(`<span class="rec-top-count"><strong>${potLevelSum}</strong> potentials</span>`);
+    html.push(`<button type="button" class="rec-btn${recView.showPotMinus ? ' is-on' : ''}" data-act="pot-value-minus" aria-pressed="${recView.showPotMinus}" title="Show total damage change from removing one potential level">−1 value</button>`);
+    html.push(`<button type="button" class="rec-btn${recView.showPotPlus ? ' is-on' : ''}" data-act="pot-value-plus" aria-pressed="${recView.showPotPlus}" title="Show total damage change from adding one potential level">+1 value</button>`);
     html.push('<button type="button" class="rec-btn" data-act="builder" title="Open this build in the Nebula Record Builder">Record builder</button>');
     html.push('</span><span class="rec-top-actions">');
     html.push(`<button type="button" class="rec-btn rec-btn-danger${edited ? '' : ' is-empty'}" data-act="resetall"${edited ? '' : ' disabled'}>Reset all</button>`);
@@ -1210,6 +1219,7 @@ function renderBoard(panel, rec, synthetic) {
     html.push('</div>');
 
     panel.innerHTML = html.join('');
+    recUpdatePotValues(panel);
 }
 
 function captureFocus(panel) {
@@ -1276,12 +1286,48 @@ export function renderRecordTab() {
     restoreFocus(panel, focus, scrollTop);
 }
 
+function recUpdatePotValues(panel) {
+    const request = ++recView.valueRequest;
+    clearTimeout(recView.valueTimer);
+    const directions = [recView.showPotMinus ? -1 : 0, recView.showPotPlus ? 1 : 0].filter(Boolean);
+    if (!directions.length || !recView.rec) return;
+    const pots = (recView.rec.chars || []).flatMap(ch => recPotRows(ch))
+        .filter(row => row.editable !== false)
+        .map(row => ({ id: row.potId, level: row.edit, max: row.max }));
+    panel.querySelectorAll('.rec-pot-value').forEach(el => { el.textContent = '…'; el.style.color = ''; });
+    recView.valueTimer = setTimeout(() => calcClient.computePotStepValues(pots, directions).then(values => {
+        if (!values || request !== recView.valueRequest) return;
+        const ranks = new Map();
+        for (const dir of directions) {
+            const magnitudes = [...new Set(Object.values(values)
+                .map(value => value[dir])
+                .filter(Number.isFinite)
+                .map(n => Math.abs(Number(n.toFixed(2)))))].sort((a, b) => b - a);
+            ranks.set(String(dir), magnitudes);
+        }
+        panel.querySelectorAll('.rec-pot-value').forEach(el => {
+            const n = values[el.dataset.potId]?.[el.dataset.potValue];
+            el.textContent = Number.isFinite(n) ? `${n >= 0 ? '+' : ''}${n.toFixed(2)}%` : '—';
+            if (!Number.isFinite(n)) return;
+            const magnitudes = ranks.get(el.dataset.potValue);
+            const rank = magnitudes.indexOf(Math.abs(Number(n.toFixed(2))));
+            const shade = Math.round(255 - 125 * rank / Math.max(magnitudes.length - 1, 1));
+            el.style.color = `rgb(${shade}, ${shade}, ${shade})`;
+        });
+    }).catch(err => {
+        if (request !== recView.valueRequest) return;
+        console.error('[record] potential values:', err);
+        panel.querySelectorAll('.rec-pot-value').forEach(el => { el.textContent = '—'; });
+    }), 100);
+}
+
 export function refreshRecordTab() {
     const panel = document.getElementById('recordPanel');
     if (!panel || !panel.classList.contains('visible')) return;
     const curRec = getOriginRecord();
     if (curRec && recView.rec === curRec && panel.querySelector('.rec-board')) {
         recPatchAll(panel);
+        recUpdatePotValues(panel);
         return;
     }
     if (!curRec && recView.synthetic && recView.rec && panel.querySelector('.rec-board')) {
@@ -1289,6 +1335,7 @@ export function refreshRecordTab() {
         const freshSyn = dcSyntheticRecord(ctx, getCollectedEffects(), getFilteredHits());
         if (freshSyn && synRecordSig(freshSyn) === recView.synSig) {
             recPatchAll(panel);
+            recUpdatePotValues(panel);
             return;
         }
     }
@@ -1300,6 +1347,8 @@ export function resetRecordTab() {
     recView.rec = null;
     recView.synthetic = false;
     recView.synSig = '';
+    recView.valueRequest++;
+    clearTimeout(recView.valueTimer);
 }
 
 // ─── Interaction ──────────────────────────────────────────────────────────────
@@ -1525,7 +1574,7 @@ function bindRecordPanel(panel) {
     panel.addEventListener('click', e => {
         const btn = e.target.closest('[data-act]');
         if (!btn) {
-            if (e.target.closest('.rec-step, .rec-step-val, .rec-row-reset')) return;
+            if (e.target.closest('.rec-step, .rec-step-val, .rec-row-reset, .rec-pot-value')) return;
             const holder = e.target.closest('.rec-row[data-row]');
             if (!holder) return;
             const row = recFindRow(holder.dataset.row);
@@ -1543,6 +1592,10 @@ function bindRecordPanel(panel) {
             if (row) recResetRow(row);
         } else if (act === 'embreset') {
             recResetEmblem(recView.rec || getOriginRecord(), btn.dataset.embChar, btn.dataset.embSlot);
+        } else if (act === 'pot-value-minus' || act === 'pot-value-plus') {
+            const key = act === 'pot-value-minus' ? 'showPotMinus' : 'showPotPlus';
+            recView[key] = !recView[key];
+            renderRecordTab();
         } else if (act === 'builder') {
             recOpenBuilder();
         } else if (act === 'resetall') {

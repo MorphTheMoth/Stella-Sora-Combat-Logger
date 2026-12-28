@@ -6,7 +6,7 @@
 #
 # Defaults (via repo-root symlinks):
 #   GameAssembly.dll  : decompilation/current/GameAssembly.dll
-#   Hotfix.dll        : Link to YostarGames/StellaSora_EN/Persistent_Store/Scripts/Hotfix.dll
+#   Hotfix.dll        : /home/morph/.steam/debian-installation/steamapps/common/Stella Sora/Persistent_Store/Scripts/Hotfix.dll
 #   DummyDll          : decompilation/il2cppDumper_out/DummyDll  (ILSpy reference stubs)
 #
 # On a NEW game build (GameAssembly.dll changed) the Obfuz opcode table is
@@ -22,7 +22,7 @@ REPO_ROOT="$(cd "$HERE/../../.." && pwd)"
 ILSPYCMD="${ILSPYCMD:-$HOME/.dotnet/tools/ilspycmd}"
 
 GA_DEFAULT="$REPO_ROOT/decompilation/current/GameAssembly.dll"
-HF_DEFAULT="$REPO_ROOT/Link to YostarGames/StellaSora_EN/Persistent_Store/Scripts/Hotfix.dll"
+HF_DEFAULT="/home/morph/.steam/debian-installation/steamapps/common/Stella Sora/Persistent_Store/Scripts/Hotfix.dll"
 DD_DEFAULT="$REPO_ROOT/decompilation/il2cppDumper_out/DummyDll"
 
 GA="$GA_DEFAULT"

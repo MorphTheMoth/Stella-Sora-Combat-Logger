@@ -6,7 +6,7 @@
    corners are local to the panel. */
 /* Palette shared by the tabular tabs (Record, Emblems): one set of
    greys, hairlines and corner radii so the tabs read as one app. */
-#recordPanel, #ecPanel, #eiPanel {
+#recordPanel, #ecPanel, #eiPanel, #discsPanel {
     --rec-head: #1f1f1f;
     --rec-row: #202020;
     --rec-line: #333333;
@@ -205,7 +205,8 @@
 }
 /* Potentials carry the page's main interaction - give them more air
    than the fixed four skill rows. */
-.rec-sec-pots .rec-row { min-height: 36px; padding: 6px 8px; }
+.rec-sec-pots .rec-row { min-height: 36px; padding: 6px 8px; gap: 3px; }
+.rec-sec-pots .rec-art-wrap { margin-right: 4px; }
 .rec-sec-body .rec-row:last-child { border-bottom: none; }
 .rec-row.is-changed {
     background: var(--rec-edit-bg);
@@ -257,6 +258,13 @@
     flex: 1; min-width: 0; font-size: 11px; color: var(--rec-fg-2);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+.rec-sec-pots .rec-row-name {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+    white-space: normal; overflow-wrap: anywhere; line-height: 12px; max-height: 24px;
+}
+.rec-sec-pots .rec-step-btn { width: 16px; }
+.rec-sec-pots .rec-step-val { width: 34px; }
+.rec-sec-pots .rec-row-reset { width: 12px; }
 .rec-row.is-changed .rec-row-name { color: var(--rec-fg); }
 .rec-row-reset {
     flex-shrink: 0; width: var(--rec-row-reset); height: var(--rec-row-reset);
@@ -504,3 +512,5 @@
 @media (prefers-reduced-motion: reduce) {
     .rec-btn, .rec-step-btn, .rec-row-reset, .rec-step-val { transition: none; }
 }
+
+.rec-pot-value { display: inline-block; flex-shrink: 0; min-width: 4.5em; text-align: center; font-size: 9px; color: var(--rec-fg-3); font-variant-numeric: tabular-nums; }

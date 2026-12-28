@@ -10,6 +10,7 @@ import {
     resolveRecordDiscName,
     applyLogValueSnapshot,
     clearLogValueSnapshot,
+    discSimRawTables,
 } from '../data/tables.js';
 import {
     getOriginRecord,
@@ -24,6 +25,9 @@ import {
     createCalcState,
     resetCalcState,
     applyCalcStateSnapshot,
+    serializeCalcState,
+    bumpStateVersion,
+    bumpLevelState,
     invalidateRecordSig,
 } from '../engine/state.js';
 import { dcEnsureHitLevels, dcRebuildDiscLevels, dcDiscLevelInfo, dcRefreshDiscOverrides } from '../engine/levelTables.js';
@@ -40,6 +44,7 @@ import {
 import { createEiComputeSession } from '../engine/effectImpact.js';
 import { ecComputeBase, ecRefreshPinnedBase, ecComputeAllTables } from '../engine/emblems.js';
 import { computeCritDist } from '../engine/critDist.js';
+import { computeHypotheticalDiscGain, computeAllDiscsComparison } from '../engine/discSimulator.js';
 import { applySharedRecord } from '../engine/recordShare.js';
 import { createBuffPresenceSession } from '../engine/analyticsBuffs.js';
 
@@ -538,6 +543,37 @@ function handleMessage(type, payload) {
             return computeTotalsPass(ctx, filteredHits, hitCache, parseTimeToMs);
         }
 
+        case 'COMPUTE_POT_STEP_VALUES': {
+            const sim = createCalcState();
+            sim.originRecord = ctx.originRecord;
+            sim.effectPot = new Map(ctx.effectPot);
+            sim.skillScaled = new Map(ctx.skillScaled);
+            applyCalcStateSnapshot(sim, serializeCalcState(ctx));
+            if (ctx.effectsDisabled.potCeil) sim.effectsDisabled.potCeil = ctx.effectsDisabled.potCeil;
+            const cache = createHitCalcCache();
+            const before = computeTotalsPass(sim, filteredHits, cache, parseTimeToMs).totalCalc;
+            const values = {};
+            for (const { id, level, max } of payload.pots || []) {
+                values[id] = {};
+                for (const dir of payload.directions || []) {
+                    if (level + dir < 0 || level + dir > max) continue;
+                    const st = sim.potLevels.get(Number(id));
+                    if (!st) continue;
+                    const original = st.change || 0;
+                    st.change = original + dir;
+                    bumpStateVersion(sim);
+                    bumpLevelState(sim);
+                    const after = computeTotalsPass(sim, filteredHits, cache, parseTimeToMs).totalCalc;
+                    values[id][dir] = before > 0 ? (after / before - 1) * 100 : null;
+                    const restored = sim.potLevels.get(Number(id));
+                    if (restored) restored.change = original;
+                    bumpStateVersion(sim);
+                    bumpLevelState(sim);
+                }
+            }
+            return values;
+        }
+
         case 'COMPUTE_CHAR_DELTAS': {
             const collectedEffects = getCollectedEffects();
             const opts = {
@@ -684,6 +720,44 @@ function computeGainsForCtx(uploadCtx, hits) {
             const collectedEffects = getCollectedEffects();
             const groupEffectKeysMap = deserializeKeyMap(payload.groupEffectKeys);
             return eiSession.computeAll(ctx, filteredHits, hitCache, sharedBase, collectedEffects, groupEffectKeysMap);
+        }
+
+        case 'COMPUTE_HYPOTHETICAL_DISC': {
+            if (!filteredHits.length) return null;
+            const tables = {
+                characterDes: discSimRawTables.get('characterDes') || {},
+                scriptParameter: discSimRawTables.get('scriptParameter') || {},
+                scriptParameterValue: discSimRawTables.get('scriptParameterValue') || {},
+                disc: discSimRawTables.get('disc') || {},
+                mainSkill: discSimRawTables.get('mainSkill') || {},
+                secondarySkill: discSimRawTables.get('secondarySkill') || {},
+                effect: discSimRawTables.get('effect') || {},
+                effectValue: discSimRawTables.get('effectValue') || {},
+                buff: discSimRawTables.get('buff') || {},
+                buffValue: discSimRawTables.get('buffValue') || {},
+                onceAttr: discSimRawTables.get('onceAttr') || {},
+                onceAttrValue: discSimRawTables.get('onceAttrValue') || {},
+            };
+            return computeHypotheticalDiscGain(filteredHits, allEvents, getOriginRecord(), payload || {}, ctx, tables);
+        }
+
+        case 'COMPUTE_DISCS_TAB': {
+            if (!filteredHits.length) return null;
+            const tables = {
+                characterDes: discSimRawTables.get('characterDes') || {},
+                scriptParameter: discSimRawTables.get('scriptParameter') || {},
+                scriptParameterValue: discSimRawTables.get('scriptParameterValue') || {},
+                disc: discSimRawTables.get('disc') || {},
+                mainSkill: discSimRawTables.get('mainSkill') || {},
+                secondarySkill: discSimRawTables.get('secondarySkill') || {},
+                effect: discSimRawTables.get('effect') || {},
+                effectValue: discSimRawTables.get('effectValue') || {},
+                buff: discSimRawTables.get('buff') || {},
+                buffValue: discSimRawTables.get('buffValue') || {},
+                onceAttr: discSimRawTables.get('onceAttr') || {},
+                onceAttrValue: discSimRawTables.get('onceAttrValue') || {},
+            };
+            return computeAllDiscsComparison(filteredHits, allEvents, getOriginRecord(), payload || {}, ctx, tables, getCollectedEffects());
         }
 
         case 'COMPUTE_EMBLEMS': {
