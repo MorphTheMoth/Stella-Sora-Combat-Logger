@@ -12,6 +12,7 @@ import {
     DiscRuntime,
     VirtualActor,
     HotfixEnum,
+    CommonHelper,
     ELEMENT_NAME_TO_ENUM,
     CLASS_NAME_TO_ENUM,
 } from './discScriptRuntime.js';
@@ -78,7 +79,7 @@ export function buildHypotheticalDiscStaticEffects(discId, { level = 90, copies 
     const ladder = dcDiscLadder(did);
     if (ladder && ladder.length) {
         const pick = discLadderRowAtLevel(ladder, level);
-        const addStat = (attrType, subType, value, label, isRecord = true) => {
+        const addStat = (attrType, subType, value, label, isRecord = true, isPercentStat = false) => {
             if (attrType == null || !Number.isFinite(value) || !value) return;
             idx++;
             rows.push({
@@ -92,6 +93,7 @@ export function buildHypotheticalDiscStaticEffects(discId, { level = 90, copies 
                 source: 'Discs',
                 effectType: 12,
                 isRecord,
+                isPercentStat,
                 count: 1,
                 isHypotheticalDisc: true,
             });
@@ -113,21 +115,21 @@ export function buildHypotheticalDiscStaticEffects(discId, { level = 90, copies 
             }
             if (!val) continue;
             statNum++;
-            addStat(attrType, 1, val, `Stat ${statNum}`, true);
+            addStat(attrType, 1, val, `Stat ${statNum}`, true, !flatKeys.has(sKey));
         }
         const composite = dcDiscCompositeStat(pick.compositeEffectId);
         if (composite && Number.isFinite(composite.value) && composite.value) {
-            rows.push({ ...composite, configId: 982000000 + (++idx), name: `${discName} : Stat ${++statNum}`, shortName: `Stat ${statNum}`, source: 'Discs', count: 1, isHypotheticalDisc: true });
+            rows.push({ ...composite, configId: 982000000 + (++idx), name: `${discName} : Stat ${++statNum}`, shortName: `Stat ${statNum}`, source: 'Discs', count: 1, isPercentStat: true, isHypotheticalDisc: true });
         }
         if (!hadAtk && starAtk) {
             statNum++;
-            addStat(1, 1, starAtk, `Stat ${statNum}`, true);
+            addStat(1, 1, starAtk, `Stat ${statNum}`, true, false);
         }
     }
 
     // 2. Support slot bonus notes (when placed in support slot)
     if (slot === 'support') {
-        const grants = discBonusNotesFor(did);
+        const grants = discBonusNotesFor(did, level);
         for (const n of grants) {
             const effId = subNoteEffectIdByNote.get(n.noteId);
             const per = effId != null ? effectValueTable.get(effId + 10) : null;
@@ -144,6 +146,7 @@ export function buildHypotheticalDiscStaticEffects(discId, { level = 90, copies 
                     source: 'Discs',
                     effectType: 12,
                     isRecord: false,
+                    isPercentStat: true,
                     count: 1,
                     isHypotheticalDisc: true,
                 });
@@ -154,9 +157,23 @@ export function buildHypotheticalDiscStaticEffects(discId, { level = 90, copies 
 }
 
 // ─── Layer 1: Table-driven Effect.json / EffectValue.json runner ──────────────
+function parseBuffTagParam(param) {
+    if (param == null || param === '') return 0;
+    const n = Number(param);
+    if (Number.isFinite(n) && n !== 0 && String(param).trim() === String(n)) return n;
+    return CommonHelper.StringToHash(String(param));
+}
+
+function parseConditionIntList(param) {
+    if (param == null || param === '') return [];
+    if (Array.isArray(param)) return param.map(Number).filter(Number.isFinite);
+    return String(param).split(',').map(s => Number(s.trim())).filter(Number.isFinite);
+}
+
 function checkCondition(cond, param, actor, ctx) {
     const c = Number(cond) || 1;
     if (c === 1 || c === 0) return true; // DEFAULT / NONE
+    const rawParam = param;
     const p = Number(param) || 0;
     switch (c) {
         case 2: // HEALTHUP (hp% >= p)
@@ -165,8 +182,8 @@ function checkCondition(cond, param, actor, ctx) {
             return (actor?._hpPct ?? 100) <= p;
         case 4: // CARRYBUFFID
             return !!actor?.buffComponent?.CheckBuffByBuffID(p);
-        case 6: // CARRYBUFFIDENTIFYING / TAG
-            return !!actor?.buffComponent?.CheckBuffByBuffTag(p);
+        case 6: // CARRYBUFFIDENTIFYING / TAG (string tags are hashed)
+            return !!actor?.buffComponent?.CheckBuffByBuffTag(parseBuffTagParam(rawParam));
         case 7: // SKILLSLOTTYPE
             return (ctx.skillSlotType || 0) === p;
         case 8: // HITELEMENTTYPE
@@ -177,8 +194,14 @@ function checkCondition(cond, param, actor, ctx) {
             return (ctx.buffId || 0) === p;
         case 18: // HAVE_SHIELD
             return !!actor?.actorShield?.HasShield();
-        case 28: // CERTAIN_MONSTER_EPICTYPE
-            return (ctx.target?.monsterInfo?.epicType || HotfixEnum.monsterEpicType.LORD) === p;
+        case 28: { // CERTAIN_MONSTER_EPICTYPE (comma-separated list)
+            const list = parseConditionIntList(rawParam);
+            if (!list.length) return false;
+            const epic = ctx.target?.monsterInfo?.epicType ?? HotfixEnum.monsterEpicType.LORD;
+            return list.includes(Number(epic));
+        }
+        case 29: // TIME_INTERVAL (handled by trigger-19 scheduler)
+            return true;
         case 30: // CHARACTER_JOBCLASS
             return (actor?.actorInfo?.jobClass || 0) === p;
         case 41: // SELF_BE_MIANCONTROL
@@ -190,28 +213,71 @@ function checkCondition(cond, param, actor, ctx) {
         case 44: // CERTAIN_MARK_ELMENT_TYPE
             return (ctx.markElement || 0) === p;
         case 49: // DAMAGE_NOT_NORMAL
-            return (ctx.damageType || 0) !== HotfixEnum.damageType.NORMAL;
-        case 50: // WEAKELEMENTTYPE (assume boss weak to team element if matching)
+            return ctx.damageType != null && Number(ctx.damageType) !== HotfixEnum.damageType.NORMAL;
+        case 50: // WEAKELEMENTTYPE — target weakness isn't logged; assume weak and flag approximation.
+            ctx.rt?._noteApprox?.('Weakness assumed');
             return true;
         case 54: // CERTAIN_DAMAGETYPE
             return (ctx.damageType || 0) === p;
         case 55: // ASSISTANT_IN_BATTLE
             return ctx.rt.players.some(a => a.isAssist && a.isResident);
         default:
+            ctx.rt?._noteApprox?.(`Unsupported condition ${c}`);
             return true;
     }
 }
 
-function resolveEffectTargets(ef, triggerActor, rt, hitTarget) {
+function playerSummons(rt) {
+    return rt.monsters.filter(a => a._isPlayerSummon && !a._dead);
+}
+
+function resolveEffectTargets(ef, triggerActor, rt, hitTarget, condCtx = null) {
     const t = Number(ef.Target1) || 1;
     let cands = [];
     if (t === 1) cands = triggerActor ? [triggerActor] : [];
     else if (t === 2) cands = hitTarget ? [hitTarget] : [];
-    else if (t === 3 || t === 6) cands = rt.players.slice();
-    else if (t === 4) cands = rt.monsters.slice();
-    else cands = triggerActor ? [triggerActor] : rt.players.slice();
-
-    return cands.filter(a => checkCondition(ef.TargetCondition1, ef.TargetParam1, a, { rt, target: hitTarget }));
+    else if (t === 3) cands = rt.players.slice();
+    else if (t === 4) cands = rt.players.filter(a => a !== triggerActor);
+    else if (t === 5) cands = rt.monsters.filter(a => !a._dead && !a._isPlayerSummon);
+    else if (t === 6) cands = rt.mainActor ? [rt.mainActor] : [];
+    else if (t === 7) cands = rt.players.filter(a => a.isAssist);
+    else if (t === 8) cands = playerSummons(rt);
+    else if (t === 9) cands = [...rt.players, ...playerSummons(rt)];
+    else if (t === 10) {
+        cands = triggerActor ? [triggerActor] : [];
+        if (triggerActor) {
+            for (const s of rt.monsters) {
+                if (!s._dead && s._isPlayerSummon && s._summoner === triggerActor) cands.push(s);
+            }
+        }
+    } else if (t === 11) { // FRIEND_FACTION
+        cands = [...rt.players, ...playerSummons(rt)];
+    } else if (t === 12) { // FRIEND_AND_ENEMY_FACTION
+        cands = [...rt.players, ...rt.monsters.filter(a => !a._dead)];
+    } else if (t === 13) { // FROM_ACTOR_SUMMONED
+        cands = triggerActor ? playerSummons(rt).filter(s => s._summoner === triggerActor) : [];
+    } else if (t === 14) { // TEAMMATE_SUMMONED
+        cands = playerSummons(rt).filter(s => s._summoner !== triggerActor);
+    } else if (t === 15) { // ENEMY_SUMMONED
+        cands = rt.monsters.filter(a => !a._dead && !a._isPlayerSummon && a._isEnemySummon);
+    } else if (t === 16) { // FRIEND_AND_ENEMY_SUMMONED
+        cands = [...playerSummons(rt), ...rt.monsters.filter(a => !a._dead && !a._isPlayerSummon && a._isEnemySummon)];
+    } else if (t === 17) { // TEAMMATE_AND_SUMMONED
+        cands = [
+            ...rt.players.filter(a => a !== triggerActor),
+            ...playerSummons(rt).filter(s => s._summoner !== triggerActor),
+        ];
+    } else {
+        rt._noteApprox?.(`Unknown target type ${t}`);
+        cands = triggerActor ? [triggerActor] : [];
+    }
+    const seen = new Set();
+    return cands.filter(a => {
+        if (!a || seen.has(a)) return false;
+        seen.add(a);
+        const ctx = { ...(condCtx || {}), rt, target: hitTarget };
+        return checkCondition(ef.TargetCondition1, ef.TargetParam1, a, ctx);
+    });
 }
 
 function collectTableEffectIds(discId, copies, h1, h2, tables) {
@@ -242,12 +308,19 @@ class TableEffectRunner {
         this.discName = discName;
         this.entries = [];
         this.passiveActorEffects = new Map(); // actorKey -> Array<ef>
+        this._inShieldTrigger = false;
         for (const eid of effectIds) {
             const ef = rt.tables.effect?.[String(eid)];
             const ev = rt.tables.effectValue?.[String(eid)];
-            if (!ef || !ev) continue;
+            if (!ef || !ev) {
+                if (ef || ev) rt._noteApprox(`Missing effect data ${eid}`);
+                continue;
+            }
             const cdSec = Number(ev.CD) > 0 ? Number(ev.CD) / 10000 : 0;
-            this.entries.push({ eid, ef, ev, cdSec, lastTriggerAt: -1e9 });
+            const trig = Number(ef.Trigger) || 0;
+            const intervalSec = trig === 19 ? Math.max(0, Number(ef.TriggerParam1) || Number(ef.TriggerCondition1Param1) || 0) : 0;
+            const delayFirst = Number(ef.TriggerParam2) === 1;
+            this.entries.push({ eid, ef, ev, cdSec, lastTriggerAt: -1e9, nextAt: null, intervalSec, delayFirst });
         }
     }
 
@@ -257,8 +330,31 @@ class TableEffectRunner {
             const tr = Number(ent.ef.Trigger) || 0;
             if (tr !== 1 && tr !== 40) continue;
             for (const p of this.rt.players) {
-                if (!this._matchesTrigger(ent, p, { rt: this.rt })) continue;
-                this._execute(ent, p, null, { rt: this.rt });
+                const ctx = { rt: this.rt, passive: true };
+                if (!this._matchesTrigger(ent, p, ctx)) continue;
+                const res = this._execute(ent, p, null, ctx);
+                if (res?.length) {
+                    if (!this.passiveActorEffects.has(p.key)) this.passiveActorEffects.set(p.key, []);
+                    this.passiveActorEffects.get(p.key).push(...res);
+                }
+            }
+        }
+    }
+
+    tick(nowSec) {
+        // Trigger 19 CERTAIN_TIME_INTERVAL: periodic effects (e.g. recurring shields).
+        for (const ent of this.entries) {
+            if ((Number(ent.ef.Trigger) || 0) !== 19) continue;
+            const interval = ent.intervalSec;
+            if (!(interval > 0)) continue;
+            if (ent.nextAt == null) ent.nextAt = ent.delayFirst ? interval : 0;
+            let guard = 0;
+            while (nowSec >= ent.nextAt - 1e-6 && guard++ < 10000) {
+                ent.nextAt += interval;
+                const actor = this.rt.mainActor || this.rt.players[0] || null;
+                const ctx = { rt: this.rt, target: null, interval: true };
+                if (!actor || !this._matchesTrigger(ent, actor, ctx)) continue;
+                this._execute(ent, actor, null, ctx);
             }
         }
     }
@@ -290,7 +386,7 @@ class TableEffectRunner {
 
     _execute(ent, triggerActor, hitTarget, ctx) {
         const et = Number(ent.ev.EffectType) || 0;
-        const targets = resolveEffectTargets(ent.ef, triggerActor, this.rt, hitTarget);
+        const targets = resolveEffectTargets(ent.ef, triggerActor, this.rt, hitTarget, ctx);
         if (et === 6) {
             const bid = Number(ent.ev.EffectTypeParam1) || 0;
             if (bid) {
@@ -298,10 +394,32 @@ class TableEffectRunner {
             }
             return null;
         }
+        if (et === 42) { // ADD_SHIELD
+            const sid = Number(ent.ev.EffectTypeParam1) || ent.eid;
+            for (const t of targets) t.actorShield.AddShield(sid, triggerActor);
+            if (!this._inShieldTrigger) {
+                this._inShieldTrigger = true;
+                try {
+                    for (const t of targets) this.onTrigger(39, t, {});
+                } finally { this._inShieldTrigger = false; }
+            }
+            return null;
+        }
+        if (et === 34) { // SPECIAL_ATTR_FIX — current disc data uses subtype 4 = restore Energy
+            const sub = Number(ent.ev.EffectTypeFirstSubtype) || 0;
+            const val = parseFloat(ent.ev.EffectTypeParam1) || 0;
+            if (sub === 4) {
+                for (const t of targets) t.AddEnergy(val);
+            } else {
+                this.rt._noteApprox(`Special attr subtype ${sub}`);
+            }
+            return null;
+        }
         if (et === 45 || et === 54 || et === 55 || et === 58 || et === 59) {
-            // HITTED_ADDITIONAL_ATTR_FIX: applies to current hit
+            // HITTED_ADDITIONAL_ATTR_FIX: applies only when the triggering actor is a valid target
             const row = effectValueToSimRow(ent.eid, ent.ev, this.discName, 1);
-            return row ? [row] : null;
+            if (!row) return null;
+            return targets.some(t => t === triggerActor) ? [row] : null;
         }
         if (effectTypeHasAttr(et)) {
             const row = effectValueToSimRow(ent.eid, ent.ev, this.discName, 1);
@@ -357,22 +475,29 @@ function effectValueToSimRow(eid, ev, discName, stacks = 1) {
     };
 }
 
-export function onceAttrToSimRows(onceId, count, tables, discName, hitElementType, rt = null) {
+export function onceAttrToSimRows(onceId, count, tables, discName, hitElementType, rt = null, actor = null) {
     const config = tables.onceAttr?.[String(onceId)];
     const type = Number(config?.LevelTypeData ?? config?.levelTypeData) || 0;
-    const skillLevel = type === 6 && rt ? rt._getDiscSkillLevel(rt.discId, config.LevelData) : 0;
-    const valueId = Number(onceId) + skillLevel * 10;
-    const oav = tables.onceAttrValue?.[String(valueId)];
+    // Monster actors resolve level type 0 in C# (GetValueConfigIdByLevelType);
+    // player actors and player summons resolve via the disc skill level.
+    const skillLevel = (!actor || (actor.isMonster && !actor._isPlayerSummon))
+        ? 0
+        : (type === 6 && rt ? rt._getDiscSkillLevel(rt.discId, config.LevelData) : 0);
+    const baseId = Number(onceId);
+    const valueId = baseId + skillLevel * 10;
+    const oav = tables.onceAttrValue?.[String(valueId)]
+        || (skillLevel !== 0 ? tables.onceAttrValue?.[String(baseId)] : null);
     if (!oav) return [];
     const out = [];
     const partLabel = discEffectPartLabel(onceId, `Effect ${onceId}`);
+    const hitElem = Number(hitElementType) || 0;
     for (let s = 1; s <= 3; s++) {
         const at = Number(oav[`AttributeType${s}`]) || 0;
         // OnceAdditionalAttributeValue stores values in 1/10000 units.
         const val = Number(oav[`Value${s}`]) / 10000;
         if (!at || !Number.isFinite(val) || !val) continue;
         const et = Number(oav[`ElementType${s}`]) || 0;
-        if (et && et !== Number(hitElementType)) continue;
+        if (et && et !== hitElem) continue;
         const subType = Number(oav[`ParameterType${s}`]) || 1;
         out.push({
             configId: Number(onceId),
@@ -413,6 +538,7 @@ export function simulateDiscOnLog(allEvents, originRecord, discSpec, tables) {
     const level = Math.max(1, Math.min(90, Number(discSpec.level) || 90));
     const slot = discSpec.slot === 'support' ? 'support' : 'main';
     const fateCardCount = Math.max(0, Number(discSpec.fateCardCount) || 0);
+    const manualFateCards = fateCardCount > 0;
     const discName = resolveRecordDiscName(discId) || discLangNames.get(String(discId)) || `Disc ${discId}`;
 
     const staticEffects = buildHypotheticalDiscStaticEffects(discId, { level, copies, slot });
@@ -453,7 +579,7 @@ export function simulateDiscOnLog(allEvents, originRecord, discSpec, tables) {
         });
         rt.actors.set(key, actor);
         rt.players.push(actor);
-        if (idx === 0) rt.mainActor = actor;
+        if (idx === 0) { actor.isMain = true; rt.mainActor = actor; }
         return actor;
     };
     teamIds.forEach((cid, i) => ensurePlayer(cid, i));
@@ -519,6 +645,7 @@ export function simulateDiscOnLog(allEvents, originRecord, discSpec, tables) {
     let hasHpEvents = false;
     let hasFateCardEvents = false;
     let hasSkillSectionEvents = false;
+    let hasShootCostEvents = false;
     let missingTargetRank = false;
     for (let i = 0; i < allEvents.length; i++) {
         const ev = allEvents[i];
@@ -529,12 +656,38 @@ export function simulateDiscOnLog(allEvents, originRecord, discSpec, tables) {
             if (ev.Event === 'HpChanged') hasHpEvents = true;
             if (ev.Event === 'FateCardCount') hasFateCardEvents = true;
             if (ev.Event === 'SkillSectionReduced') hasSkillSectionEvents = true;
+            if (ev.Event === 'ShootCost') hasShootCostEvents = true;
+        }
+    }
+
+    // Correlate each ActorDied with the last hit on that actor (logs may omit Killer).
+    const killHitEvents = new Set();
+    const deathInfoByEvent = new Map();
+    {
+        const lastHitByDefender = new Map();
+        for (let i = 0; i < allEvents.length; i++) {
+            const ev = allEvents[i];
+            if (ev?.Type === 'Hit' && ev.Defender) {
+                lastHitByDefender.set(String(ev.Defender), ev);
+            } else if (ev?.Type === 'CombatEvent' && ev.Event === 'ActorDied' && ev.Actor) {
+                const lastHit = lastHitByDefender.get(String(ev.Actor)) || null;
+                if (lastHit) killHitEvents.add(lastHit);
+                deathInfoByEvent.set(ev, {
+                    killerKey: ev.Killer || lastHit?.Attacker || null,
+                    lastHit,
+                });
+            }
         }
     }
 
     // Layer 1: Table-driven effects
     const tableEids = collectTableEffectIds(discId, copies, h1, h2, tables);
     const tableRunner = new TableEffectRunner(rt, tableEids, discName);
+    // Trigger 7 GETBUFF (CERTAINBUFFID) fires from every buff-application event.
+    rt._onBuffEvent = (evName, actor, entry, _removeType) => {
+        if (evName !== 'ACTOR_GET_BUFF' || !actor || !entry) return;
+        tableRunner.onTrigger(7, actor, { target: actor, buffId: entry.buffId });
+    };
 
     // Layer 2: Scripted Disc_* class (if present)
     const scriptPath = tables.disc?.[String(discId)]?.SkillScript;
@@ -545,14 +698,17 @@ export function simulateDiscOnLog(allEvents, originRecord, discSpec, tables) {
         try { scriptInst = new ScriptCls(rt); } catch (error) { rt._recordScriptError(error); }
     }
 
-    // Enable both layers at t = 0
-    tableRunner.initPassives();
+    // Enable both layers at t = 0. Scripts register event listeners first so
+    // passive buff effects emitted by tableRunner can reach them.
     if (scriptInst) {
         try { scriptInst.OnEnable(); } catch (error) { rt._recordScriptError(error); }
+        try { scriptInst.OnFirstEnterBattleState({ $type: 'AdventureFirstEnterBattleStateEvent', actor: rt.mainActor }); } catch (error) { rt._recordScriptError(error); }
     }
+    tableRunner.initPassives();
 
     const perHitAttackerEffects = new Map();
     const perHitDefenderEffects = new Map();
+    const attackTargetsByActor = new Map(); // actorKey -> Set<defenderKey> since last skill cast
     let activeHits = 0;
     let totalHits = 0;
     const approxSupportLeaveAt = new Map(); // actorKey -> scheduled leave time on old logs
@@ -561,7 +717,13 @@ export function simulateDiscOnLog(allEvents, originRecord, discSpec, tables) {
         const ev = allEvents[i];
         if (!ev) continue;
         const tSec = parseLogTimeSec(ev.Time);
+        const prevNow = rt.nowSec;
         rt.advanceTo(tSec);
+        tableRunner.tick(rt.nowSec);
+        // Periodic script callback uses real elapsed time since the previous event.
+        if (scriptInst && rt.nowSec > prevNow) {
+            try { scriptInst.OnUpdate(rt.nowSec - prevNow); } catch (error) { rt._recordScriptError(error); }
+        }
 
         // On old logs without ActorEnter/Leave, auto-leave support actors after 3s idle window
         if (!hasEnterLeave && approxSupportLeaveAt.size) {
@@ -627,10 +789,12 @@ export function simulateDiscOnLog(allEvents, originRecord, discSpec, tables) {
                 tableRunner.onTrigger(39, toA, {});
             } else if (ev.Event === 'MinionOwner' && actor) {
                 actor._summoner = getOrCreateActor(ev.Owner);
+                actor._isPlayerSummon = !!actor._summoner?.isPlayer;
             } else if (ev.Event === 'HpChanged' && actor) {
                 const currentHp = Number(ev.CurrentHp);
                 const maxHp = Number(ev.MaxHp);
                 if (Number.isFinite(currentHp) && Number.isFinite(maxHp) && maxHp > 0) {
+                    // Main-control actor is immortal in simulated state; HP% still tracks.
                     actor._hpPct = currentHp / maxHp * 100;
                 }
                 rt.emit('ACTOR_HP_CHANGED', {
@@ -641,10 +805,17 @@ export function simulateDiscOnLog(allEvents, originRecord, discSpec, tables) {
                 const links = minionOwners.get(String(ev.Actor)) || [];
                 const closest = links.reduce((best, link) => !best || Math.abs(link.index - i) < Math.abs(best.index - i) ? link : best, null);
                 if (closest) actor._summoner = getOrCreateActor(closest.owner);
+                actor._isPlayerSummon = !!actor._summoner?.isPlayer;
                 actor._spawned = true;
                 actor._dead = false;
                 rt.emit('ADVENTURE_ACTOR_SPAWN', { $type: 'AdventurActorSpawned', actor, sender: actor });
                 tableRunner.onTrigger(37, actor, {});
+            } else if (ev.Event === 'ShootCost' && actor) {
+                rt.emit('ACTOR_SHOOT_COST', {
+                    $type: 'AdeventrueShootCost',
+                    sender: actor,
+                    cost: Number(ev.Cost) || 0,
+                });
             } else if (ev.Event === 'SkillSectionReduced' && actor) {
                 const sid = Number(ev.SkillId) || 0;
                 rt.emit('ADVENTURE_ACTOR_PROACTIVE_REDUCESKILLSECTION', {
@@ -662,23 +833,38 @@ export function simulateDiscOnLog(allEvents, originRecord, discSpec, tables) {
                 };
                 if (scriptInst) scriptInst._dispatchCastSkillEnd(cEvt);
             } else if (ev.Event === 'ActorDied' && actor) {
+                // Main character is immortal: ignore death state/hooks for the main actor.
+                if (actor.isPlayer && actor.isMain) continue;
                 actor._dead = true;
-                const dEvt = { $type: 'AdventureActorDiedEvent', actor, killer: getOrCreateActor(ev.Killer) };
-                if (scriptInst) try { scriptInst.OnActorDied(dEvt); scriptInst.OnDied(dEvt); } catch (error) { rt._recordScriptError(error); }
-                tableRunner.onTrigger(4, dEvt.killer || rt.mainActor, { target: actor });
+                const dInfo = deathInfoByEvent.get(ev) || null;
+                const killer = getOrCreateActor(ev.Killer || dInfo?.killerKey);
+                const dEvt = { $type: 'AdventureActorDiedEvent', actor, killer };
+                if (scriptInst) {
+                    try { scriptInst.OnActorDied(dEvt); } catch (error) { rt._recordScriptError(error); }
+                    try { scriptInst.OnDied(dEvt); } catch (error) { rt._recordScriptError(error); }
+                    if (killer?.isPlayer && actor?.isMonster) {
+                        try { scriptInst.OnPlayerActorKill(killer, actor, dEvt); } catch (error) { rt._recordScriptError(error); }
+                        if (rt.mainActor && killer === rt.mainActor) {
+                            try { scriptInst.OnMainPlayerActorKill(killer, actor, dEvt); } catch (error) { rt._recordScriptError(error); }
+                        }
+                    }
+                }
+                tableRunner.onTrigger(4, killer || rt.mainActor, { target: actor });
             } else if (ev.Event === 'Toughness' && actor) {
+                const broken = !!ev.Broken;
+                actor.monsterToughnessInfo.isToughnessBroken = broken;
                 if (scriptInst) try {
                     scriptInst.OnToughnessState({
                         $type: 'MonsterToughnessStateChangeEvent',
                         actor,
                         source: getOrCreateActor(ev.Source),
-                        isToughnessBroken: !!ev.Broken,
+                        isToughnessBroken: broken,
                     });
                 } catch (error) { rt._recordScriptError(error); }
             } else if (ev.Event === 'PerfectDodge' && actor) {
                 if (scriptInst) try { scriptInst.OnPerfectDodge({ $type: 'AdventurePerfectDodgeTrigger', actor }); } catch (error) { rt._recordScriptError(error); }
             } else if (ev.Event === 'FateCardCount') {
-                rt.fateCardCount = Number(ev.Count) || 0;
+                if (!manualFateCards) rt.fateCardCount = Number(ev.Count) || 0;
                 rt.emit('ACTOR_REFRESH_FATECARD_INFO', { $type: 'ActorRefreshFateCardInfo' });
             }
             continue;
@@ -687,8 +873,14 @@ export function simulateDiscOnLog(allEvents, originRecord, discSpec, tables) {
         if (ev.Type === 'Skill Cast') {
             const sid = Number(ev.SkillId) || 0;
             const cid = Math.trunc(sid / 100000);
+            // Monster skill IDs are >= 10,000,000 and use a different prefix space;
+            // don't synthesize bogus player actors for them.
+            if (sid >= 10000000 && !charMeta.has(cid)) continue;
+            if (cid > 0 && !charMeta.has(cid) && rt.actors.has(`p:${cid}`) === false && cid > 999) continue;
             const actor = cid > 0 ? getOrCreateActor(`p:${cid}`) : rt.mainActor;
+            if (!actor) continue;
             const slotType = inferSkillSlotType(sid);
+            attackTargetsByActor.delete(actor.key);
             if (!hasEnterLeave && actor?.isAssist) {
                 if (!actor.isResident) {
                     actor.isResident = true;
@@ -729,6 +921,28 @@ export function simulateDiscOnLog(allEvents, originRecord, discSpec, tables) {
                 approxSupportLeaveAt.set(fromActor.key, tSec + 3.0);
             }
 
+            if (fromActor) {
+                if (!attackTargetsByActor.has(fromActor.key)) attackTargetsByActor.set(fromActor.key, new Set());
+                if (toActor) attackTargetsByActor.get(fromActor.key).add(toActor.key);
+                fromActor.attackTarget = toActor;
+            }
+            const hitDamageId = Number(hc.hitDamageId ?? hc.id) || 0;
+            const isCrit = !!(ev.DamageParams?.isCrit ?? ev.IsCrit);
+            const isKill = killHitEvents.has(ev);
+            const onceAttackTargetCount = fromActor ? (attackTargetsByActor.get(fromActor.key)?.size || 1) : 1;
+
+            // 0. OnReceiveAttack (approximated from player->monster hits)
+            if (scriptInst && fromActor?.isPlayer && toActor?.isMonster) {
+                try {
+                    scriptInst.OnReceiveAttack({
+                        $type: 'AdventureActorReceiveAttackEvent',
+                        from: fromActor,
+                        to: toActor,
+                        sender: fromActor,
+                    }, toActor);
+                } catch (error) { rt._recordScriptError(error); }
+            }
+
             // 1. OnBeforeHit (collects per-hit OnceAttrs + Layer 1 HITTED_ADDITIONAL_ATTR_FIX)
             rt._activeHitFromAttrs.length = 0;
             rt._activeHitToAttrs.length = 0;
@@ -739,8 +953,11 @@ export function simulateDiscOnLog(allEvents, originRecord, discSpec, tables) {
                 damageType: dmgType,
                 skillSlotType,
                 elementType: elemType,
-                hitDamageId: Number(hc.id) || 0,
-                isCrit: !!ev.IsCrit,
+                hitDamageId,
+                skillId: Number(hc.skillId) || 0,
+                isCrit,
+                isKill,
+                onceAttackTargetCount,
             };
             if (scriptInst) scriptInst._dispatchBeforeHit(beforeEvt);
             const tableHitOnce = tableRunner.onTrigger(2, fromActor, {
@@ -760,7 +977,7 @@ export function simulateDiscOnLog(allEvents, originRecord, discSpec, tables) {
                     atkRows.push(...snapshotActorBuffEffects(fromActor, tables, discName));
                 }
                 for (const o of rt._activeHitFromAttrs) {
-                    atkRows.push(...onceAttrToSimRows(o.id, o.count, tables, discName, elemType, rt));
+                    atkRows.push(...onceAttrToSimRows(o.id, o.count, tables, discName, elemType, rt, o.actor || fromActor));
                 }
                 if (tableHitOnce?.length) atkRows.push(...tableHitOnce);
 
@@ -769,7 +986,7 @@ export function simulateDiscOnLog(allEvents, originRecord, discSpec, tables) {
                     defRows.push(...snapshotActorBuffEffects(toActor, tables, discName));
                 }
                 for (const o of rt._activeHitToAttrs) {
-                    defRows.push(...onceAttrToSimRows(o.id, o.count, tables, discName, elemType, rt));
+                    defRows.push(...onceAttrToSimRows(o.id, o.count, tables, discName, elemType, rt, o.actor || toActor));
                 }
 
                 if (atkRows.length) perHitAttackerEffects.set(ev, atkRows);
@@ -785,9 +1002,11 @@ export function simulateDiscOnLog(allEvents, originRecord, discSpec, tables) {
                 damageType: dmgType,
                 skillSlotType,
                 elementType: elemType,
-                hitDamageId: Number(hc.id) || 0,
-                isCrit: !!ev.IsCrit,
-                isKill: false,
+                hitDamageId,
+                skillId: Number(hc.skillId) || 0,
+                isCrit,
+                isKill,
+                onceAttackTargetCount,
             };
             if (scriptInst) scriptInst._dispatchReceiveDamage(dmgEvt);
             if (!fromActor?.isPlayer && toActor?.isPlayer) {
@@ -820,11 +1039,15 @@ export function simulateDiscOnLog(allEvents, originRecord, discSpec, tables) {
         if (r === 'OnField' && hasEnterLeave) return false;
         if (r === 'MarkTrigger' && hasMarkEvents) return false;
         if (r === 'HpChange' && hasHpEvents) return false;
-        if (r === 'FateCardCount' && hasFateCardEvents) return false;
+        if (r === 'FateCardCount' && (hasFateCardEvents || manualFateCards)) return false;
+        if (r === 'ShootCost' && hasShootCostEvents) return false;
         if (r === 'Target rank assumed' && !missingTargetRank) return false;
         if (r === 'Skill section changes may be missing' && hasSkillSectionEvents) return false;
         return true;
     });
+    for (const reason of rt.approxReasons) {
+        if (!approxReasons.includes(reason)) approxReasons.push(reason);
+    }
 
     for (const error of rt.scriptErrors) approxReasons.push(`Script error: ${error}`);
 
@@ -842,11 +1065,14 @@ export function simulateDiscOnLog(allEvents, originRecord, discSpec, tables) {
 }
 
 function inferSkillSlotType(skillId) {
-    const rem = skillId % 100000;
+    const id = Math.abs(Number(skillId) || 0);
+    const rem = id % 100000;
     if (rem >= 10000 && rem <= 19999) return HotfixEnum.skillSlotType.NORMAL;
-    if (rem >= 31000 && rem <= 33999) return HotfixEnum.skillSlotType.B;
-    if (rem >= 40000 && rem <= 49999) return HotfixEnum.skillSlotType.D;
-    if (rem >= 20000 && rem <= 29999) return HotfixEnum.skillSlotType.C;
+    if (rem >= 20000 && rem <= 29999) return HotfixEnum.skillSlotType.A; // Dodge
+    if (rem >= 31000 && rem <= 33999) return HotfixEnum.skillSlotType.B; // Skill / Assist Skill
+    if (rem >= 40000 && rem <= 49999) return HotfixEnum.skillSlotType.D; // Ultimate
+    if (rem >= 70000 && rem <= 79999) return HotfixEnum.skillSlotType.C; // Special Skill
+    if (rem >= 30000 && rem <= 39999) return HotfixEnum.skillSlotType.B;
     return HotfixEnum.skillSlotType.B;
 }
 
@@ -899,9 +1125,35 @@ function evalSimOnBaseHits(baseHits, ctx, disabledEffects, extraStatic, perHitAt
     return total;
 }
 
+// Slice the log to the active record/room segment so earlier Origin/Reset
+// segments don't mutate simulated buff state.
+function sliceReplayEvents(allEvents, originRecord, filteredHits) {
+    if (!Array.isArray(allEvents) || !allEvents.length) return allEvents || [];
+    const targetRecId = originRecord && originRecord._recordId != null ? originRecord._recordId : null;
+    let maxOrig = -Infinity;
+    for (const ev of (filteredHits || [])) {
+        if (Number.isFinite(ev?._origIndex)) maxOrig = Math.max(maxOrig, ev._origIndex);
+    }
+    const out = [];
+    let currentRecId = null;
+    for (let i = 0; i < allEvents.length; i++) {
+        const ev = allEvents[i];
+        if (!ev) continue;
+        if (ev.Type === 'Record' || ev.Type === 'Origin') {
+            currentRecId = ev._recordId != null ? ev._recordId : currentRecId;
+        }
+        if (targetRecId != null && currentRecId !== null && currentRecId !== targetRecId) continue;
+        if (Number.isFinite(maxOrig) && Number.isFinite(ev._origIndex) && ev._origIndex > maxOrig) break;
+        if (ev.Type === 'Reset') { out.length = 0; continue; }
+        out.push(ev);
+    }
+    return out;
+}
+
 // ─── Compute hypothetical disc damage gain over filteredHits ──────────────────
 export function computeHypotheticalDiscGain(filteredHits, allEvents, originRecord, discSpec, ctx, tables) {
-    const sim = simulateDiscOnLog(allEvents, originRecord, discSpec, tables);
+    const replayEvents = sliceReplayEvents(allEvents, originRecord, filteredHits);
+    const sim = simulateDiscOnLog(replayEvents, originRecord, discSpec, tables);
     const baseHits = [];
     let baseDmg = 0;
     for (let i = 0; i < filteredHits.length; i++) {
@@ -909,9 +1161,10 @@ export function computeHypotheticalDiscGain(filteredHits, allEvents, originRecor
         if (!isPlayerHit(ev)) continue;
         const res = dcApplyEffectOverrides(ctx, ev, ctx.effectsDisabled);
         if (res._potentialsDisabled) continue;
+        const elemType = Number(ev.HitConfig?.elementType) || 0;
         const f = calcHitFields(ctx, ev, res, ctx.effectsDisabled);
         const d = calcDamage(f, ctx.bonus, ctx.disabled);
-        baseHits.push({ ev, baseA: res.aStats, baseD: res.dStats, elemType: ev.HitConfig?.elementType ?? null, baseDmg: d });
+        baseHits.push({ ev, baseA: res.aStats, baseD: res.dStats, elemType, baseDmg: d });
         baseDmg += d;
     }
 
@@ -959,13 +1212,16 @@ export function discCompositeMatchesDamageShare(stat, attrDamage, attrElementDam
 }
 
 // ─── Batch Discs Tab: strip ALL equipped discs, evaluate every disc of main DPS element ─
-export function computeAllDiscsComparison(filteredHits, allEvents, originRecord, opts, ctx, tables, collectedEffects) {
+export async function computeAllDiscsComparison(filteredHits, allEvents, originRecord, opts, ctx, tables, collectedEffects, job = null) {
     const slot = opts?.slot === 'support' ? 'support' : 'main';
     const level = Math.max(1, Math.min(90, Number(opts?.level) || 90));
     const copies = Math.max(1, Math.min(6, Number(opts?.copies) || 1));
-    const h1 = Math.max(0, Math.min(5, opts?.h1 != null ? Number(opts.h1) : 1));
-    const h2 = Math.max(0, Math.min(5, opts?.h2 != null ? Number(opts.h2) : 1));
+    const rawH1 = Number(opts?.h1);
+    const rawH2 = Number(opts?.h2);
+    const h1 = Math.max(0, Math.min(5, opts?.h1 != null && Number.isFinite(rawH1) ? rawH1 : 1));
+    const h2 = Math.max(0, Math.min(5, opts?.h2 != null && Number.isFinite(rawH2) ? rawH2 : 1));
     const fateCardCount = Math.max(0, Number(opts?.fateCardCount) || 0);
+    const replayEvents = sliceReplayEvents(allEvents, originRecord, filteredHits);
 
     // 1. Identify main damage dealer across filteredHits (using current ctx)
     const charDmg = new Map();
@@ -1002,7 +1258,9 @@ export function computeAllDiscsComparison(filteredHits, allEvents, originRecord,
     const mainDealerElem = meta?.element || '';
     const targetEET = ELEMENT_NAME_TO_ENUM[mainDealerElem] || 0;
 
-    // 2. Strip ALL currently equipped discs via noDiscDisabled
+    // 2. Strip ALL currently equipped discs via noDiscDisabled.
+    // Support-disc bonus notes are already subtracted automatically via dcNoteRowBonus
+    // when their source==='Discs' display rows are disabled; keep Star Tower Notes intact.
     const noDiscDisabled = new Set(ctx.effectsDisabled);
     if (Array.isArray(collectedEffects)) {
         for (let i = 0; i < collectedEffects.length; i++) {
@@ -1021,9 +1279,10 @@ export function computeAllDiscsComparison(filteredHits, allEvents, originRecord,
         if (!isPlayerHit(ev)) continue;
         const res = dcApplyEffectOverrides(ctx, ev, noDiscDisabled);
         if (res._potentialsDisabled) continue;
+        const elemType = Number(ev.HitConfig?.elementType) || 0;
         const f = calcHitFields(ctx, ev, res, noDiscDisabled);
         const d = calcDamage(f, ctx.bonus, ctx.disabled);
-        baseHits.push({ ev, baseA: res.aStats, baseD: res.dStats, elemType: ev.HitConfig?.elementType ?? null, baseDmg: d });
+        baseHits.push({ ev, baseA: res.aStats, baseD: res.dStats, elemType, baseDmg: d });
         noDiscBaseDmg += d;
     }
 
@@ -1047,12 +1306,14 @@ export function computeAllDiscsComparison(filteredHits, allEvents, originRecord,
     for (const hit of baseHits) {
         const attr = typeAttrs[Number(hit.ev.HitConfig?.damageType)];
         if (!attr) continue;
-        const element = Number(hit.ev.HitConfig?.elementType);
+        const element = Number(hit.elemType) || 0;
         attrDamage.set(attr, (attrDamage.get(attr) || 0) + hit.baseDmg);
         const key = `${attr}:${element}`;
         attrElementDamage.set(key, (attrElementDamage.get(key) || 0) + hit.baseDmg);
     }
     const relevantAttrs = new Set([...attrDamage].filter(([, damage]) => damage / noDiscBaseDmg >= 0.3).map(([attr]) => attr));
+    // Element-damage base stats also affect damage even when not a type-damage stat.
+    if (targetEET >= 1 && targetEET <= 6) relevantAttrs.add(16 + targetEET); // WEE..DEE = 17..22
     const candidates = [];
     for (const d of Object.values(tables.disc || {})) {
         if (!d?.Id || d.Available === false || d.Visible === false) continue;
@@ -1061,26 +1322,33 @@ export function computeAllDiscsComparison(filteredHits, allEvents, originRecord,
         const row = discLadderRowAtLevel(ladder, level);
         const comp = dcDiscCompositeStat(row?.compositeEffectId);
         const relevant = discCompositeMatchesDamageShare(comp, attrDamage, attrElementDamage, noDiscBaseDmg) || Object.entries(row?.row || {}).some(([key, val]) => Number(val) && relevantAttrs.has(RECORD_SKEY_TO_ATTR[key]));
-        if (targetEET && Number(d.EET) !== targetEET && !relevant) continue;
+        // EET 7 = element-less neutral discs; valid on any team.
+        if (targetEET && Number(d.EET) !== targetEET && Number(d.EET) !== 7 && !relevant) continue;
         const name = resolveRecordDiscName(id);
         if (!name || name === String(d.Id)) continue;
         const forced = (opts?.eventC6 && eventIds.has(id)) || (opts?.shopC6 && shopIds.has(id));
         const variants = forced ? [6] : opts?.duplicateC6 ? [1, 6] : [copies];
         for (const variant of variants) {
-            const key = `${id}:${opts?.duplicateC6 && !forced ? variant : 'single'}`;
+            const variantTag = forced ? 'c6' : (opts?.duplicateC6 ? String(variant) : 'single');
+            const key = `${slot}:${id}:${variantTag}`;
             const override = opts?.overrides?.[key] || {};
             candidates.push({ id, name, eet: Number(d.EET) || 0, key,
-                copies: Math.max(1, Math.min(6, Number(override.copies ?? variant))),
-                h1: Math.max(0, Math.min(5, Number(override.h1 ?? h1))),
-                h2: Math.max(0, Math.min(5, Number(override.h2 ?? h2))) });
+                forced,
+                copies: forced ? 6 : Math.max(1, Math.min(6, Number(override.copies ?? variant))),
+                h1: slot === 'support' ? 0 : Math.max(0, Math.min(5, Number(override.h1 ?? h1))),
+                h2: slot === 'support' ? 0 : Math.max(0, Math.min(5, Number(override.h2 ?? h2))) });
         }
     }
 
     // 4. Simulate and evaluate each candidate disc on top of no-disc baseline
     const discs = [];
     for (let ci = 0; ci < candidates.length; ci++) {
+        if (job?.isCancelled?.()) return null;
+        // Yield so a newer request/cancel message can supersede this batch.
+        if (ci > 0 && (ci & 1) === 0) await new Promise(resolve => setTimeout(resolve, 0));
+        if (job?.isCancelled?.()) return null;
         const cand = candidates[ci];
-        const sim = simulateDiscOnLog(allEvents, originRecord, {
+        const sim = simulateDiscOnLog(replayEvents, originRecord, {
             discId: cand.id,
             slot,
             level,

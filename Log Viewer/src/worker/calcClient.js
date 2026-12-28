@@ -33,6 +33,7 @@ function ensureWorker() {
             entry.reject(new Error(err.message || 'Worker error'));
         }
         pending.clear();
+        worker = null;
     };
     return worker;
 }
@@ -47,8 +48,8 @@ function post(type, payload, channel = null, transfer = null) {
     }
     return new Promise((resolve, reject) => {
         pending.set(id, { resolve, reject, channel, seq });
-        if (transfer && transfer.length) w.postMessage({ id, type, payload }, transfer);
-        else w.postMessage({ id, type, payload });
+        if (transfer && transfer.length) w.postMessage({ id, type, payload, channel, seq }, transfer);
+        else w.postMessage({ id, type, payload, channel, seq });
     });
 }
 
@@ -77,8 +78,13 @@ export const calcClient = {
     },
 
     reset() {
-        // Bump all compute channels so any in-flight work before reset is ignored
-        for (const ch of channelSeq.keys()) channelSeq.set(ch, (channelSeq.get(ch) || 0) + 1);
+        // Bump all compute channels so any in-flight work before reset is ignored,
+        // and tell the worker to cooperatively cancel any in-flight job.
+        for (const ch of channelSeq.keys()) {
+            const seq = (channelSeq.get(ch) || 0) + 1;
+            channelSeq.set(ch, seq);
+            if (worker) worker.postMessage({ type: 'CANCEL_CHANNEL', payload: { channel: ch, seq } });
+        }
         return post('RESET', {});
     },
 
@@ -185,7 +191,10 @@ export const calcClient = {
     },
 
     cancelChannel(channel) {
-        channelSeq.set(channel, (channelSeq.get(channel) || 0) + 1);
+        const seq = (channelSeq.get(channel) || 0) + 1;
+        channelSeq.set(channel, seq);
+        // Notify the worker so cooperative computations (Discs tab) can abort.
+        if (worker) worker.postMessage({ type: 'CANCEL_CHANNEL', payload: { channel, seq } });
     },
 };
 

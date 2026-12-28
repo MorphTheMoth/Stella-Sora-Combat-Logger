@@ -5,13 +5,14 @@
 
 export const HotfixEnum = {
     elementType: {
-        NONE: 0,
+        INHERIT: 0,
         WE: 1, // Aqua (Water)
         FE: 2, // Ignis (Fire)
         SE: 3, // Terra (Soil/Earth)
         AE: 4, // Ventus (Air/Wind)
         LE: 5, // Lux (Light)
         DE: 6, // Umbra (Dark)
+        NONE: 7,
     },
     damageType: {
         NONE: 0,
@@ -81,25 +82,32 @@ export const CommonHelper = {
     StringToHash: stringToHash,
 };
 
+// Static helper class referenced by Disc_214070 (C# CommonHelper_12101.IsHuaLingLvTuan).
+export const CommonHelper_12101 = {
+    IsHuaLingLvTuan: actor => !!actor?.HasCharacterDescTag?.(316),
+};
+
+function markHashes(prefix) {
+    const out = {};
+    for (let i = 1; i <= 5; i++) out[`${prefix}Mark${i}`] = stringToHash(`${prefix}Mark${i}`);
+    return out;
+}
+
 export const CommonDefine = {
     Fire: stringToHash('Fire'),
-    FireMark1: stringToHash('FireMark1'),
-    FireMark2: stringToHash('FireMark2'),
+    ...markHashes('Fire'),
     Water: stringToHash('Water'),
-    WaterMark1: stringToHash('WaterMark1'),
-    WaterMark2: stringToHash('WaterMark2'),
+    ...markHashes('Water'),
+    Earth: stringToHash('Earth'),
+    ...markHashes('Earth'),
     Soil: stringToHash('Soil'),
-    SoilMark1: stringToHash('SoilMark1'),
-    SoilMark2: stringToHash('SoilMark2'),
+    ...markHashes('Soil'),
     Wind: stringToHash('Wind'),
-    WindMark1: stringToHash('WindMark1'),
-    WindMark2: stringToHash('WindMark2'),
+    ...markHashes('Wind'),
     Light: stringToHash('Light'),
-    LightMark1: stringToHash('LightMark1'),
-    LightMark2: stringToHash('LightMark2'),
+    ...markHashes('Light'),
     Dark: stringToHash('Dark'),
-    DarkMark1: stringToHash('DarkMark1'),
-    DarkMark2: stringToHash('DarkMark2'),
+    ...markHashes('Dark'),
 };
 
 export const ELEMENT_NAME_TO_ENUM = {
@@ -175,36 +183,83 @@ export class VirtualBuffComponent {
     _buffMeta(buffId) {
         const bv = this.rt.tables.buffValue?.[String(buffId)] || null;
         const b = this.rt.tables.buff?.[String(buffId)] || null;
+        if (!bv && !b) this.rt._noteApprox(`Missing buff data ${buffId}`);
         // BuffValue.Time is in 1e-4 seconds (10000 = 1s); <=0 or missing means permanent.
         const rawTime = bv?.Time != null ? Number(bv.Time) : 0;
         const durationSec = rawTime > 0 ? rawTime / 10000 : null;
         const maxStacks = Math.max(1, Number(bv?.LaminatedNum) || 1);
-        const timeSuper = Number(bv?.TimeSuperposition) || 2; // 2 = refresh duration
+        const timeSuper = Number(bv?.TimeSuperposition) || 2; // 2 = refresh, 3 = extend
         const tags = [];
-        if (b?.BuffTag1 != null) tags.push(Number(b.BuffTag1));
-        if (b?.BuffTag2 != null) tags.push(Number(b.BuffTag2));
-        if (b?.BuffTag3 != null) tags.push(Number(b.BuffTag3));
-        if (b?.BuffTag4 != null) tags.push(Number(b.BuffTag4));
-        if (b?.BuffTag5 != null) tags.push(Number(b.BuffTag5));
-        return { bv, b, durationSec, maxStacks, timeSuper, tags };
+        for (const key of ['BuffTag1', 'BuffTag2', 'BuffTag3', 'BuffTag4', 'BuffTag5']) {
+            const tag = Number(b?.[key]);
+            if (tag) tags.push(tag);
+        }
+        return {
+            bv, b, durationSec, maxStacks, timeSuper, tags,
+            groupId: Number(b?.GroupId) || 0,
+            replaceType: bv ? !!bv.ReplaceType : true,
+            replaceMode: bv ? !!bv.ReplaceMode : true,
+            sort: Number(bv?.Sort) || 0,
+        };
     }
 
     AddBuff(buffId, fromActor = null, num = 1) {
         const bid = Number(buffId);
         if (!bid || num <= 0) return null;
-        const { durationSec, maxStacks, timeSuper, tags } = this._buffMeta(bid);
+        if (this.actor && this.actor.isAlive === false) return null;
+        const meta = this._buffMeta(bid);
+        const { durationSec, maxStacks, timeSuper, tags, groupId, replaceType, replaceMode, sort } = meta;
         const now = this.rt.nowSec;
         const exp = durationSec != null ? now + durationSec : null;
         const cur = this.buffs.get(bid);
         if (cur) {
-            cur.stacks = Math.min(maxStacks, cur.stacks + (Number(num) || 1));
-            if (exp != null) {
-                if (timeSuper === 2 || cur.expireAt == null) cur.expireAt = exp;
-                else if (timeSuper === 3) cur.expireAt = cur.expireAt + durationSec;
+            const addCount = Number(num) || 1;
+            if (cur.stacks < maxStacks) {
+                cur.stacks = Math.min(maxStacks, cur.stacks + addCount);
+                if (exp != null) {
+                    if (timeSuper === 3 && cur.expireAt != null) cur.expireAt = cur.expireAt + durationSec;
+                    else if (timeSuper === 2 || cur.expireAt == null) cur.expireAt = exp;
+                }
+                cur.from = fromActor || cur.from;
+                this.rt._emitBuffEvent('ACTOR_GET_BUFF', this.actor, cur);
+                return cur;
             }
-            cur.from = fromActor || cur.from;
-            this.rt._emitBuffEvent('ACTOR_GET_BUFF', this.actor, cur);
-            return cur;
+            // Already at max stacks (BuffCom.AddBuff: num >= buffValueConfig.Num):
+            // - ReplaceType == false -> fail with BuffInstanceLimit (no timer refresh, no GET_BUFF).
+            // - ReplaceType == true && ReplaceMode == true -> refresh existing instance in place.
+            // - ReplaceType == true && ReplaceMode == false -> remove existing and create fresh instance.
+            if (!replaceType) {
+                return cur;
+            }
+            if (replaceMode) {
+                if (exp != null) {
+                    if (timeSuper === 3 && cur.expireAt != null) cur.expireAt = cur.expireAt + durationSec;
+                    else if (timeSuper === 2 || cur.expireAt == null) cur.expireAt = exp;
+                }
+                cur.from = fromActor || cur.from;
+                this.rt._emitBuffEvent('ACTOR_GET_BUFF', this.actor, cur);
+                return cur;
+            }
+            this.buffs.delete(bid);
+            this.rt._emitBuffEvent('ACTOR_REMOVE_BUFF', this.actor, cur, this.rt.buffRemoveType.BuffInstanceLimit);
+        }
+        // Same-group buffs follow BuffCom.AddBuff group/sort rule:
+        // only replace if incoming BuffValue.Sort >= existing BuffValue.Sort; otherwise fail.
+        if (groupId > 0) {
+            const toRemove = [];
+            for (const [otherId, other] of this.buffs) {
+                if (otherId === bid) continue;
+                const otherGroup = Number(this.rt.tables.buff?.[String(otherId)]?.GroupId) || 0;
+                if (otherGroup === groupId) {
+                    const otherSort = Number(this.rt.tables.buffValue?.[String(otherId)]?.Sort) || 0;
+                    if (sort < otherSort) return null;
+                    toRemove.push([otherId, other]);
+                }
+            }
+            for (const [otherId, other] of toRemove) {
+                this.buffs.delete(otherId);
+                this.rt._emitBuffEvent('ACTOR_REMOVE_BUFF', this.actor, other, this.rt.buffRemoveType.GroupIdBySort);
+            }
         }
         const entry = {
             buffId: bid,
@@ -213,6 +268,7 @@ export class VirtualBuffComponent {
             maxStacks,
             from: fromActor || this.actor,
             tags,
+            groupId,
         };
         this.buffs.set(bid, entry);
         this.rt._emitBuffEvent('ACTOR_GET_BUFF', this.actor, entry);
@@ -227,8 +283,13 @@ export class VirtualBuffComponent {
         const bid = Number(buffId);
         const cur = this.buffs.get(bid);
         if (!cur) return;
-        if (num > 0 && cur.stacks > num) {
-            cur.stacks -= num;
+        if (num > 0) {
+            if (cur.stacks > num) {
+                cur.stacks -= num;
+                this.rt._emitBuffEvent('ACTOR_REMOVE_BUFF', this.actor, cur, this.rt.buffRemoveType.BuffNum);
+                return;
+            }
+            this.buffs.delete(bid);
             this.rt._emitBuffEvent('ACTOR_REMOVE_BUFF', this.actor, cur, this.rt.buffRemoveType.BuffNum);
             return;
         }
@@ -327,36 +388,77 @@ export class VirtualActor {
         this.isMonster = !!isMonster;
         this.isAssist = !!isAssist;
         this.isResident = !isAssist;
+        this.isMain = false;
         this.$type = isPlayer ? 'PlayerAdventureActor' : 'MonsterAdventureActor';
+        this.$baseTypes = ['AdventureActor'];
         this.actorElementInfo = { elementType: elementType || 0 };
-        this.actorInfo = { jobClass: jobClass || 0 };
+        this.actorInfo = { jobClass: jobClass || 0, moveSpeedRatio: 0, originMoveSpeedRatio: 0 };
         this.monsterInfo = { epicType: epicType || HotfixEnum.monsterEpicType.LORD };
+        this.monsterToughnessInfo = { isToughnessBroken: false };
+        this.isStun = false;
+        this.attackTarget = null;
+        this.transform = { position: { x: 0, y: 0, z: 0 }, rotation: 0 };
+        this.tsTransform = this.transform;
         this.buffComponent = new VirtualBuffComponent(this, rt);
+        const self = this;
+        this._shields = new Map();
         this.actorShield = {
-            _hasShield: false,
-            AddShield: () => { this.actorShield._hasShield = true; },
-            RemoveShieldByShieldID: () => {},
-            HasShield: () => this.actorShield._hasShield,
+            get _hasShield() { return self._shields.size > 0; },
+            set _hasShield(v) { if (!v) self._shields.clear(); },
+            AddShield: (shieldId, fromActor = null, duration = 0) => {
+                const id = Number(shieldId) || 1;
+                self._shields.set(id, { shieldId: id, from: fromActor, duration });
+                rt.emit('ACTOR_ADD_SHIELD', {
+                    $type: 'AdventureActorAddShield',
+                    from: fromActor || self,
+                    to: self,
+                    actor: self,
+                    sender: fromActor || self,
+                    shieldId: id,
+                    addedShield: Number(shieldId) || 0,
+                });
+                return id;
+            },
+            RemoveShieldByShieldID: (shieldId) => {
+                const id = Number(shieldId);
+                if (id) self._shields.delete(id);
+                else self._shields.clear();
+            },
+            HasShield: () => self._shields.size > 0,
         };
+        this._energy = 0;
         this.playerSkillCd = {
-            AddEnergy: () => {},
+            AddEnergy: (n) => { self._energy += Number(n) || 0; },
+            GetTotalEnergy: () => self._energy,
+            GetEnergy: () => self._energy,
+            ResetSkillCD: () => {},
         };
         this._summoner = summoner;
+        this._isPlayerSummon = false;
+        this._spawned = false;
+        this._dead = false;
         this._hpPct = 100;
-        const self = this;
-        this.actorHealthInfo = { get hpPercentage() { return self._hpPct / 100; } };
+        this.actorHealthInfo = {
+            get hpPercentage() { return self._hpPct / 100; },
+            get isAlive() { return self.isPlayer && self.isMain ? true : !self._dead; },
+        };
     }
 
     get LogicTime() { return this.rt.nowSec; }
+    get LogicDeltaTime() { return this.rt.tickSec; }
     get CurrentHpPercent() { return this._hpPct; }
-    GetSummoner() { return this._summoner; }
+    get isAlive() { return this.isPlayer && this.isMain ? true : !this._dead; }
+    GetSummoner() { return this._isPlayerSummon ? this._summoner : null; }
+    GetLogicComponent() { return this.playerSkillCd; }
     IsBossMonster() {
         return this.isMonster && [2, 3, 7, 8].includes(this.monsterInfo.epicType);
     }
     HasCharacterDescTag(tag) {
         return (this.rt.tables.characterDes?.[String(this.dataID)]?.Tag || []).includes(Number(tag));
     }
-    AddEnergy() {}
+    AddEnergy(n) {
+        this.playerSkillCd.AddEnergy(n);
+    }
 
     WaitTime(sec) {
         return { __waitSec: Math.max(0.01, Number(sec) || 0.05) };
@@ -389,7 +491,10 @@ export class DiscRuntime {
         this.mainActor = null;
 
         this.scriptErrors = new Set();
-        this.buffRemoveType = { Normal: 0, BuffNum: 2, TimeFinish: 3 };
+        this.approxReasons = new Set();
+        this.buffRemoveType = { Normal: 0, BuffNum: 2, TimeFinish: 3, GroupIdBySort: 5, BuffInstanceLimit: 6 };
+        this.ActionKey = { A: 1, B: 2, C: 3, D: 4 };
+        this._onBuffEvent = null;
         this._listeners = new Map();   // eventName -> Array<{ fn, key }>
         this._coroutines = new Set();  // { gen, nextAt, active }
         this._nextCorId = 1;
@@ -408,35 +513,71 @@ export class DiscRuntime {
             },
             GetAllFateCardCount: () => this.fateCardCount,
             GetDiscSkillLevel: (did, sid) => this._getDiscSkillLevel(did, sid),
+            get monsterActors() { return self.monsters; },
         };
 
         const self = this;
         this.playerCtrl = {
             get ActorLs() { return self.players; },
             get ActivedPlayerActor() { return self.mainActor || self.players[0] || null; },
+            get activedPlayerActor() { return self.mainActor || self.players[0] || null; },
         };
 
         this.buffMgr = {
             AddBufftoGroup: (buffId, fromActor = null, num = 1) => {
-                for (const p of this.players) p.buffComponent.AddBuff(buffId, fromActor || this.mainActor, num);
+                for (const p of this.players) p.buffComponent.AddBuff(buffId, fromActor || p, num);
             },
             RemoveBufftoGroup: (buffId) => {
                 for (const p of this.players) p.buffComponent.RemoveBuffByBuffId(buffId);
             },
             AddBuff: (buffId, target, fromActor = null, num = 1) => {
-                if (target?.buffComponent) target.buffComponent.AddBuff(buffId, fromActor, num);
+                if (target?.buffComponent) target.buffComponent.AddBuff(buffId, fromActor || target, num);
             },
         };
 
         this.api = {
-            SearchByRange: (_actor, _radius, cb) => {
-                if (typeof cb === 'function') cb(this.monsters.slice());
+            SearchByRange: (actor, _radius, cb, _isConfront) => {
+                if (typeof cb === 'function') {
+                    cb(this.monsters.filter(m => m !== actor && !m._dead).slice());
+                }
+            },
+            SearchNearTargetsByCircle: (actor, _radius, _isConfront, includeSelf, out) => {
+                if (!Array.isArray(out)) return;
+                out.length = 0;
+                for (const m of this.monsters) {
+                    if (m._dead) continue;
+                    if (!includeSelf && m === actor) continue;
+                    out.push(m);
+                }
+            },
+            GetHearRangeSearch: (actor) => this.monsters.filter(m => m !== actor && !m._dead).slice(),
+            HitActor: (_from, _target, _hitDamageId, _fx) => {
+                this._noteApprox('Disc-generated attacks');
+                return true;
+            },
+            CircleAreaHit: (_from, _config, _radius, _duration) => {
+                this._noteApprox('Disc-generated attacks');
+                return [];
             },
         };
     }
 
     _recordScriptError(error) {
         this.scriptErrors.add(String(error?.message || error).slice(0, 120));
+    }
+
+    _noteApprox(reason) {
+        if (reason) this.approxReasons.add(String(reason));
+    }
+
+    isType(obj, type) {
+        if (!obj) return false;
+        if (obj.$type === type) return true;
+        if (type === 'AdventureActor') return !!(obj.isPlayer || obj.isMonster);
+        if (type === 'PlayerAdventureActor') return !!obj.isPlayer;
+        if (type === 'MonsterAdventureActor') return !!obj.isMonster;
+        if (Array.isArray(obj.$baseTypes) && obj.$baseTypes.includes(type)) return true;
+        return false;
     }
 
     dict(entries) { return createCSDict(entries); }
@@ -452,7 +593,7 @@ export class DiscRuntime {
     GetAllSummons(out) {
         if (!Array.isArray(out)) return;
         out.length = 0;
-        out.push(...this.monsters.filter(actor => actor._summoner && actor._spawned && !actor._dead));
+        out.push(...this.monsters.filter(actor => actor._isPlayerSummon && actor._spawned && !actor._dead));
     }
 
     clear(collection) {
@@ -563,7 +704,7 @@ export class DiscRuntime {
     advanceTo(targetSec) {
         const end = Math.max(this.nowSec, targetSec);
         let guard = 0;
-        while (guard++ < 2000) {
+        while (guard++ < 200000) {
             // Find earliest pending coroutine or buff expiry <= end
             let nextT = end + 1;
             let nextCor = null;
@@ -581,7 +722,8 @@ export class DiscRuntime {
                 }
             }
             if (nextT > end + 1e-6) break;
-            this.nowSec = nextT;
+            // Never move virtual time backwards if a coroutine fell behind.
+            this.nowSec = Math.max(this.nowSec, nextT);
             this._expireAllBuffs(this.nowSec);
             if (nextCor?.active) this._stepCoroutine(nextCor);
         }
@@ -602,18 +744,28 @@ export class DiscRuntime {
     }
 
     _emitBuffEvent(evName, actor, buffEntry, removeType = this.buffRemoveType.Normal) {
-        this.emit(evName, {
-            $type: evName === 'ACTOR_GET_BUFF' ? 'AdventureActorGetBuff' : 'AdventureActorRemoveBuff',
+        const isGet = evName === 'ACTOR_GET_BUFF';
+        const bConf = this.tables.buff?.[String(buffEntry.buffId)];
+        const evt = {
+            $type: isGet ? 'AdventureActorGetBuff' : 'AdventureActorRemoveBuff',
             sender: actor,
             actor,
             from: buffEntry.from,
             buffId: buffEntry.buffId,
+            buff: isGet ? buffEntry : undefined,
+            froms: isGet ? undefined : [buffEntry.from],
             eventInfo: {
                 buffId: buffEntry.buffId,
+                buffGroupId: Number(bConf?.GroupId) || 0,
+                addType: isGet ? 0 : undefined,
                 removeType,
                 buffTags: buffEntry.tags,
             },
-        });
+        };
+        this.emit(evName, evt);
+        if (typeof this._onBuffEvent === 'function') {
+            try { this._onBuffEvent(evName, actor, buffEntry, removeType); } catch (error) { this._recordScriptError(error); }
+        }
     }
 }
 
@@ -649,16 +801,20 @@ export class DiscScriptBase {
     }
 
     GetSkillLevel(discId, s1, s2 = 0, s3 = 0) {
-        for (const s of [s1, s2, s3]) {
-            if (!s) continue;
-            const lv = this._rt._getDiscSkillLevel(discId, s);
+        if (s1) {
+            const lv = Math.min(1, this._rt._getDiscSkillLevel(discId, s1));
             if (lv > 0) return lv;
         }
+        if (s2) {
+            const lv = Math.min(2, this._rt._getDiscSkillLevel(discId, s2));
+            if (lv > 0) return lv;
+        }
+        if (s3) return this._rt._getDiscSkillLevel(discId, s3);
         return 0;
     }
 
     AddBuffToGroup(buffId) {
-        this._rt.buffMgr.AddBufftoGroup(buffId, this._actor, 1);
+        for (const p of this._rt.players) p.buffComponent.AddBuff(buffId, p, 1);
     }
 
     AddBuffToMainControl(buffId) {
@@ -668,7 +824,7 @@ export class DiscScriptBase {
 
     AddBuffToSupport(buffId) {
         for (const p of this._rt.players) {
-            if (p.isAssist) p.buffComponent.AddBuff(buffId, this._actor, 1);
+            if (p.isAssist) p.buffComponent.AddBuff(buffId, p, 1);
         }
     }
 
@@ -702,13 +858,15 @@ export class DiscScriptBase {
     OnActorLeave() {}
     OnActorDied() {}
     OnToughnessState() {}
+    OnUpdate() {}
 
     // Dispatchers invoked by discSimulator.js
     _dispatchBeforeHit(evt) {
         try { this.OnBeforeHit(evt); } catch (error) { this._rt._recordScriptError(error); }
+        const mainActor = this._rt.mainActor || this._rt.playerCtrl.ActivedPlayerActor;
         if (evt.from?.isPlayer && evt.to?.isMonster) {
             try { this.OnBeforePlayerActorHit(evt.from, evt.to, evt); } catch (error) { this._rt._recordScriptError(error); }
-            if (!evt.from.isAssist) {
+            if (evt.from === mainActor) {
                 try { this.OnBeforeMainPlayerActorHit(evt.from, evt.to, evt); } catch (error) { this._rt._recordScriptError(error); }
             }
         }
@@ -716,14 +874,15 @@ export class DiscScriptBase {
 
     _dispatchReceiveDamage(evt) {
         try { this.OnReceiveDamage(evt); } catch (error) { this._rt._recordScriptError(error); }
+        const mainActor = this._rt.mainActor || this._rt.playerCtrl.ActivedPlayerActor;
         if (evt.from?.isPlayer && evt.to?.isMonster) {
             try { this.OnPlayerActorDamaged(evt.from, evt.to, evt); } catch (error) { this._rt._recordScriptError(error); }
-            if (!evt.from.isAssist) {
+            if (evt.from === mainActor) {
                 try { this.OnMainPlayerActorDamaged(evt.from, evt.to, evt); } catch (error) { this._rt._recordScriptError(error); }
             }
         } else if (evt.to?.isPlayer) {
             try { this.OnPlayerReceiveDamaged(evt.from, evt.to, evt); } catch (error) { this._rt._recordScriptError(error); }
-            if (!evt.to.isAssist) {
+            if (evt.to === mainActor) {
                 try { this.OnMainPlayerActorReceiveDamage(evt.from, evt.to, evt); } catch (error) { this._rt._recordScriptError(error); }
             }
         }
@@ -731,9 +890,10 @@ export class DiscScriptBase {
 
     _dispatchCastSkill(evt) {
         try { this.OnCastSkill(evt); } catch (error) { this._rt._recordScriptError(error); }
+        const mainActor = this._rt.mainActor || this._rt.playerCtrl.ActivedPlayerActor;
         if (evt.actor?.isPlayer) {
             try { this.OnPlayerActorCastSkill(evt.actor, evt); } catch (error) { this._rt._recordScriptError(error); }
-            if (!evt.actor.isAssist) {
+            if (evt.actor === mainActor) {
                 try { this.OnMainPlayerActorCastSkill(evt.actor, evt); } catch (error) { this._rt._recordScriptError(error); }
             }
         }
@@ -741,9 +901,10 @@ export class DiscScriptBase {
 
     _dispatchCastSkillEnd(evt) {
         try { this.OnCastEndSkill(evt); } catch (error) { this._rt._recordScriptError(error); }
+        const mainActor = this._rt.mainActor || this._rt.playerCtrl.ActivedPlayerActor;
         if (evt.actor?.isPlayer) {
             try { this.OnPlayerActorCastSkillEnd(evt.actor, evt); } catch (error) { this._rt._recordScriptError(error); }
-            if (!evt.actor.isAssist) {
+            if (evt.actor === mainActor) {
                 try { this.OnMainPlayerActorCastSkillEnd(evt.actor, evt); } catch (error) { this._rt._recordScriptError(error); }
             }
         }

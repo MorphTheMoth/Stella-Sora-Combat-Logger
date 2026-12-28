@@ -17,8 +17,24 @@ REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 OUT_PATH = os.path.join(REPO_ROOT, "Log Viewer", "src", "engine", "discScripts.generated.js")
 
 
+def _version_sort_key(path):
+    folder = os.path.basename(os.path.dirname(path))
+    nums = []
+    for part in folder.split("."):
+        digits = re.match(r"(\d+)", part)
+        nums.append(int(digits.group(1)) if digits else 0)
+    while len(nums) < 4:
+        nums.append(0)
+    # A suffix like "2.3.0b" should sort after plain "2.3.0" only if no newer version exists.
+    suffix = re.sub(r"^\d+(?:\.\d+)*", "", folder)
+    return (tuple(nums), suffix)
+
+
 def find_latest_hotfix():
-    candidates = sorted(glob.glob(os.path.join(REPO_ROOT, "decompilation", "hotfix", "*", "Hotfix.decompiled.cs")))
+    candidates = sorted(
+        glob.glob(os.path.join(REPO_ROOT, "decompilation", "hotfix", "*", "Hotfix.decompiled.cs")),
+        key=_version_sort_key,
+    )
     if not candidates:
         raise FileNotFoundError("No Hotfix.decompiled.cs found under decompilation/hotfix/*/")
     return candidates[-1]
@@ -134,6 +150,19 @@ def transpile_expr_and_body(code, field_names, method_names):
     # Normalize long literals 0L -> 0 and C# `default` expression -> 0
     s = re.sub(r"\b(\d+)[lL]\b", r"\1", s)
     s = re.sub(r"\bdefault(?:\([^)]*\))?(?!\s*:)", "0", s)
+    # Fixed-point helpers left by the decompiler
+    s = s.replace("FP.Zero", "0").replace("FP.One", "1")
+    s = re.sub(r"\bFDP\.FromDouble\(([^()]+)\)", r"(\1)", s)
+    s = re.sub(r"\bFDP\.ToDouble\(([^()]+)\)", r"(\1)", s)
+    # HitBox feature flags -> numeric 0 (no flags)
+    s = re.sub(r"\bHitBox\.FeatureFlag\.None\b", "0", s)
+    s = re.sub(r"\bHitBox\.FeatureFlag\.(\w+)\b", "0", s)
+    # Enum-ish namespaces that aren't imported as globals in generated JS
+    s = s.replace("ActionKey.", "this._rt.ActionKey.")
+    # Cross-class static helper used by Disc_214070
+    s = re.sub(r"\bCommonHelper_12101\.IsHuaLingLvTuan\(([^()]+)\)", r"((\1).HasCharacterDescTag(316))", s)
+    # CommonUtils helpers
+    s = s.replace("CommonUtils.SearchNearTargetsByCircle(", "this._rt.api.SearchNearTargetsByCircle(")
 
     # Singletons / controllers -> runtime globals
     s = re.sub(r"ModuleController<AdventureModuleController>\.Instance\??\.", "this._rt.module.", s)
@@ -153,7 +182,8 @@ def transpile_expr_and_body(code, field_names, method_names):
     s = re.sub(r"Mathf\.Clamp\(", "this._rt.clamp(", s)
     s = re.sub(r"FP\.op_Implicit\(([^)]+)\)", r"(\1)", s)
     s = re.sub(r"\(FP\)", "", s)
-    s = re.sub(r"\(int\)", "Math.trunc", s)
+    # Capture a simple cast operand so `(int)x` becomes `Math.trunc(x)`.
+    s = re.sub(r"\(int\)\s*([A-Za-z_]\w*(?:\.[A-Za-z_]\w*|\([^()]*\))*)", r"Math.trunc(\1)", s)
     s = re.sub(r"\(float\)", "", s)
     s = re.sub(r"\(double\)", "", s)
     s = re.sub(r"\(long\)", "", s)
@@ -170,7 +200,7 @@ def transpile_expr_and_body(code, field_names, method_names):
         expr, t1, prop, t2, subp, subval, vname = m.group(1), m.group(2), m.group(3), m.group(4), m.group(5), m.group(6).strip(), m.group(7)
         pat_vars.add(vname)
         t2c = "?.isPlayer" if t2 == "PlayerAdventureActor" else " != null"
-        return f"((({expr}) && ({expr}).$type === '{t1}' && ({expr}).{prop}{t2c} && ({expr}).{prop}.{subp} === {subval}) ? (({vname} = ({expr})), true) : false)"
+        return f"((this._rt.isType({expr}, '{t1}') && ({expr}).{prop}{t2c} && ({expr}).{prop}.{subp} === {subval}) ? (({vname} = ({expr})), true) : false)"
     s = re.sub(
         r"\b([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s+is\s+([A-Z]\w+)\s*\{\s*(\w+)\s*:\s*([A-Z]\w+)\s*\{\s*(\w+)\s*:\s*([^{},]+?)\s*\}\s*\}\s+([a-z_]\w*)",
         repl_is_prop_nested, s
@@ -185,7 +215,7 @@ def transpile_expr_and_body(code, field_names, method_names):
         if outer:
             pat_vars.add(outer)
             assigns = f"({outer} = ({expr})), " + assigns
-        return f"((({expr}) && ({expr}).$type === '{tname}' && ({expr}).{prop}{t2_check}) ? ({assigns}, true) : false)"
+        return f"((this._rt.isType({expr}, '{tname}') && ({expr}).{prop}{t2_check}) ? ({assigns}, true) : false)"
     s = re.sub(
         r"\b([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s+is\s+([A-Z]\w+)\s*\{\s*(\w+)\s*:\s*([A-Z]\w+)\s+(\w+)\s*\}(?:\s+([a-z_]\w*))?",
         repl_is_prop_single, s
@@ -194,11 +224,11 @@ def transpile_expr_and_body(code, field_names, method_names):
     # C# property pattern with literal value: `expr is TypeName { prop: val } varName`
     def repl_is_prop_val(m):
         expr, tname, prop, val, vname = m.group(1), m.group(2), m.group(3), m.group(4).strip(), m.group(5)
-        tcheck = "?.isPlayer" if tname == "PlayerAdventureActor" else (f"?.$type === '{tname}'")
+        tcheck = f"this._rt.isType({expr}, '{tname}')"
         if vname:
             pat_vars.add(vname)
-            return f"((({expr}){tcheck} && ({expr}).{prop} === {val}) ? (({vname} = ({expr})), true) : false)"
-        return f"(({expr}){tcheck} && ({expr}).{prop} === {val})"
+            return f"(({tcheck} && ({expr}).{prop} === {val}) ? (({vname} = ({expr})), true) : false)"
+        return f"({tcheck} && ({expr}).{prop} === {val})"
     s = re.sub(
         r"\b([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s+is\s+([A-Z]\w+)\s*\{\s*(\w+)\s*:\s*([^{},]+?)\s*\}(?:\s+([a-z_]\w*))?",
         repl_is_prop_val, s
@@ -209,7 +239,7 @@ def transpile_expr_and_body(code, field_names, method_names):
         expr, tname, prop1, prop2, vname = m.group(1), m.group(2), m.group(3), m.group(4), m.group(5)
         pat_vars.add(prop2)
         pat_vars.add(vname)
-        return (f"((({expr}) && ({expr}).$type === '{tname}' && ({expr}).{prop1} != null && ({expr}).sender?.isPlayer) "
+        return (f"((this._rt.isType({expr}, '{tname}') && ({expr}).{prop1} != null && ({expr}).sender?.isPlayer) "
                 f"? (({vname} = ({expr})), ({prop2} = ({expr}).sender), true) : false)")
     s = re.sub(
         r"\b([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s+is\s+([A-Z]\w+)\s*\{\s*(\w+)\s*:\s*not\s+null\s*,\s*sender\s*:\s*PlayerAdventureActor\s+(\w+)\s*\}\s+(\w+)",
@@ -254,14 +284,17 @@ def transpile_expr_and_body(code, field_names, method_names):
     # Named C# args in calls: `foo(x, checkAssit: true, isAssist: true)` -> `foo(x, true, true)`
     s = re.sub(r"([,(]\s*)[a-zA-Z_]\w*\s*:\s*(?=[^:])", r"\1", s)
 
-    # `new CommomAreaHitConfig { ... }` / `new PlayFX()` -> `{}`
-    s = re.sub(r"new\s+CommomAreaHitConfig\s*\{[^}]*\}", "{}", s, flags=re.S)
+    # `new CommomAreaHitConfig { ... }` -> object literal preserving field values; `new PlayFX()` -> noop
+    def repl_area_hit_config(m):
+        body = re.sub(r"(^|[,{\s])([A-Za-z_]\w*)\s*=", r"\1\2:", m.group(1))
+        return f"({{{body}}})"
+    s = re.sub(r"new\s+CommomAreaHitConfig\s*\{([^}]*)\}", repl_area_hit_config, s, flags=re.S)
     s = re.sub(r"new\s+PlayFX\s*\([^)]*\)", "this._rt.noopFx()", s)
 
-    # C# pattern matching: `if (evt is TypeName varName)` -> `if (evt && evt.$type === 'TypeName') { const varName = evt; ...`
+    # C# pattern matching: `if (evt is TypeName varName)` -> `if (this._rt.isType(evt, 'TypeName')) ...`
     def repl_is_var(m):
         expr, tname, vname = m.group(1), m.group(2), m.group(3)
-        return f"((({expr}) && ({expr}).$type === '{tname}') ? (({vname} = ({expr})), true) : false)"
+        return f"(this._rt.isType({expr}, '{tname}') ? (({vname} = ({expr})), true) : false)"
 
     # Pre-declare any pattern-matched variables
     for m in re.finditer(r"\b([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s+is\s+([A-Z]\w+)\s+([a-z_]\w*)\b", s):
@@ -269,7 +302,7 @@ def transpile_expr_and_body(code, field_names, method_names):
     s = re.sub(r"\b([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s+is\s+([A-Z]\w+)\s+([a-z_]\w*)\b", repl_is_var, s)
 
     # `x is TypeName` (without var)
-    s = re.sub(r"\b([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s+is\s+([A-Z]\w+)\b", r"((\1) && (\1).$type === '\2')", s)
+    s = re.sub(r"\b([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s+is\s+([A-Z]\w+)\b", r"this._rt.isType(\1, '\2')", s)
 
     # `x as PlayerAdventureActor` / `x as MonsterAdventureActor` / `x as AdventureActor` (including indexed `arr[i] as T`)
     s = re.sub(r"\b([A-Za-z_]\w*(?:\.[A-Za-z_]\w*|\[[^\]]+\])*)\s+as\s+PlayerAdventureActor\b", r"((\1)?.isPlayer ? (\1) : null)", s)
@@ -509,7 +542,7 @@ def transpile_class(cname, raw_body):
 
     # Analyze approximation metadata
     meta = []
-    if "CheckBuffByBuffTag(" in raw_body or ".buffTags" in raw_body:
+    if "CheckBuffByBuffTag(" in raw_body or ".buffTags" in raw_body or "AdventureActorGetBuff" in raw_body and ".from" in raw_body:
         meta.append("External buffs may be missing")
     if "ADVENTURE_ACTOR_PROACTIVE_REDUCESKILLSECTION" in raw_body:
         meta.append("Skill section changes may be missing")
@@ -519,7 +552,7 @@ def transpile_class(cname, raw_body):
         meta.append("Random outcomes assumed 100%")
     if "SearchNearTargetsByCircle(" in raw_body or "SearchByRange(" in raw_body:
         meta.append("Target distance")
-    if "ILRuntimeAPI.HitActor(" in raw_body or "ILRuntimeAPI.CircleAreaHit(" in raw_body:
+    if "ILRuntimeAPI.HitActor(" in raw_body or "ILRuntimeAPI.CircleAreaHit(" in raw_body or "GetHearRangeSearch(" in raw_body:
         meta.append("Disc-generated attacks")
     if "OnActorEnter(" in raw_body or "OnActorLeave(" in raw_body:
         meta.append("OnField")
@@ -527,20 +560,32 @@ def transpile_class(cname, raw_body):
         meta.append("MarkTrigger")
     if "ACTOR_REFRESH_FATECARD_INFO" in raw_body:
         meta.append("FateCardCount")
-    if "ADVENTURE_ACTOR_SPAWN" in raw_body:
+    if "ADVENTURE_ACTOR_SPAWN" in raw_body or "GetAllSummons(" in raw_body:
         meta.append("SummonSpawn")
     if "ACTOR_ADD_SHIELD" in raw_body:
         meta.append("ShieldAdd")
-    if "OnToughnessState(" in raw_body:
+    if "OnToughnessState(" in raw_body or "monsterToughnessInfo" in raw_body:
         meta.append("Toughness")
     if "OnPerfectDodge(" in raw_body:
         meta.append("PerfectDodge")
-    if "ACTOR_HP_CHANGED" in raw_body:
+    if "ACTOR_HP_CHANGED" in raw_body or "hpPercentage" in raw_body or "actorHealthInfo" in raw_body:
         meta.append("HpChange")
     if "AddEnergy(" in raw_body:
         meta.append("Energy")
     if "AddShield(" in raw_body:
         meta.append("ShieldGrant")
+    if "ACTOR_SHOOT_COST" in raw_body:
+        meta.append("ShootCost")
+    if "OnUpdate(" in raw_body:
+        meta.append("TickUpdate")
+    if "OnReceiveAttack(" in raw_body:
+        meta.append("ReceiveAttack")
+    if "OnLevelSuccess(" in raw_body:
+        meta.append("LevelSuccess")
+    if "isStun" in raw_body:
+        meta.append("StunState")
+    if "onceAttackTargetCount" in raw_body:
+        meta.append("HitTargetCount")
 
     lines = [
         f"class {cname} extends DiscScriptBase {{",

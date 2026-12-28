@@ -23,6 +23,7 @@ import {
     dcPotLevelable,
     resolveRecordDiscName,
     discBonusNotesFor,
+    dcDiscInferBuild,
     subNoteName,
 } from './tables.js';
 
@@ -245,7 +246,10 @@ export function buildRecordDiscNoteEffects(origin) {
     (origin.discStats || []).forEach((d, di) => {
         if (di < 3) return;
         const discName = resolveRecordDiscName(d.id);
-        const grants = discBonusNotesFor(d.id);
+        const level = Number(d.level ?? d.lvl)
+            || dcDiscInferBuild(d.id, d.attrs || {}, null)?.level
+            || 90;
+        const grants = discBonusNotesFor(d.id, level);
         grants.forEach((n, ni) => {
             const effId = subNoteEffectIdByNote.get(n.noteId);
             const per = effId != null ? effectValueTable.get(effId + 10) : null;

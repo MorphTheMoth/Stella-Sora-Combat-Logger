@@ -425,7 +425,11 @@ function dcNoteGrantRows(ctx) {
     const rec = ctx.originRecord;
     (rec?.discStats || []).forEach((d, di) => {
         if (di < 3) return;
-        const list = discBonusNotesFor(d.id);
+        const info = dcDiscLevelInfo(ctx, di);
+        const level = info?.level
+            ?? dcDiscInferBuild(d.id, d.attrs || {}, null)?.level
+            ?? 90;
+        const list = discBonusNotesFor(d.id, level);
         list.forEach((n, ni) => {
             if (!n.count) return;
             if (!grants.has(n.noteId)) grants.set(n.noteId, []);

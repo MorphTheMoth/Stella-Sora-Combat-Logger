@@ -337,9 +337,30 @@ export function effectSubTypeName(v, mainType = 12) {
     return v != null ? (EFFECT_SUBTYPE_NAMES[v] || v + ' (?)') : '';
 }
 
+// Explicit set of effect types whose First/Second/Param1 fields describe an
+// attribute stat. Substring matching 'ATTR' wrongly accepted SPECIAL_ATTR_FIX
+// (34, e.g. energy restore) and ATTR_ASSIGNMENT (46).
+const ATTR_EFFECT_TYPE_SET = new Set([
+    12, // ATTR_FIX
+    36, // MONSTER_ATTR_FIX
+    37, // PLAYER_ATTR_FIX
+    45, // HITTED_ADDITIONAL_ATTR_FIX
+    52, // ELEMENTTYPE_ATTR_FIX
+    53, // DAMAGETYPE_ATTR_FIX
+    54, // HITTED_ADDITIONAL_ELEMENTTYPE_ATTR_FIX
+    55, // HITTED_ADDITIONAL_DAMAGETYPE_ATTR_FIX
+    56, // ELEMENTTYPE_ATTR_PERCENT_FIX
+    57, // DAMAGETYPE_ATTR_PERCENT_FIX
+    58, // HITTED_ADDITIONAL_ELEMENTTYPE_ATTR_PERCENT_FIX
+    59, // HITTED_ADDITIONAL_DAMAGETYPE_ATTR_PERCENT_FIX
+    60, // ELEMENTTYPE_ATTR_ASSIGNMENT
+    61, // DAMAGETYPE_ATTR_ASSIGNMENT
+    62, // ELEMENTTYPE_ATTR_PERCENT_ASSIGNMENT
+    63, // DAMAGETYPE_ATTR_PERCENT_ASSIGNMENT
+]);
+
 export function effectTypeHasAttr(et) {
-    const name = EFFECT_TYPE_NAMES[et] || '';
-    return name.includes('ATTR');
+    return ATTR_EFFECT_TYPE_SET.has(Number(et));
 }
 
 const _rlmCache = new Map();
@@ -444,8 +465,28 @@ export function resolveRecordDiscName(discId) {
     return discLangNames.get(id) || discLangNames.get('21' + id) || `Disc ${id}`;
 }
 
-export function discBonusNotesFor(discId) {
-    return discBonusNotesById.get(Number(discId)) || [];
+export function discNotePhaseForLevel(level) {
+    // DiscPromoteLimit: phase 0 covers Lv1-10, phase 1 Lv11-20, ... phase 8 Lv81-90.
+    const lv = Math.max(1, Math.min(90, Number(level) || 90));
+    return Math.min(8, Math.max(0, Math.ceil(lv / 10) - 1));
+}
+
+export function discBonusNotesFor(discId, level = 90) {
+    const phases = discBonusNotesById.get(Number(discId));
+    if (!phases) return [];
+    if (phases instanceof Map) {
+        const want = discNotePhaseForLevel(level);
+        if (phases.has(want)) return phases.get(want) || [];
+        let bestPhase = -1;
+        let best = [];
+        for (const [phase, list] of phases) {
+            if (phase <= want && phase > bestPhase) { bestPhase = phase; best = list || []; }
+        }
+        if (bestPhase >= 0) return best;
+        const first = [...phases.keys()].sort((a, b) => a - b)[0];
+        return phases.get(first) || [];
+    }
+    return phases;
 }
 
 export function subNoteName(noteId) {

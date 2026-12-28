@@ -51,6 +51,7 @@ let eiHypoH2 = 5;
 let eiHypoFateCards = 0;
 let eiHypoResult = null;
 let eiHypoBusy = false;
+let _eiHypoSeq = 0;
 
 function eiHypoDiscCatalog(rec) {
     const raw = discSimRawTables.get('disc');
@@ -117,7 +118,9 @@ function eiHypoDiscHtml(rec) {
 
 async function runHypoDiscSim() {
     if (!eiHypoDiscId) return;
+    const seq = ++_eiHypoSeq;
     eiHypoBusy = true;
+    eiHypoResult = null;
     renderEiTable();
     try {
         const res = await calcClient.computeHypotheticalDisc({
@@ -129,12 +132,15 @@ async function runHypoDiscSim() {
             h2: eiHypoH2,
             fateCardCount: eiHypoFateCards,
         });
+        if (seq !== _eiHypoSeq) return;
         if (res) eiHypoResult = res;
     } catch (err) {
-        console.error('[hypoDisc]', err);
+        if (seq === _eiHypoSeq) console.error('[hypoDisc]', err);
     } finally {
-        eiHypoBusy = false;
-        renderEiTable();
+        if (seq === _eiHypoSeq) {
+            eiHypoBusy = false;
+            renderEiTable();
+        }
     }
 }
 
@@ -704,6 +710,9 @@ export function renderEiTable() {
         + `<button type="button" class="rec-btn${eiShowUnitWord ? ' is-on' : ''}" data-ei-opt="unitWord" title="Show the base / pct / abs word after each effect's value (the one before the ×N stacks)">Show Base/Pct</button>`
         + `</span></div>`;
 
+    // Hypothetical unequipped-disc simulator card (uses the full log replay).
+    html += eiHypoDiscHtml(getOriginRecord());
+
     if (!rows.length) {
         html += `<div class="ei-uempty">No effects found in current filter.</div>`;
     } else {
@@ -744,7 +753,9 @@ export async function renderEffectImpact() {
 
 export function abortEffectImpact() {
     _eiRenderSeq++;
+    _eiHypoSeq++;
     calcClient.cancelChannel('ei');
+    calcClient.cancelChannel('hypoDisc');
 }
 
 export function resetEffectImpactTab() {
@@ -756,6 +767,13 @@ export function resetEffectImpactTab() {
     eiHiddenSources.clear();
     eiShownSources.clear();
     eiOpenTalents.clear();
+    eiHypoDiscId = '';
+    eiHypoSlot = 'main';
+    eiHypoLevel = 90;
+    eiHypoCopies = 1;
+    eiHypoH1 = 5;
+    eiHypoH2 = 5;
+    eiHypoFateCards = 0;
     eiHypoResult = null;
     eiHypoBusy = false;
     eiSyncZeroGainChip();
@@ -831,13 +849,20 @@ export function initEffectImpactTab() {
             const el = e.target.closest('[data-hypo]');
             if (!el) return;
             const k = el.dataset.hypo;
+            const clampNum = (raw, lo, hi, def) => {
+                const n = parseInt(raw, 10);
+                return Number.isNaN(n) ? def : Math.max(lo, Math.min(hi, n));
+            };
             if (k === 'disc') { eiHypoDiscId = el.value; eiHypoResult = null; }
-            else if (k === 'slot') { eiHypoSlot = el.value; eiHypoResult = null; renderEiTable(); }
-            else if (k === 'level') { eiHypoLevel = Math.max(1, Math.min(90, parseInt(el.value, 10) || 90)); }
-            else if (k === 'copies') { eiHypoCopies = Math.max(1, Math.min(6, parseInt(el.value, 10) || 1)); }
-            else if (k === 'h1') { eiHypoH1 = Math.max(0, Math.min(5, parseInt(el.value, 10) || 0)); }
-            else if (k === 'h2') { eiHypoH2 = Math.max(0, Math.min(5, parseInt(el.value, 10) || 0)); }
-            else if (k === 'cards') { eiHypoFateCards = Math.max(0, Math.min(20, parseInt(el.value, 10) || 0)); }
+            else if (k === 'slot') { eiHypoSlot = el.value === 'support' ? 'support' : 'main'; eiHypoResult = null; }
+            else if (k === 'level') { eiHypoLevel = clampNum(el.value, 1, 90, 90); eiHypoResult = null; }
+            else if (k === 'copies') { eiHypoCopies = clampNum(el.value, 1, 6, 1); eiHypoResult = null; }
+            else if (k === 'h1') { eiHypoH1 = clampNum(el.value, 0, 5, 0); eiHypoResult = null; }
+            else if (k === 'h2') { eiHypoH2 = clampNum(el.value, 0, 5, 0); eiHypoResult = null; }
+            else if (k === 'cards') { eiHypoFateCards = clampNum(el.value, 0, 20, 0); eiHypoResult = null; }
+            _eiHypoSeq++;
+            eiHypoBusy = false;
+            renderEiTable();
         });
 
         panel.addEventListener('error', e => {

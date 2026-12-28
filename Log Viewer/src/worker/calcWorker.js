@@ -181,7 +181,7 @@ function deserializePrevMap(entries) {
     return m;
 }
 
-function handleMessage(type, payload) {
+async function handleMessage(type, payload, job = null) {
     switch (type) {
         case 'INIT_TABLES': {
             hydrateTablesFromWorker(payload);
@@ -553,7 +553,10 @@ function handleMessage(type, payload) {
             const cache = createHitCalcCache();
             const before = computeTotalsPass(sim, filteredHits, cache, parseTimeToMs).totalCalc;
             const values = {};
+            let potIdx = 0;
             for (const { id, level, max } of payload.pots || []) {
+                if (job?.isCancelled?.()) return null;
+                if (++potIdx % 2 === 0) await new Promise(resolve => setTimeout(resolve, 0));
                 values[id] = {};
                 for (const dir of payload.directions || []) {
                     if (level + dir < 0 || level + dir > max) continue;
@@ -757,7 +760,7 @@ function computeGainsForCtx(uploadCtx, hits) {
                 onceAttr: discSimRawTables.get('onceAttr') || {},
                 onceAttrValue: discSimRawTables.get('onceAttrValue') || {},
             };
-            return computeAllDiscsComparison(filteredHits, allEvents, getOriginRecord(), payload || {}, ctx, tables, getCollectedEffects());
+            return computeAllDiscsComparison(filteredHits, allEvents, getOriginRecord(), payload || {}, ctx, tables, getCollectedEffects(), job);
         }
 
         case 'COMPUTE_EMBLEMS': {
@@ -814,10 +817,28 @@ function computeGainsForCtx(uploadCtx, hits) {
     }
 }
 
-self.onmessage = (e) => {
-    const { id, type, payload } = e.data;
+const latestChannelSeq = new Map();
+
+self.onmessage = async (e) => {
+    const { id, type, payload, channel, seq } = e.data || {};
+    if (type === 'CANCEL_CHANNEL') {
+        const ch = payload?.channel;
+        if (ch) {
+            const prev = latestChannelSeq.get(ch) || 0;
+            latestChannelSeq.set(ch, Math.max(prev, Number(payload?.seq) || prev + 1));
+        }
+        return;
+    }
+    if (channel) latestChannelSeq.set(channel, seq);
     try {
-        const result = handleMessage(type, payload);
+        const job = channel ? {
+            isCancelled: () => latestChannelSeq.get(channel) !== seq,
+        } : null;
+        const result = await handleMessage(type, payload, job);
+        if (channel && latestChannelSeq.get(channel) !== seq) {
+            self.postMessage({ id, ok: true, result: null });
+            return;
+        }
         self.postMessage({ id, ok: true, result });
     } catch (err) {
         self.postMessage({

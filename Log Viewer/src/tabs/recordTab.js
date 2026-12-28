@@ -811,7 +811,8 @@ function recDiscCard(d, index) {
     const stats = recDiscStatsHtml(d, index);
     const notes = [];
     if (index >= 3) {
-        for (const n of discBonusNotesFor(d.id)) {
+        const info = dcDiscLevelInfo(ctx, index);
+        for (const n of discBonusNotesFor(d.id, info?.level ?? d.level ?? 90)) {
             notes.push(`<span class="rec-disc-note" title="${esc(subNoteName(n.noteId))}"><img src="${recNoteUrl(n.noteId)}" alt="" width="16" height="16"><b>${n.count}</b></span>`);
         }
     }
@@ -1347,8 +1348,11 @@ export function resetRecordTab() {
     recView.rec = null;
     recView.synthetic = false;
     recView.synSig = '';
+    recView.showPotMinus = false;
+    recView.showPotPlus = false;
     recView.valueRequest++;
     clearTimeout(recView.valueTimer);
+    calcClient.cancelChannel('potStepValues');
 }
 
 // ─── Interaction ──────────────────────────────────────────────────────────────

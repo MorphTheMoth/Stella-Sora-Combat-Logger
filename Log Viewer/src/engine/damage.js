@@ -208,6 +208,7 @@ export function dcHitBaseAttr(hc) {
 export function dmgTypeAtkStat(dt) {
     if (dt >= 1 && dt <= 4) return 55 + dt;
     if (dt === 5) return 64;
+    if (dt === 6) return 68;
     if (dt === 7) return 66;
     return null;
 }
@@ -215,6 +216,7 @@ export function dmgTypeAtkStat(dt) {
 export function dmgTypeDefStat(dt) {
     if (dt >= 1 && dt <= 4) return 59 + dt;
     if (dt === 5) return 65;
+    if (dt === 6) return 69;
     if (dt === 7) return 67;
     return null;
 }
@@ -222,6 +224,7 @@ export function dmgTypeDefStat(dt) {
 export function critRateExtraIdx(dt) {
     if (dt >= 1 && dt <= 3) return [70, 71, 72][dt - 1];
     if (dt === 5) return 73;
+    if (dt === 6) return 75;
     if (dt === 7) return 74;
     if (dt === 4) return 76;
     return null;
@@ -230,6 +233,7 @@ export function critRateExtraIdx(dt) {
 export function critDmgExtraIdx(dt) {
     if (dt >= 1 && dt <= 3) return [77, 78, 79][dt - 1];
     if (dt === 5) return 80;
+    if (dt === 6) return 82;
     if (dt === 7) return 81;
     if (dt === 4) return 83;
     return null;
@@ -467,10 +471,10 @@ export function applyEffectToBuf(getBuf, attrType, subType, effectType, isRecord
         if (subType === 1) slot = isRecord ? 0 : 1;
         else if (subType === 2) slot = 2;
         else if (subType === 3) slot = 3;
-    } else if (!bySubType && effectType === ELEMENTTYPE_ATTR_FIX) {
-        if (hitElementType === subType) slot = 1;
-    } else if (!bySubType && effectType === ELEMENTTYPE_ATTR_PERCENT_FIX) {
-        if (hitElementType === subType) slot = 2;
+    } else if (!bySubType && (effectType === ELEMENTTYPE_ATTR_FIX || effectType === 54)) {
+        if (Number(hitElementType) === Number(subType)) slot = 1;
+    } else if (!bySubType && (effectType === ELEMENTTYPE_ATTR_PERCENT_FIX || effectType === 58)) {
+        if (Number(hitElementType) === Number(subType)) slot = 2;
     } else if (bySubType || allowUnknown) {
         if (subType === 1) slot = 1;
         else if (subType === 2) slot = 2;
@@ -496,10 +500,10 @@ export function dcApplyEffectValue(statMap, eff, value, sign, hitElementType, ov
             else stat.base = (stat.base || 0) + sign * v;
         } else if (eff.subType === 2) stat.pct = (stat.pct || 0) + sign * v;
         else if (eff.subType === 3) stat.abs = (stat.abs || 0) + sign * v;
-    } else if (!eff.bySubType && et === ELEMENTTYPE_ATTR_FIX) {
-        if (hitElementType === eff.subType) stat.base = (stat.base || 0) + sign * value;
-    } else if (!eff.bySubType && et === ELEMENTTYPE_ATTR_PERCENT_FIX) {
-        if (hitElementType === eff.subType) stat.pct = (stat.pct || 0) + sign * value;
+    } else if (!eff.bySubType && (et === ELEMENTTYPE_ATTR_FIX || et === 54)) {
+        if (Number(hitElementType) === Number(eff.subType)) stat.base = (stat.base || 0) + sign * value;
+    } else if (!eff.bySubType && (et === ELEMENTTYPE_ATTR_PERCENT_FIX || et === 58)) {
+        if (Number(hitElementType) === Number(eff.subType)) stat.pct = (stat.pct || 0) + sign * value;
     } else if (eff.bySubType || eff.allowUnknown) {
         if (eff.subType === 1) stat.base = (stat.base || 0) + sign * value;
         else if (eff.subType === 2) stat.pct = (stat.pct || 0) + sign * value;

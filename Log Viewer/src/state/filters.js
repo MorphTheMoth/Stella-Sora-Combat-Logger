@@ -384,6 +384,7 @@ export function fcResetFilters() {
     filterState.hitSearchQuery = '';
     filterState.eiSearchQuery = '';
     filterState.ecSearchQuery = '';
+    filterState.discsSearchQuery = '';
     filterState.dirtyLog = false;
     filterState.dirtyHits = false;
     for (const key of ['log', 'hits']) {

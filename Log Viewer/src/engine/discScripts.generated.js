@@ -267,14 +267,18 @@ class Disc_213017 extends DiscScriptBase {
 			{
 				if (this._areaHitConfig == null)
 				{
-					this._areaHitConfig = {};
+					this._areaHitConfig = ({
+						fxAlias: "FX/Perk/fx_perk_base_light_lightning_01",
+						hitDamageId: this.hitDamageIdList_1_1[this._discSkillStage_1],
+						damageImmuneDuration: -1
+					});
 				}
 				this._areaHitConfig.position = target.tsTransform.Position;
 				this._rt.api.CircleAreaHit(this._actor, this._areaHitConfig, this.hitRadius_1_3, 0);
 			}
 			else
 			{
-				this._rt.api.HitActor(this._actor, target, this.hitDamageIdList_1_1[this._discSkillStage_1], "FX/Perk/fx_perk_base_light_lightning_01", null, false, HitBox.FeatureFlag.None, null, -1);
+				this._rt.api.HitActor(this._actor, target, this.hitDamageIdList_1_1[this._discSkillStage_1], "FX/Perk/fx_perk_base_light_lightning_01", null, false, 0, null, -1);
 			}
 		}
     CheckActorIsLE(actor, checkAssit = false, isAssist = false) {
@@ -370,7 +374,7 @@ var value;
 		}
     OnBeforePlayerActorHit(actor, target, damageEvent) {
 			super.OnBeforePlayerActorHit(actor, target, damageEvent);
-			if (this.skill2_level >= 1 && actor.actorElementInfo.elementType == HotfixEnum.elementType.WE && target != null && target.actorHealthInfo.hpPercentage >= FDP.FromDouble(0.999))
+			if (this.skill2_level >= 1 && actor.actorElementInfo.elementType == HotfixEnum.elementType.WE && target != null && target.actorHealthInfo.hpPercentage >= (0.999))
 			{
 				this._rt.AddFromAttr(4021100, actor);
 				if (damageEvent.skillSlotType == HotfixEnum.skillSlotType.D)
@@ -588,11 +592,11 @@ class Disc_214002 extends DiscScriptBase {
     OnBeforeHit(damageEvent) {
 var monsterAdventureActor, monsterAdventureActor2, playerAdventureActor, playerAdventureActor2;
 
-			if ((((damageEvent.from) && (damageEvent.from).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (damageEvent.from)), true) : false) && playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.WE && (((damageEvent.to) && (damageEvent.to).$type === 'MonsterAdventureActor') ? ((monsterAdventureActor = (damageEvent.to)), true) : false) && this.lv_s1 > 0 && monsterAdventureActor.buffComponent.CheckBuffByBuffID(this.buff_state))
+			if ((this._rt.isType(damageEvent.from, 'PlayerAdventureActor') ? ((playerAdventureActor = (damageEvent.from)), true) : false) && playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.WE && (this._rt.isType(damageEvent.to, 'MonsterAdventureActor') ? ((monsterAdventureActor = (damageEvent.to)), true) : false) && this.lv_s1 > 0 && monsterAdventureActor.buffComponent.CheckBuffByBuffID(this.buff_state))
 			{
 				this._rt.AddFromAttr(this.once_2_1[this.stage_s2], playerAdventureActor);
 			}
-			if ((((damageEvent.from) && (damageEvent.from).$type === 'MonsterAdventureActor') ? ((monsterAdventureActor2 = (damageEvent.from)), true) : false) && (((damageEvent.to) && (damageEvent.to).$type === 'PlayerAdventureActor') ? ((playerAdventureActor2 = (damageEvent.to)), true) : false) && playerAdventureActor2.actorElementInfo.elementType == HotfixEnum.elementType.WE && playerAdventureActor2 == this._actor && this.lv_s2 > 0 && monsterAdventureActor2.buffComponent.CheckBuffByBuffID(this.buff_state))
+			if ((this._rt.isType(damageEvent.from, 'MonsterAdventureActor') ? ((monsterAdventureActor2 = (damageEvent.from)), true) : false) && (this._rt.isType(damageEvent.to, 'PlayerAdventureActor') ? ((playerAdventureActor2 = (damageEvent.to)), true) : false) && playerAdventureActor2.actorElementInfo.elementType == HotfixEnum.elementType.WE && playerAdventureActor2 == this._actor && this.lv_s2 > 0 && monsterAdventureActor2.buffComponent.CheckBuffByBuffID(this.buff_state))
 			{
 				this._rt.AddFromAttr(this.once_2_2[this.stage_s2], monsterAdventureActor2);
 			}
@@ -612,7 +616,7 @@ var monsterAdventureActor, monsterAdventureActor2, playerAdventureActor, playerA
 			if (this.lv_s3 >= 1 && actor.actorElementInfo.elementType == HotfixEnum.elementType.AE && damageEvent.isKill && (this._actor.LogicTime - this.curTime > this.cd_3 || this.curTime <= 0))
 			{
 				this.curTime = this._actor.LogicTime;
-				actor.GetLogicComponent().ResetSkillCD(ActionKey.B);
+				actor.GetLogicComponent().ResetSkillCD(this._rt.ActionKey.B);
 			}
 		}
 }
@@ -803,7 +807,7 @@ var monsterAdventureActor, summoner;
 				return;
 			}
 			let adventureActor = (adventurActorSpawned.sender);
-			if (this.lv_s1 <= 0 || !((((adventureActor) && (adventureActor).$type === 'MonsterAdventureActor') ? ((monsterAdventureActor = (adventureActor)), true) : false)) || !(((summoner = (adventureActor).GetSummoner()) != null)))
+			if (this.lv_s1 <= 0 || !((this._rt.isType(adventureActor, 'MonsterAdventureActor') ? ((monsterAdventureActor = (adventureActor)), true) : false)) || !(((summoner = (adventureActor).GetSummoner()) != null)))
 			{
 				return;
 			}
@@ -824,7 +828,7 @@ var monsterAdventureActor, summoner;
     OnReceiveDamage(damageEvent) {
 var monsterAdventureActor, monsterAdventureActor2, summoner;
 
-			if (this.lv_s1 > 0 && (((damageEvent.from) && (damageEvent.from).$type === 'MonsterAdventureActor') ? ((monsterAdventureActor = (damageEvent.from)), true) : false) && (((summoner = (monsterAdventureActor).GetSummoner()) != null)) && this.mainCtrActor.actorElementInfo.elementType == HotfixEnum.elementType.DE && this.mainCtrActor.buffComponent.CheckBuffByBuffID(this.buffId_s1[this.stage_s1]) && summoner.actorElementInfo.elementType == HotfixEnum.elementType.DE && (((damageEvent.to) && (damageEvent.to).$type === 'MonsterAdventureActor') ? ((monsterAdventureActor2 = (damageEvent.to)), true) : false))
+			if (this.lv_s1 > 0 && (this._rt.isType(damageEvent.from, 'MonsterAdventureActor') ? ((monsterAdventureActor = (damageEvent.from)), true) : false) && (((summoner = (monsterAdventureActor).GetSummoner()) != null)) && this.mainCtrActor.actorElementInfo.elementType == HotfixEnum.elementType.DE && this.mainCtrActor.buffComponent.CheckBuffByBuffID(this.buffId_s1[this.stage_s1]) && summoner.actorElementInfo.elementType == HotfixEnum.elementType.DE && (this._rt.isType(damageEvent.to, 'MonsterAdventureActor') ? ((monsterAdventureActor2 = (damageEvent.to)), true) : false))
 			{
 				monsterAdventureActor2.buffComponent.AddBuff(this.buffId_s1_Hurt[this.stage_s1], monsterAdventureActor);
 			}
@@ -918,7 +922,7 @@ class Disc_214005 extends DiscScriptBase {
 var playerAdventureActor;
 
 			super.OnCastSkill(castSkillEvent);
-			if (!((((castSkillEvent.sender) && (castSkillEvent.sender).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (castSkillEvent.sender)), true) : false)))
+			if (!((this._rt.isType(castSkillEvent.sender, 'PlayerAdventureActor') ? ((playerAdventureActor = (castSkillEvent.sender)), true) : false)))
 			{
 				return;
 			}
@@ -942,7 +946,7 @@ var playerAdventureActor;
 var actor;
 
 			super.OnCastEndSkill(castSkillEvent);
-			if ((((castSkillEvent.sender) && (castSkillEvent.sender).$type === 'PlayerAdventureActor') ? ((actor = (castSkillEvent.sender)), true) : false) && this.CheckActorIsWE(actor, true, true) && castSkillEvent.skillEventInfo.skillSlotType == HotfixEnum.skillSlotType.B)
+			if ((this._rt.isType(castSkillEvent.sender, 'PlayerAdventureActor') ? ((actor = (castSkillEvent.sender)), true) : false) && this.CheckActorIsWE(actor, true, true) && castSkillEvent.skillEventInfo.skillSlotType == HotfixEnum.skillSlotType.B)
 			{
 				this._hitCount_1_4 = 0;
 			}
@@ -961,7 +965,7 @@ var actor;
 				if (damageEvent.skillSlotType == HotfixEnum.skillSlotType.NORMAL)
 				{
 					let scriptValue = this._rt.GetScriptValue(actor, this.parameterIdList_1_1_1[this._discSkillStage_1]);
-					if ((FP.Zero) <= scriptValue)
+					if ((0) <= scriptValue)
 					{
 						target.buffComponent.AddBuff(4005009, actor);
 					}
@@ -969,7 +973,7 @@ var actor;
 				else if (damageEvent.skillSlotType == HotfixEnum.skillSlotType.B)
 				{
 					let scriptValue2 = this._rt.GetScriptValue(actor, this.parameterIdList_1_1_2[this._discSkillStage_1]);
-					if ((FP.Zero) <= scriptValue2)
+					if ((0) <= scriptValue2)
 					{
 						target.buffComponent.AddBuff(4005009, actor);
 					}
@@ -1150,7 +1154,7 @@ class Disc_214006 extends DiscScriptBase {
     OnReceiveDamage(damageEvent) {
 var playerAdventureActor;
 
-			if (damageEvent.from != null && (((damageEvent.from) && (damageEvent.from).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (damageEvent.from)), true) : false) && ((damageEvent.to)?.isMonster ? (damageEvent.to) : null) != null && this.lv_s1 >= 5 && playerAdventureActor.isAssist && playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.DE && (this.mainCtrActor.LogicTime - this.triggerTime > this.interval_slv5 || this.triggerTime <= 0))
+			if (damageEvent.from != null && (this._rt.isType(damageEvent.from, 'PlayerAdventureActor') ? ((playerAdventureActor = (damageEvent.from)), true) : false) && ((damageEvent.to)?.isMonster ? (damageEvent.to) : null) != null && this.lv_s1 >= 5 && playerAdventureActor.isAssist && playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.DE && (this.mainCtrActor.LogicTime - this.triggerTime > this.interval_slv5 || this.triggerTime <= 0))
 			{
 				playerAdventureActor.buffComponent.AddBuff(this.buff_s1v5_atk, playerAdventureActor);
 				this.triggerTime = this.mainCtrActor.LogicTime;
@@ -1165,7 +1169,7 @@ var summoner;
 				return;
 			}
 			let adventureActor = (adventurActorSpawned.sender);
-			if (!(((adventureActor) && (adventureActor).$type === 'MonsterAdventureActor')) || !(((summoner = (adventureActor).GetSummoner()) != null)))
+			if (!(this._rt.isType(adventureActor, 'MonsterAdventureActor')) || !(((summoner = (adventureActor).GetSummoner()) != null)))
 			{
 				return;
 			}
@@ -1188,7 +1192,7 @@ var summoner;
 			}
 		}
     OnDied(evt) {
-			if (!(((evt.actor) && (evt.actor).$type === 'MonsterAdventureActor')) || !((evt.actor).GetSummoner() != null))
+			if (!(this._rt.isType(evt.actor, 'MonsterAdventureActor')) || !((evt.actor).GetSummoner() != null))
 			{
 				return;
 			}
@@ -1209,7 +1213,7 @@ var summoner;
 			{
 				return;
 			}
-			CommonUtils.SearchNearTargetsByCircle(evt.actor, this.range_s1v3, true, false, this.entities);
+			this._rt.api.SearchNearTargetsByCircle(evt.actor, this.range_s1v3, true, false, this.entities);
 			for (let j = 0; j < this._rt.len(this.entities); j++)
 			{
 				let monsterAdventureActor = ((this.entities[j])?.isMonster ? (this.entities[j]) : null);
@@ -1268,7 +1272,7 @@ class Disc_214007 extends DiscScriptBase {
 var playerAdventureActor;
 
 			super.OnCastSkill(castSkillEvent);
-			if (this._discSkillLevel_1 > 1 && (((castSkillEvent.sender) && (castSkillEvent.sender).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (castSkillEvent.sender)), true) : false) && this.CheckActorIsLE(playerAdventureActor, true) && castSkillEvent.skillEventInfo.skillSlotType == HotfixEnum.skillSlotType.B)
+			if (this._discSkillLevel_1 > 1 && (this._rt.isType(castSkillEvent.sender, 'PlayerAdventureActor') ? ((playerAdventureActor = (castSkillEvent.sender)), true) : false) && this.CheckActorIsLE(playerAdventureActor, true) && castSkillEvent.skillEventInfo.skillSlotType == HotfixEnum.skillSlotType.B)
 			{
 				playerAdventureActor.buffComponent.AddBuff(4007006, playerAdventureActor);
 			}
@@ -1303,7 +1307,7 @@ var playerAdventureActor;
 var playerAdventureActor;
 
 			super.OnElementMarkTrigger(_evt);
-			if (this._discSkillLevel_3 > 0 && (((_evt.triggerActor) && (_evt.triggerActor).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (_evt.triggerActor)), true) : false) && this.CheckActorIsLE(playerAdventureActor) && _evt.elementType == HotfixEnum.elementType.LE)
+			if (this._discSkillLevel_3 > 0 && (this._rt.isType(_evt.triggerActor, 'PlayerAdventureActor') ? ((playerAdventureActor = (_evt.triggerActor)), true) : false) && this.CheckActorIsLE(playerAdventureActor) && _evt.elementType == HotfixEnum.elementType.LE)
 			{
 				_evt.markActor.buffComponent.AddBuff(4007201, playerAdventureActor);
 			}
@@ -1314,7 +1318,7 @@ var playerAdventureActor;
 			if (this._discSkillLevel_1 > 3)
 			{
 				let adventureActorGetBuff = (evt);
-				if (this._rt.has(adventureActorGetBuff.eventInfo.buffTags, CommonDefine.Light) && (((adventureActorGetBuff.from) && (adventureActorGetBuff.from).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (adventureActorGetBuff.from)), true) : false) && this.CheckActorIsLE(playerAdventureActor, true, true))
+				if (this._rt.has(adventureActorGetBuff.eventInfo.buffTags, CommonDefine.Light) && (this._rt.isType(adventureActorGetBuff.from, 'PlayerAdventureActor') ? ((playerAdventureActor = (adventureActorGetBuff.from)), true) : false) && this.CheckActorIsLE(playerAdventureActor, true, true))
 				{
 					playerAdventureActor.buffComponent.AddBuff(4007007, playerAdventureActor);
 				}
@@ -1323,7 +1327,7 @@ var playerAdventureActor;
     OnAddShield(evt) {
 var playerAdventureActor;
 
-			if (this._discSkillLevel_1 > 4 && (((evt) && (evt).$type === 'AdventureActorAddShield' && (evt).from?.isPlayer) ? ((playerAdventureActor = (evt).from), true) : false) && this.CheckActorIsLE(playerAdventureActor, true, true))
+			if (this._discSkillLevel_1 > 4 && ((this._rt.isType(evt, 'AdventureActorAddShield') && (evt).from?.isPlayer) ? ((playerAdventureActor = (evt).from), true) : false) && this.CheckActorIsLE(playerAdventureActor, true, true))
 			{
 				playerAdventureActor.buffComponent.AddBuff(4007008, playerAdventureActor);
 			}
@@ -1390,7 +1394,7 @@ class Disc_214008 extends DiscScriptBase {
     OnBeforeHit(damageEvent) {
 var monsterAdventureActor, playerAdventureActor;
 
-			if (this.lv_s1 <= 0 || !((((damageEvent.to) && (damageEvent.to).$type === 'MonsterAdventureActor') ? ((monsterAdventureActor = (damageEvent.to)), true) : false)))
+			if (this.lv_s1 <= 0 || !((this._rt.isType(damageEvent.to, 'MonsterAdventureActor') ? ((monsterAdventureActor = (damageEvent.to)), true) : false)))
 			{
 				return;
 			}
@@ -1407,7 +1411,7 @@ var monsterAdventureActor, playerAdventureActor;
 			{
 				this._rt.AddToAttr(this.onceId_1_2[this.stage_s1], monsterAdventureActor);
 			}
-			if ((((damageEvent.from) && (damageEvent.from).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (damageEvent.from)), true) : false) && this._actor.actorElementInfo.elementType == HotfixEnum.elementType.WE)
+			if ((this._rt.isType(damageEvent.from, 'PlayerAdventureActor') ? ((playerAdventureActor = (damageEvent.from)), true) : false) && this._actor.actorElementInfo.elementType == HotfixEnum.elementType.WE)
 			{
 				if (this.lv_s2 > 0 && playerAdventureActor == this._actor)
 				{
@@ -1628,7 +1632,7 @@ class Disc_214012 extends DiscScriptBase {
     OnAddBuff(evt) {
 var adventureActorGetBuff;
 
-			if (this.lv_s3 > 0 && (((evt) && (evt).$type === 'AdventureActorGetBuff') ? ((adventureActorGetBuff = (evt)), true) : false) && (this._rt.has(adventureActorGetBuff.eventInfo.buffTags, this.Dark) || this._rt.has(adventureActorGetBuff.eventInfo.buffTags, this.DarkMark1) || this._rt.has(adventureActorGetBuff.eventInfo.buffTags, this.DarkMark2)))
+			if (this.lv_s3 > 0 && (this._rt.isType(evt, 'AdventureActorGetBuff') ? ((adventureActorGetBuff = (evt)), true) : false) && (this._rt.has(adventureActorGetBuff.eventInfo.buffTags, this.Dark) || this._rt.has(adventureActorGetBuff.eventInfo.buffTags, this.DarkMark1) || this._rt.has(adventureActorGetBuff.eventInfo.buffTags, this.DarkMark2)))
 			{
 				let flag = false;
 				let playerAdventureActor = ((adventureActorGetBuff.from)?.isPlayer ? (adventureActorGetBuff.from) : null);
@@ -1766,7 +1770,7 @@ class Disc_214015 extends DiscScriptBase {
     OnReceiveDamage(damageEvent) {
 var playerAdventureActor;
 
-			if (!(damageEvent.from != null) || !((((damageEvent.from) && (damageEvent.from).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (damageEvent.from)), true) : false)))
+			if (!(damageEvent.from != null) || !((this._rt.isType(damageEvent.from, 'PlayerAdventureActor') ? ((playerAdventureActor = (damageEvent.from)), true) : false)))
 			{
 				return;
 			}
@@ -1816,7 +1820,7 @@ class Disc_214016 extends DiscScriptBase {
     OnProactiveReduceSkillSection(evt) {
 var adventureActorProactiveReduceSkillSectionEvent, sender;
 
-			if ((((evt) && (evt).$type === 'AdventureActorProactiveReduceSkillSectionEvent' && (evt).skillEventInfo != null && (evt).sender?.isPlayer) ? ((adventureActorProactiveReduceSkillSectionEvent = (evt)), (sender = (evt).sender), true) : false) && this.lv_s1 > 0 && !sender.isAssist && sender.actorElementInfo.elementType == HotfixEnum.elementType.AE && adventureActorProactiveReduceSkillSectionEvent.skillEventInfo.skillSlotType == HotfixEnum.skillSlotType.B)
+			if (((this._rt.isType(evt, 'AdventureActorProactiveReduceSkillSectionEvent') && (evt).skillEventInfo != null && (evt).sender?.isPlayer) ? ((adventureActorProactiveReduceSkillSectionEvent = (evt)), (sender = (evt).sender), true) : false) && this.lv_s1 > 0 && !sender.isAssist && sender.actorElementInfo.elementType == HotfixEnum.elementType.AE && adventureActorProactiveReduceSkillSectionEvent.skillEventInfo.skillSlotType == HotfixEnum.skillSlotType.B)
 			{
 				sender.buffComponent.AddBuff(this.buffId_1[this.stage_s1], sender);
 				if (this.lv_s2 > 0)
@@ -1848,7 +1852,7 @@ var adventureActorProactiveReduceSkillSectionEvent, sender;
     OnReceiveDamage(damageEvent) {
 var playerAdventureActor;
 
-			if (!(damageEvent.from != null) || !((((damageEvent.from) && (damageEvent.from).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (damageEvent.from)), true) : false)))
+			if (!(damageEvent.from != null) || !((this._rt.isType(damageEvent.from, 'PlayerAdventureActor') ? ((playerAdventureActor = (damageEvent.from)), true) : false)))
 			{
 				return;
 			}
@@ -1927,7 +1931,7 @@ var playerAdventureActor;
 			if (this.lv_s1 > 0)
 			{
 				let adeventrueShootCost = (evt);
-				if ((((adeventrueShootCost.sender)?.isPlayer && (adeventrueShootCost.sender).isAssist === false) ? ((playerAdventureActor = (adeventrueShootCost.sender)), true) : false) && playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.FE)
+				if (((this._rt.isType(adeventrueShootCost.sender, 'PlayerAdventureActor') && (adeventrueShootCost.sender).isAssist === false) ? ((playerAdventureActor = (adeventrueShootCost.sender)), true) : false) && playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.FE)
 				{
 					this.AddBuff(playerAdventureActor, adeventrueShootCost.cost * this.count_s1_2);
 				}
@@ -1939,7 +1943,7 @@ var playerAdventureActor;
 			if (this.lv_s1 > 0)
 			{
 				let adventureActorGetBuff = (evt);
-				if ((((adventureActorGetBuff.sender) && (adventureActorGetBuff.sender).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (adventureActorGetBuff.sender)), true) : false) && adventureActorGetBuff.eventInfo.buffId == this.buffId_s1_atk[this.stage_s1] && playerAdventureActor.buffComponent.GetBuffNumByID(this.buffId_s1_atk[this.stage_s1]) >= this.maxCount_s1[this.stage_s1])
+				if ((this._rt.isType(adventureActorGetBuff.sender, 'PlayerAdventureActor') ? ((playerAdventureActor = (adventureActorGetBuff.sender)), true) : false) && adventureActorGetBuff.eventInfo.buffId == this.buffId_s1_atk[this.stage_s1] && playerAdventureActor.buffComponent.GetBuffNumByID(this.buffId_s1_atk[this.stage_s1]) >= this.maxCount_s1[this.stage_s1])
 				{
 					playerAdventureActor.buffComponent.AddBuff(this.buffId_s1_burn, playerAdventureActor);
 				}
@@ -1953,7 +1957,7 @@ var playerAdventureActor;
 				return;
 			}
 			let adventureActorRemoveBuff = (evt);
-			if ((((adventureActorRemoveBuff.sender) && (adventureActorRemoveBuff.sender).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (adventureActorRemoveBuff.sender)), true) : false) && adventureActorRemoveBuff.eventInfo.buffId == this.buffId_s1_burn)
+			if ((this._rt.isType(adventureActorRemoveBuff.sender, 'PlayerAdventureActor') ? ((playerAdventureActor = (adventureActorRemoveBuff.sender)), true) : false) && adventureActorRemoveBuff.eventInfo.buffId == this.buffId_s1_burn)
 			{
 				playerAdventureActor.buffComponent.RemoveBuffByBuffId(this.buffId_s1_atk[this.stage_s1]);
 				if (this.lv_s3 > 0)
@@ -1965,7 +1969,7 @@ var playerAdventureActor;
     OnReceiveDamage(damageEvent) {
 var playerAdventureActor;
 
-			if (damageEvent.from != null && (((damageEvent.from) && (damageEvent.from).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (damageEvent.from)), true) : false))
+			if (damageEvent.from != null && (this._rt.isType(damageEvent.from, 'PlayerAdventureActor') ? ((playerAdventureActor = (damageEvent.from)), true) : false))
 			{
 				let monsterAdventureActor = ((damageEvent.to)?.isMonster ? (damageEvent.to) : null);
 				if (monsterAdventureActor != null && this.lv_s1 > 0 && damageEvent.damageType == HotfixEnum.damageType.NORMAL && playerAdventureActor.buffComponent.CheckBuffByBuffID(this.buffId_s1_burn))
@@ -2008,7 +2012,7 @@ class Disc_214018 extends DiscScriptBase {
 			}
 		}
     OnUpdateFateCardInfo(evt) {
-			if (((evt) && (evt).$type === 'ActorRefreshFateCardInfo'))
+			if (this._rt.isType(evt, 'ActorRefreshFateCardInfo'))
 			{
 				this.AddBuffByCard();
 			}
@@ -2078,7 +2082,7 @@ class Disc_214019 extends DiscScriptBase {
 			this.StopLogicCoroutine(this.corAddBuff);
 		}
     OnUpdateFateCardInfo(evt) {
-			if (((evt) && (evt).$type === 'ActorRefreshFateCardInfo'))
+			if (this._rt.isType(evt, 'ActorRefreshFateCardInfo'))
 			{
 				this.AddBuffByCard();
 			}
@@ -2140,7 +2144,7 @@ class Disc_214020 extends DiscScriptBase {
 			}
 		}
     OnUpdateFateCardInfo(evt) {
-			if (((evt) && (evt).$type === 'ActorRefreshFateCardInfo'))
+			if (this._rt.isType(evt, 'ActorRefreshFateCardInfo'))
 			{
 				this.AddBuffByCard();
 			}
@@ -2217,7 +2221,7 @@ class Disc_214021 extends DiscScriptBase {
 			this.killCount = 0;
 		}
     OnUpdateFateCardInfo(evt) {
-			if (((evt) && (evt).$type === 'ActorRefreshFateCardInfo'))
+			if (this._rt.isType(evt, 'ActorRefreshFateCardInfo'))
 			{
 				this.AddBuffByCard();
 			}
@@ -2279,7 +2283,7 @@ class Disc_214022 extends DiscScriptBase {
 			this._rt.module.RemoveEventListener("ACTOR_REFRESH_FATECARD_INFO", 'this.OnUpdateFateCardInfo');
 		}
     OnUpdateFateCardInfo(evt) {
-			if (((evt) && (evt).$type === 'ActorRefreshFateCardInfo'))
+			if (this._rt.isType(evt, 'ActorRefreshFateCardInfo'))
 			{
 				this.AddBuffByCard();
 			}
@@ -2309,7 +2313,7 @@ class Disc_214022 extends DiscScriptBase {
     OnReceiveDamage(damageEvent) {
 var monsterAdventureActor;
 
-			if (this.lv_s2 > 0 && (((damageEvent.to) && (damageEvent.to).$type === 'MonsterAdventureActor') ? ((monsterAdventureActor = (damageEvent.to)), true) : false) && !((monsterAdventureActor).GetSummoner() != null) && !this.trigger && damageEvent.isKill && monsterAdventureActor.monsterInfo.epicType == HotfixEnum.monsterEpicType.NORMAL)
+			if (this.lv_s2 > 0 && (this._rt.isType(damageEvent.to, 'MonsterAdventureActor') ? ((monsterAdventureActor = (damageEvent.to)), true) : false) && !((monsterAdventureActor).GetSummoner() != null) && !this.trigger && damageEvent.isKill && monsterAdventureActor.monsterInfo.epicType == HotfixEnum.monsterEpicType.NORMAL)
 			{
 				this.count++;
 				this.trigger = this.count >= this.killCount_2;
@@ -2367,7 +2371,7 @@ class Disc_214023 extends DiscScriptBase {
 			this._rt.module.RemoveEventListener("ACTOR_REFRESH_FATECARD_INFO", 'this.OnUpdateFateCardInfo');
 		}
     OnUpdateFateCardInfo(evt) {
-			if (((evt) && (evt).$type === 'ActorRefreshFateCardInfo'))
+			if (this._rt.isType(evt, 'ActorRefreshFateCardInfo'))
 			{
 				this.AddBuffByCard();
 			}
@@ -2421,7 +2425,7 @@ class Disc_214024 extends DiscScriptBase {
     OnGetBuff(evt) {
 var adventureActorGetBuff;
 
-			if ((((evt) && (evt).$type === 'AdventureActorGetBuff') ? ((adventureActorGetBuff = (evt)), true) : false) && this.lv_s3 > 0)
+			if ((this._rt.isType(evt, 'AdventureActorGetBuff') ? ((adventureActorGetBuff = (evt)), true) : false) && this.lv_s3 > 0)
 			{
 				let playerAdventureActor = ((adventureActorGetBuff.from)?.isPlayer ? (adventureActorGetBuff.from) : null);
 				if (playerAdventureActor != null && playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.AE && playerAdventureActor.isAssist && this._rt.has(adventureActorGetBuff.eventInfo.buffTags, CommonDefine.Wind))
@@ -2434,7 +2438,7 @@ var adventureActorGetBuff;
 var playerAdventureActor;
 
 			super.OnBeforeHit(damageEvent);
-			if (this.lv_s3 > 0 && (((damageEvent.from) && (damageEvent.from).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (damageEvent.from)), true) : false) && ((damageEvent.to) && (damageEvent.to).$type === 'MonsterAdventureActor') && playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.AE && playerAdventureActor.isAssist && playerAdventureActor.buffComponent.CheckBuffByBuffID(this.buff_s3[this.stage_s3]))
+			if (this.lv_s3 > 0 && (this._rt.isType(damageEvent.from, 'PlayerAdventureActor') ? ((playerAdventureActor = (damageEvent.from)), true) : false) && this._rt.isType(damageEvent.to, 'MonsterAdventureActor') && playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.AE && playerAdventureActor.isAssist && playerAdventureActor.buffComponent.CheckBuffByBuffID(this.buff_s3[this.stage_s3]))
 			{
 				this._rt.AddFromAttr(this.once_s3[this.stage_s3], playerAdventureActor);
 			}
@@ -2685,11 +2689,11 @@ var monsterAdventureActor, monsterAdventureActor2, playerAdventureActor, playerA
 
 			if (this.lv_s3 > 0)
 			{
-				if ((((damageEvent.from) && (damageEvent.from).$type === 'MonsterAdventureActor') ? ((monsterAdventureActor = (damageEvent.from)), true) : false) && (((damageEvent.to) && (damageEvent.to).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (damageEvent.to)), true) : false) && playerAdventureActor == this._actor && monsterAdventureActor.buffComponent.CheckBuffByBuffID(4029999))
+				if ((this._rt.isType(damageEvent.from, 'MonsterAdventureActor') ? ((monsterAdventureActor = (damageEvent.from)), true) : false) && (this._rt.isType(damageEvent.to, 'PlayerAdventureActor') ? ((playerAdventureActor = (damageEvent.to)), true) : false) && playerAdventureActor == this._actor && monsterAdventureActor.buffComponent.CheckBuffByBuffID(4029999))
 				{
 					this._rt.AddFromAttr(this.once_3_1[this.stage_s3], monsterAdventureActor);
 				}
-				if ((((damageEvent.from) && (damageEvent.from).$type === 'PlayerAdventureActor') ? ((playerAdventureActor2 = (damageEvent.from)), true) : false) && (((damageEvent.to) && (damageEvent.to).$type === 'MonsterAdventureActor') ? ((monsterAdventureActor2 = (damageEvent.to)), true) : false) && playerAdventureActor2.actorElementInfo.elementType == HotfixEnum.elementType.LE && monsterAdventureActor2.buffComponent.CheckBuffByBuffID(4029999))
+				if ((this._rt.isType(damageEvent.from, 'PlayerAdventureActor') ? ((playerAdventureActor2 = (damageEvent.from)), true) : false) && (this._rt.isType(damageEvent.to, 'MonsterAdventureActor') ? ((monsterAdventureActor2 = (damageEvent.to)), true) : false) && playerAdventureActor2.actorElementInfo.elementType == HotfixEnum.elementType.LE && monsterAdventureActor2.buffComponent.CheckBuffByBuffID(4029999))
 				{
 					this._rt.AddFromAttr(this.once_3_2[this.stage_s3], playerAdventureActor2);
 				}
@@ -2766,7 +2770,7 @@ class Disc_214031 extends DiscScriptBase {
     OnBeforeHit(damageEvent) {
 var fromActor, playerAdventureActor;
 
-			if ((((damageEvent.from) && (damageEvent.from).$type === 'MonsterAdventureActor') ? ((fromActor = (damageEvent.from)), true) : false) && (((damageEvent.to) && (damageEvent.to).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (damageEvent.to)), true) : false) && playerAdventureActor == this._actor && this.lv_s2 > 0 && this.iState)
+			if ((this._rt.isType(damageEvent.from, 'MonsterAdventureActor') ? ((fromActor = (damageEvent.from)), true) : false) && (this._rt.isType(damageEvent.to, 'PlayerAdventureActor') ? ((playerAdventureActor = (damageEvent.to)), true) : false) && playerAdventureActor == this._actor && this.lv_s2 > 0 && this.iState)
 			{
 				this._rt.AddFromAttr(this.once_2[this.stage_s2], fromActor);
 			}
@@ -2888,7 +2892,7 @@ class Disc_214033 extends DiscScriptBase {
     OnGetBuff(evt) {
 var adventureActorGetBuff;
 
-			if (this.lv_s2 <= 0 || !((((evt) && (evt).$type === 'AdventureActorGetBuff' && (evt).sender?.isPlayer && (evt).sender.isAssist === false) ? ((adventureActorGetBuff = (evt)), true) : false)) || adventureActorGetBuff.eventInfo.buffId != this.buff_state)
+			if (this.lv_s2 <= 0 || !(((this._rt.isType(evt, 'AdventureActorGetBuff') && (evt).sender?.isPlayer && (evt).sender.isAssist === false) ? ((adventureActorGetBuff = (evt)), true) : false)) || adventureActorGetBuff.eventInfo.buffId != this.buff_state)
 			{
 				return;
 			}
@@ -2904,7 +2908,7 @@ var adventureActorGetBuff;
     OnRemoveBuff(evt) {
 var adventureActorRemoveBuff;
 
-			if (this.lv_s2 <= 0 || !((((evt) && (evt).$type === 'AdventureActorRemoveBuff' && (evt).sender?.isPlayer && (evt).sender.isAssist === false) ? ((adventureActorRemoveBuff = (evt)), true) : false)) || adventureActorRemoveBuff.eventInfo.buffId != this.buff_state)
+			if (this.lv_s2 <= 0 || !(((this._rt.isType(evt, 'AdventureActorRemoveBuff') && (evt).sender?.isPlayer && (evt).sender.isAssist === false) ? ((adventureActorRemoveBuff = (evt)), true) : false)) || adventureActorRemoveBuff.eventInfo.buffId != this.buff_state)
 			{
 				return;
 			}
@@ -2985,7 +2989,7 @@ var playerAdventureActor;
 				return;
 			}
 			let adventureActorHpChangedEvent = evt;
-			if (!((((adventureActorHpChangedEvent.sender) && (adventureActorHpChangedEvent.sender).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (adventureActorHpChangedEvent.sender)), true) : false)) || playerAdventureActor.actorElementInfo.elementType != HotfixEnum.elementType.SE || !adventureActorHpChangedEvent.isCovery)
+			if (!((this._rt.isType(adventureActorHpChangedEvent.sender, 'PlayerAdventureActor') ? ((playerAdventureActor = (adventureActorHpChangedEvent.sender)), true) : false)) || playerAdventureActor.actorElementInfo.elementType != HotfixEnum.elementType.SE || !adventureActorHpChangedEvent.isCovery)
 			{
 				return;
 			}
@@ -3031,7 +3035,7 @@ class Disc_214038 extends DiscScriptBase {
 var playerAdventureActor;
 
 			super.OnReceiveDamage(damageEvent);
-			if (this.lv_s3 <= 0 || !((((damageEvent.from)?.isPlayer && (damageEvent.from).isAssist === false) ? ((playerAdventureActor = (damageEvent.from)), true) : false)) || playerAdventureActor.actorElementInfo.elementType != HotfixEnum.elementType.LE || damageEvent.skillSlotType != HotfixEnum.skillSlotType.B || playerAdventureActor.buffComponent.CheckBuffByBuffID(this.buff_3_dmg[this.stage_s3]) || ++this.curCount <= this.count_3[this.stage_s3])
+			if (this.lv_s3 <= 0 || !(((this._rt.isType(damageEvent.from, 'PlayerAdventureActor') && (damageEvent.from).isAssist === false) ? ((playerAdventureActor = (damageEvent.from)), true) : false)) || playerAdventureActor.actorElementInfo.elementType != HotfixEnum.elementType.LE || damageEvent.skillSlotType != HotfixEnum.skillSlotType.B || playerAdventureActor.buffComponent.CheckBuffByBuffID(this.buff_3_dmg[this.stage_s3]) || ++this.curCount <= this.count_3[this.stage_s3])
 			{
 				return;
 			}
@@ -3074,11 +3078,11 @@ class Disc_214039 extends DiscScriptBase {
 var playerAdventureActor, playerAdventureActor2;
 
 			super.OnCastSkill(castSkillEvent);
-			if (this.lv_s1 > 0 && (((castSkillEvent.sender) && (castSkillEvent.sender).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (castSkillEvent.sender)), true) : false) && playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.LE && !playerAdventureActor.isAssist && castSkillEvent.skillEventInfo.skillSlotType == HotfixEnum.skillSlotType.D)
+			if (this.lv_s1 > 0 && (this._rt.isType(castSkillEvent.sender, 'PlayerAdventureActor') ? ((playerAdventureActor = (castSkillEvent.sender)), true) : false) && playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.LE && !playerAdventureActor.isAssist && castSkillEvent.skillEventInfo.skillSlotType == HotfixEnum.skillSlotType.D)
 			{
 				this.inUltra = true;
 			}
-			if (this.lv_s3 <= 0 || !((((castSkillEvent.sender) && (castSkillEvent.sender).$type === 'PlayerAdventureActor') ? ((playerAdventureActor2 = (castSkillEvent.sender)), true) : false)) || playerAdventureActor2.actorElementInfo.elementType != HotfixEnum.elementType.LE || playerAdventureActor2.isAssist || castSkillEvent.skillEventInfo.skillSlotType != HotfixEnum.skillSlotType.B)
+			if (this.lv_s3 <= 0 || !((this._rt.isType(castSkillEvent.sender, 'PlayerAdventureActor') ? ((playerAdventureActor2 = (castSkillEvent.sender)), true) : false)) || playerAdventureActor2.actorElementInfo.elementType != HotfixEnum.elementType.LE || playerAdventureActor2.isAssist || castSkillEvent.skillEventInfo.skillSlotType != HotfixEnum.skillSlotType.B)
 			{
 				return;
 			}
@@ -3102,7 +3106,7 @@ var playerAdventureActor, playerAdventureActor2;
 var playerAdventureActor;
 
 			super.OnCastEndSkill(castSkillEvent);
-			if (this.lv_s1 > 0 && (((castSkillEvent.sender) && (castSkillEvent.sender).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (castSkillEvent.sender)), true) : false) && playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.LE && !playerAdventureActor.isAssist && castSkillEvent.skillEventInfo.skillSlotType == HotfixEnum.skillSlotType.D)
+			if (this.lv_s1 > 0 && (this._rt.isType(castSkillEvent.sender, 'PlayerAdventureActor') ? ((playerAdventureActor = (castSkillEvent.sender)), true) : false) && playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.LE && !playerAdventureActor.isAssist && castSkillEvent.skillEventInfo.skillSlotType == HotfixEnum.skillSlotType.D)
 			{
 				this.inUltra = false;
 			}
@@ -3111,7 +3115,7 @@ var playerAdventureActor;
 var playerAdventureActor;
 
 			super.OnReceiveDamage(damageEvent);
-			if (this.lv_s3 > 0 && (((damageEvent.from) && (damageEvent.from).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (damageEvent.from)), true) : false) && playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.LE && damageEvent.damageType == HotfixEnum.damageType.SKILL && this.mainCtrActor.actorElementInfo.elementType == HotfixEnum.elementType.LE && !this.mainCtrActor.isAssist)
+			if (this.lv_s3 > 0 && (this._rt.isType(damageEvent.from, 'PlayerAdventureActor') ? ((playerAdventureActor = (damageEvent.from)), true) : false) && playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.LE && damageEvent.damageType == HotfixEnum.damageType.SKILL && this.mainCtrActor.actorElementInfo.elementType == HotfixEnum.elementType.LE && !this.mainCtrActor.isAssist)
 			{
 				this.mainCtrActor.buffComponent.AddBuff(this.buff_3_Mark[this.stage_s3], playerAdventureActor);
 			}
@@ -3120,7 +3124,7 @@ var playerAdventureActor;
 var playerAdventureActor;
 
 			super.OnElementMarkTrigger(_evt);
-			if (this.lv_s1 <= 0 || !this.inUltra || !((((_evt.triggerActor) && (_evt.triggerActor).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (_evt.triggerActor)), true) : false)) || playerAdventureActor.actorElementInfo.elementType != HotfixEnum.elementType.LE)
+			if (this.lv_s1 <= 0 || !this.inUltra || !((this._rt.isType(_evt.triggerActor, 'PlayerAdventureActor') ? ((playerAdventureActor = (_evt.triggerActor)), true) : false)) || playerAdventureActor.actorElementInfo.elementType != HotfixEnum.elementType.LE)
 			{
 				return;
 			}
@@ -3164,7 +3168,7 @@ class Disc_214040 extends DiscScriptBase {
     OnRemoveBuff(evt) {
 var adventureActorRemoveBuff, playerAdventureActor;
 
-			if ((((evt) && (evt).$type === 'AdventureActorRemoveBuff') ? ((adventureActorRemoveBuff = (evt)), true) : false) && this.lv_s1 > 0 && this.lv_s3 > 0 && (((adventureActorRemoveBuff.sender)?.isPlayer && (adventureActorRemoveBuff.sender).isAssist === false) ? ((playerAdventureActor = (adventureActorRemoveBuff.sender)), true) : false) && playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.FE && adventureActorRemoveBuff.eventInfo.buffId == this.buffId_s1[this.stage_s1] && adventureActorRemoveBuff.eventInfo.removeType == this._rt.buffRemoveType.TimeFinish)
+			if ((this._rt.isType(evt, 'AdventureActorRemoveBuff') ? ((adventureActorRemoveBuff = (evt)), true) : false) && this.lv_s1 > 0 && this.lv_s3 > 0 && ((this._rt.isType(adventureActorRemoveBuff.sender, 'PlayerAdventureActor') && (adventureActorRemoveBuff.sender).isAssist === false) ? ((playerAdventureActor = (adventureActorRemoveBuff.sender)), true) : false) && playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.FE && adventureActorRemoveBuff.eventInfo.buffId == this.buffId_s1[this.stage_s1] && adventureActorRemoveBuff.eventInfo.removeType == this._rt.buffRemoveType.TimeFinish)
 			{
 				playerAdventureActor.buffComponent.AddBuffNum(this.buffId_s3[this.stage_s3], this.count, playerAdventureActor);
 			}
@@ -3172,7 +3176,7 @@ var adventureActorRemoveBuff, playerAdventureActor;
     OnReceiveDamage(damageEvent) {
 var playerAdventureActor;
 
-			if (damageEvent.from != null && (((damageEvent.from) && (damageEvent.from).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (damageEvent.from)), true) : false) && ((damageEvent.to)?.isMonster ? (damageEvent.to) : null) != null && this.lv_s1 > 0 && damageEvent.damageType == HotfixEnum.damageType.ULTIMATE && !playerAdventureActor.isAssist && playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.FE)
+			if (damageEvent.from != null && (this._rt.isType(damageEvent.from, 'PlayerAdventureActor') ? ((playerAdventureActor = (damageEvent.from)), true) : false) && ((damageEvent.to)?.isMonster ? (damageEvent.to) : null) != null && this.lv_s1 > 0 && damageEvent.damageType == HotfixEnum.damageType.ULTIMATE && !playerAdventureActor.isAssist && playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.FE)
 			{
 				playerAdventureActor.buffComponent.AddBuff(this.buffId_s1[this.stage_s1], playerAdventureActor);
 				this.count = playerAdventureActor.buffComponent.GetBuffNumByID(this.buffId_s1[this.stage_s1]);
@@ -3229,7 +3233,7 @@ class Disc_214041 extends DiscScriptBase {
 var entity, summoner, summoner2;
 
 			let adventurActorSpawned = _evt;
-			if (adventurActorSpawned == null || !((((adventurActorSpawned.sender) && (adventurActorSpawned.sender).$type === 'MonsterAdventureActor') ? ((entity = (adventurActorSpawned.sender)), true) : false)) || !(((summoner = (entity).GetSummoner()) != null)))
+			if (adventurActorSpawned == null || !((this._rt.isType(adventurActorSpawned.sender, 'MonsterAdventureActor') ? ((entity = (adventurActorSpawned.sender)), true) : false)) || !(((summoner = (entity).GetSummoner()) != null)))
 			{
 				return;
 			}
@@ -3269,7 +3273,7 @@ var entity, summoner, summoner2;
     OnActorDied(evt) {
 var entity, summoner, summoner2;
 
-			if (!((((evt.actor) && (evt.actor).$type === 'MonsterAdventureActor') ? ((entity = (evt.actor)), true) : false)) || !(((summoner = (entity).GetSummoner()) != null)))
+			if (!((this._rt.isType(evt.actor, 'MonsterAdventureActor') ? ((entity = (evt.actor)), true) : false)) || !(((summoner = (entity).GetSummoner()) != null)))
 			{
 				return;
 			}
@@ -3423,7 +3427,7 @@ var monsterAdventureActor, summoner;
 			if (adventurActorSpawned != null)
 			{
 				let adventureActor = (adventurActorSpawned.sender);
-				if (this.lv_s1 > 0 && (((adventureActor) && (adventureActor).$type === 'MonsterAdventureActor') ? ((monsterAdventureActor = (adventureActor)), true) : false) && (((summoner = (adventureActor).GetSummoner()) != null)) && summoner.actorElementInfo.elementType == HotfixEnum.elementType.DE && summoner == this.mainCtrActor)
+				if (this.lv_s1 > 0 && (this._rt.isType(adventureActor, 'MonsterAdventureActor') ? ((monsterAdventureActor = (adventureActor)), true) : false) && (((summoner = (adventureActor).GetSummoner()) != null)) && summoner.actorElementInfo.elementType == HotfixEnum.elementType.DE && summoner == this.mainCtrActor)
 				{
 					this.mainCtrActor.buffComponent.GetBuffNumByID(this.buffId_s1[this.stage_s1]);
 					monsterAdventureActor.buffComponent.AddBuff(this.buffId_s1[this.stage_s1], summoner);
@@ -3433,7 +3437,7 @@ var monsterAdventureActor, summoner;
     OnBeforeHit(damageEvent) {
 var monsterAdventureActor, monsterAdventureActor2, summoner;
 
-			if (this.lv_s3 > 0 && (((damageEvent.from) && (damageEvent.from).$type === 'MonsterAdventureActor') ? ((monsterAdventureActor = (damageEvent.from)), true) : false) && (((summoner = (monsterAdventureActor).GetSummoner()) != null)) && summoner.actorElementInfo.elementType == HotfixEnum.elementType.DE && summoner == this.mainCtrActor && (((damageEvent.to) && (damageEvent.to).$type === 'MonsterAdventureActor') ? ((monsterAdventureActor2 = (damageEvent.to)), true) : false) && monsterAdventureActor2.buffComponent.CheckBuffByBuffTag(this.lockedTag))
+			if (this.lv_s3 > 0 && (this._rt.isType(damageEvent.from, 'MonsterAdventureActor') ? ((monsterAdventureActor = (damageEvent.from)), true) : false) && (((summoner = (monsterAdventureActor).GetSummoner()) != null)) && summoner.actorElementInfo.elementType == HotfixEnum.elementType.DE && summoner == this.mainCtrActor && (this._rt.isType(damageEvent.to, 'MonsterAdventureActor') ? ((monsterAdventureActor2 = (damageEvent.to)), true) : false) && monsterAdventureActor2.buffComponent.CheckBuffByBuffTag(this.lockedTag))
 			{
 				this._rt.AddFromAttr(this.once_s3_1[this.stage_s3], monsterAdventureActor);
 			}
@@ -3611,7 +3615,7 @@ class Disc_214045 extends DiscScriptBase {
     OnBeforeHit(damageEvent) {
 var monsterAdventureActor;
 
-			if (this.lv_s1 > 0 && (((damageEvent.to) && (damageEvent.to).$type === 'MonsterAdventureActor') ? ((monsterAdventureActor = (damageEvent.to)), true) : false) && monsterAdventureActor.buffComponent.HaveBuffNumMax(this.buffId_1[this.stage_s1]))
+			if (this.lv_s1 > 0 && (this._rt.isType(damageEvent.to, 'MonsterAdventureActor') ? ((monsterAdventureActor = (damageEvent.to)), true) : false) && monsterAdventureActor.buffComponent.HaveBuffNumMax(this.buffId_1[this.stage_s1]))
 			{
 				this._rt.AddToAttr(this.onceId_1[this.stage_s1], monsterAdventureActor);
 			}
@@ -3663,7 +3667,7 @@ class Disc_214046 extends DiscScriptBase {
     OnReceiveDamage(damageEvent) {
 var playerAdventureActor;
 
-			if (damageEvent.from != null && (((damageEvent.from) && (damageEvent.from).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (damageEvent.from)), true) : false) && ((damageEvent.to)?.isMonster ? (damageEvent.to) : null) != null && this.lv_s1 > 0 && !playerAdventureActor.isAssist && playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.AE && damageEvent.damageType == HotfixEnum.damageType.ULTIMATE)
+			if (damageEvent.from != null && (this._rt.isType(damageEvent.from, 'PlayerAdventureActor') ? ((playerAdventureActor = (damageEvent.from)), true) : false) && ((damageEvent.to)?.isMonster ? (damageEvent.to) : null) != null && this.lv_s1 > 0 && !playerAdventureActor.isAssist && playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.AE && damageEvent.damageType == HotfixEnum.damageType.ULTIMATE)
 			{
 				playerAdventureActor.buffComponent.AddBuff(this.buffId_1[this.stage_s1], playerAdventureActor);
 				if (this.lv_s2 > 0)
@@ -3715,18 +3719,18 @@ class Disc_214047 extends DiscScriptBase {
     OnBeforeHit(damageEvent) {
 var adventureActor, playerAdventureActor;
 
-			if (this.lv_s1 <= 0 || !(((damageEvent.to) && (damageEvent.to).$type === 'MonsterAdventureActor')))
+			if (this.lv_s1 <= 0 || !(this._rt.isType(damageEvent.to, 'MonsterAdventureActor')))
 			{
 				return;
 			}
 			let buffNumByID = this._actor.buffComponent.GetBuffNumByID(this.buffId_1[this.stage_s1]);
 			if (buffNumByID > 0)
 			{
-				if (buffNumByID >= this.count_1[this.stage_s1] && damageEvent.elementType == HotfixEnum.elementType.WE && (((damageEvent.from) && (damageEvent.from).$type === 'AdventureActor') ? ((adventureActor = (damageEvent.from)), true) : false) && (((adventureActor) && (adventureActor).$type === 'PlayerAdventureActor') || ((adventureActor).GetSummoner() != null)))
+				if (buffNumByID >= this.count_1[this.stage_s1] && damageEvent.elementType == HotfixEnum.elementType.WE && (this._rt.isType(damageEvent.from, 'AdventureActor') ? ((adventureActor = (damageEvent.from)), true) : false) && (this._rt.isType(adventureActor, 'PlayerAdventureActor') || ((adventureActor).GetSummoner() != null)))
 				{
 					this._rt.AddFromAttr(this.onceId_1[this.stage_s1], adventureActor);
 				}
-				if (buffNumByID >= this.count_1_2[this.stage_s1] && damageEvent.damageType == HotfixEnum.damageType.SKILL && (((damageEvent.from) && (damageEvent.from).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (damageEvent.from)), true) : false) && playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.WE)
+				if (buffNumByID >= this.count_1_2[this.stage_s1] && damageEvent.damageType == HotfixEnum.damageType.SKILL && (this._rt.isType(damageEvent.from, 'PlayerAdventureActor') ? ((playerAdventureActor = (damageEvent.from)), true) : false) && playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.WE)
 				{
 					this._rt.AddFromAttr(this.onceId_1_2[this.stage_s1], playerAdventureActor);
 				}
@@ -3800,7 +3804,7 @@ class Disc_214048 extends DiscScriptBase {
     OnBeforeHit(damageEvent) {
 var monsterAdventureActor, playerAdventureActor;
 
-			if (this.lv_s3 > 0 && (((damageEvent.from) && (damageEvent.from).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (damageEvent.from)), true) : false) && playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.FE && (((damageEvent.to) && (damageEvent.to).$type === 'MonsterAdventureActor') ? ((monsterAdventureActor = (damageEvent.to)), true) : false) && monsterAdventureActor.buffComponent.CheckBuffByBuffTag(this.buffTag_s1))
+			if (this.lv_s3 > 0 && (this._rt.isType(damageEvent.from, 'PlayerAdventureActor') ? ((playerAdventureActor = (damageEvent.from)), true) : false) && playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.FE && (this._rt.isType(damageEvent.to, 'MonsterAdventureActor') ? ((monsterAdventureActor = (damageEvent.to)), true) : false) && monsterAdventureActor.buffComponent.CheckBuffByBuffTag(this.buffTag_s1))
 			{
 				this._rt.AddFromAttr(this.once_s3[this.stage_s3], playerAdventureActor);
 			}
@@ -3817,7 +3821,7 @@ var entity, playerAdventureActor, summoner, value, value2;
 			{
 				return;
 			}
-			if (damageEvent.from != null && (((damageEvent.from) && (damageEvent.from).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (damageEvent.from)), true) : false) && playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.FE && damageEvent.damageType == HotfixEnum.damageType.SKILL && ((this.dicPlayer).ContainsKey(playerAdventureActor.Id) ? ((value = (this.dicPlayer).get(playerAdventureActor.Id)), true) : ((value = 0), false)))
+			if (damageEvent.from != null && (this._rt.isType(damageEvent.from, 'PlayerAdventureActor') ? ((playerAdventureActor = (damageEvent.from)), true) : false) && playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.FE && damageEvent.damageType == HotfixEnum.damageType.SKILL && ((this.dicPlayer).ContainsKey(playerAdventureActor.Id) ? ((value = (this.dicPlayer).get(playerAdventureActor.Id)), true) : ((value = 0), false)))
 			{
 				if (!monsterAdventureActor.buffComponent.CheckBuffByBuffID(value[this.stage_s1]))
 				{
@@ -3829,7 +3833,7 @@ var entity, playerAdventureActor, summoner, value, value2;
 				}
 				monsterAdventureActor.buffComponent.AddBuff(value[this.stage_s1], playerAdventureActor);
 			}
-			if (!(damageEvent.from != null) || !((((damageEvent.from) && (damageEvent.from).$type === 'MonsterAdventureActor') ? ((entity = (damageEvent.from)), true) : false)) || !(((summoner = (entity).GetSummoner()) != null)) || damageEvent.damageType != HotfixEnum.damageType.SUMMON || !((this.dicPlayer).ContainsKey(summoner.Id) ? ((value2 = (this.dicPlayer).get(summoner.Id)), true) : ((value2 = 0), false)))
+			if (!(damageEvent.from != null) || !((this._rt.isType(damageEvent.from, 'MonsterAdventureActor') ? ((entity = (damageEvent.from)), true) : false)) || !(((summoner = (entity).GetSummoner()) != null)) || damageEvent.damageType != HotfixEnum.damageType.SUMMON || !((this.dicPlayer).ContainsKey(summoner.Id) ? ((value2 = (this.dicPlayer).get(summoner.Id)), true) : ((value2 = 0), false)))
 			{
 				return;
 			}
@@ -3860,7 +3864,7 @@ var entity, playerAdventureActor, summoner, value, value2;
     OnBuffRemove(evt) {
 var adventureActorRemoveBuff, sender;
 
-			if (!((((evt) && (evt).$type === 'AdventureActorRemoveBuff' && (evt).sender?.isMonster) ? ((adventureActorRemoveBuff = (evt)), (sender = (evt).sender), true) : false)))
+			if (!(((this._rt.isType(evt, 'AdventureActorRemoveBuff') && (evt).sender?.isMonster) ? ((adventureActorRemoveBuff = (evt)), (sender = (evt).sender), true) : false)))
 			{
 				return;
 			}
@@ -3962,7 +3966,7 @@ class Disc_214050 extends DiscScriptBase {
 var monsterAdventureActor, summoner;
 
 			super.OnReceiveDamage(damageEvent);
-			if (this.lv_s1 > 0 && (((damageEvent.from) && (damageEvent.from).$type === 'MonsterAdventureActor') ? ((monsterAdventureActor = (damageEvent.from)), true) : false) && ((damageEvent.to) && (damageEvent.to).$type === 'MonsterAdventureActor') && (((summoner = (monsterAdventureActor).GetSummoner()) != null)) && summoner.actorElementInfo.elementType == HotfixEnum.elementType.DE && summoner.actorInfo.jobClass == HotfixEnum.characterJobClass.Balance && this._actor.actorElementInfo.elementType == HotfixEnum.elementType.DE)
+			if (this.lv_s1 > 0 && (this._rt.isType(damageEvent.from, 'MonsterAdventureActor') ? ((monsterAdventureActor = (damageEvent.from)), true) : false) && this._rt.isType(damageEvent.to, 'MonsterAdventureActor') && (((summoner = (monsterAdventureActor).GetSummoner()) != null)) && summoner.actorElementInfo.elementType == HotfixEnum.elementType.DE && summoner.actorInfo.jobClass == HotfixEnum.characterJobClass.Balance && this._actor.actorElementInfo.elementType == HotfixEnum.elementType.DE)
 			{
 				this._actor.buffComponent?.AddBuff(this.buffId_1[this.stage_s1], monsterAdventureActor);
 				if (this.lv_s2 > 0)
@@ -3985,7 +3989,7 @@ var monsterAdventureActor, summoner;
     OnBeforeHit(damageEvent) {
 var playerAdventureActor;
 
-			if (this.lv_s1 > 0 && ((damageEvent.to) && (damageEvent.to).$type === 'MonsterAdventureActor') && (((damageEvent.from) && (damageEvent.from).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (damageEvent.from)), true) : false) && this._actor.buffComponent.HaveBuffNumMax(this.buffId_1[this.stage_s1]) && playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.DE && damageEvent.damageType == HotfixEnum.damageType.SKILL)
+			if (this.lv_s1 > 0 && this._rt.isType(damageEvent.to, 'MonsterAdventureActor') && (this._rt.isType(damageEvent.from, 'PlayerAdventureActor') ? ((playerAdventureActor = (damageEvent.from)), true) : false) && this._actor.buffComponent.HaveBuffNumMax(this.buffId_1[this.stage_s1]) && playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.DE && damageEvent.damageType == HotfixEnum.damageType.SKILL)
 			{
 				this._rt.AddFromAttr(this.onceId_1[this.stage_s1], playerAdventureActor);
 			}
@@ -4512,7 +4516,7 @@ var value;
     OnGetBuff(evt) {
 var adventureActorGetBuff, monsterAdventureActor, playerAdventureActor;
 
-			if (this.lv_s1 > 0 && (((evt) && (evt).$type === 'AdventureActorGetBuff') ? ((adventureActorGetBuff = (evt)), true) : false) && this._rt.has(adventureActorGetBuff.eventInfo.buffTags, CommonDefine.Water) && (((adventureActorGetBuff.from) && (adventureActorGetBuff.from).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (adventureActorGetBuff.from)), true) : false) && playerAdventureActor.buffComponent.CheckBuffByBuffID(this.buffId_1[this.stage_s1]) && (((adventureActorGetBuff.sender) && (adventureActorGetBuff.sender).$type === 'MonsterAdventureActor') ? ((monsterAdventureActor = (adventureActorGetBuff.sender)), true) : false))
+			if (this.lv_s1 > 0 && (this._rt.isType(evt, 'AdventureActorGetBuff') ? ((adventureActorGetBuff = (evt)), true) : false) && this._rt.has(adventureActorGetBuff.eventInfo.buffTags, CommonDefine.Water) && (this._rt.isType(adventureActorGetBuff.from, 'PlayerAdventureActor') ? ((playerAdventureActor = (adventureActorGetBuff.from)), true) : false) && playerAdventureActor.buffComponent.CheckBuffByBuffID(this.buffId_1[this.stage_s1]) && (this._rt.isType(adventureActorGetBuff.sender, 'MonsterAdventureActor') ? ((monsterAdventureActor = (adventureActorGetBuff.sender)), true) : false))
 			{
 				monsterAdventureActor.buffComponent.AddBuff(this.debuffId_1[this.stage_s1], playerAdventureActor);
 			}
@@ -4521,7 +4525,7 @@ var adventureActorGetBuff, monsterAdventureActor, playerAdventureActor;
 var monsterAdventureActor, playerAdventureActor;
 
 			super.OnElementMarkTrigger(evt);
-			if (this.lv_s2 > 0 && evt.elementType == HotfixEnum.elementType.WE && (((evt.triggerActor) && (evt.triggerActor).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (evt.triggerActor)), true) : false) && playerAdventureActor.buffComponent.CheckBuffByBuffID(this.buffId_1[this.stage_s1]) && (((evt.markActor) && (evt.markActor).$type === 'MonsterAdventureActor') ? ((monsterAdventureActor = (evt.markActor)), true) : false))
+			if (this.lv_s2 > 0 && evt.elementType == HotfixEnum.elementType.WE && (this._rt.isType(evt.triggerActor, 'PlayerAdventureActor') ? ((playerAdventureActor = (evt.triggerActor)), true) : false) && playerAdventureActor.buffComponent.CheckBuffByBuffID(this.buffId_1[this.stage_s1]) && (this._rt.isType(evt.markActor, 'MonsterAdventureActor') ? ((monsterAdventureActor = (evt.markActor)), true) : false))
 			{
 				monsterAdventureActor.buffComponent.AddBuff(this.debuffId_2[this.stage_s2], playerAdventureActor);
 			}
@@ -4549,7 +4553,7 @@ var monsterAdventureActor, playerAdventureActor;
     IsWaterAssist(actor) {
 var playerAdventureActor;
 
-			if (!((((actor) && (actor).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (actor)), true) : false)))
+			if (!((this._rt.isType(actor, 'PlayerAdventureActor') ? ((playerAdventureActor = (actor)), true) : false)))
 			{
 				return false;
 			}
@@ -4679,7 +4683,7 @@ var value;
 var playerAdventureActor;
 
 			super.OnElementMarkTrigger(evt);
-			if (this.lv_s1 > 0 && evt.elementType == HotfixEnum.elementType.WE && (((evt.triggerActor) && (evt.triggerActor).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (evt.triggerActor)), true) : false) && playerAdventureActor.buffComponent.CheckBuffByBuffID(this.buffId_1_1[this.stage_s1]))
+			if (this.lv_s1 > 0 && evt.elementType == HotfixEnum.elementType.WE && (this._rt.isType(evt.triggerActor, 'PlayerAdventureActor') ? ((playerAdventureActor = (evt.triggerActor)), true) : false) && playerAdventureActor.buffComponent.CheckBuffByBuffID(this.buffId_1_1[this.stage_s1]))
 			{
 				playerAdventureActor.buffComponent.AddBuff(this.buffId_1_2[this.stage_s1], playerAdventureActor);
 			}
@@ -4694,7 +4698,7 @@ var playerAdventureActor;
     IsWaterAssist(actor) {
 var playerAdventureActor;
 
-			if (!((((actor) && (actor).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (actor)), true) : false)))
+			if (!((this._rt.isType(actor, 'PlayerAdventureActor') ? ((playerAdventureActor = (actor)), true) : false)))
 			{
 				return false;
 			}
@@ -4844,12 +4848,12 @@ class Disc_214058 extends DiscScriptBase {
 var adventureActor, playerAdventureActor;
 
 			super.OnBeforeHit(damageEvent);
-			if (!((((damageEvent.from) && (damageEvent.from).$type === 'AdventureActor') ? ((adventureActor = (damageEvent.from)), true) : false)) || adventureActor.buffComponent == null)
+			if (!((this._rt.isType(damageEvent.from, 'AdventureActor') ? ((adventureActor = (damageEvent.from)), true) : false)) || adventureActor.buffComponent == null)
 			{
 				return;
 			}
 			let summoner ;
-			if ((((adventureActor) && (adventureActor).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (adventureActor)), true) : false))
+			if ((this._rt.isType(adventureActor, 'PlayerAdventureActor') ? ((playerAdventureActor = (adventureActor)), true) : false))
 			{
 				if (playerAdventureActor.actorElementInfo.elementType != HotfixEnum.elementType.DE)
 				{
@@ -5046,7 +5050,7 @@ var value;
     IsWindBalance(actor) {
 var playerAdventureActor;
 
-			if ((((actor) && (actor).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (actor)), true) : false) && playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.AE)
+			if ((this._rt.isType(actor, 'PlayerAdventureActor') ? ((playerAdventureActor = (actor)), true) : false) && playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.AE)
 			{
 				return playerAdventureActor.actorInfo.jobClass == HotfixEnum.characterJobClass.Balance;
 			}
@@ -5117,7 +5121,7 @@ class Disc_214060 extends DiscScriptBase {
     IsWind(actor) {
 var playerAdventureActor;
 
-			if ((((actor) && (actor).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (actor)), true) : false))
+			if ((this._rt.isType(actor, 'PlayerAdventureActor') ? ((playerAdventureActor = (actor)), true) : false))
 			{
 				return playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.AE;
 			}
@@ -5126,7 +5130,7 @@ var playerAdventureActor;
     IsWindBalance(actor) {
 var playerAdventureActor;
 
-			if ((((actor) && (actor).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (actor)), true) : false) && playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.AE)
+			if ((this._rt.isType(actor, 'PlayerAdventureActor') ? ((playerAdventureActor = (actor)), true) : false) && playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.AE)
 			{
 				return playerAdventureActor.actorInfo.jobClass == HotfixEnum.characterJobClass.Balance;
 			}
@@ -5200,7 +5204,7 @@ class Disc_214061 extends DiscScriptBase {
     OnGetBuff(evt) {
 var adventureActorGetBuff, playerAdventureActor;
 
-			if (this.lv_s3 <= 0 || !((((evt) && (evt).$type === 'AdventureActorGetBuff') ? ((adventureActorGetBuff = (evt)), true) : false)) || adventureActorGetBuff.eventInfo.buffId != this.buffId_2_memory[this.stage_s2] || !((((adventureActorGetBuff.sender) && (adventureActorGetBuff.sender).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (adventureActorGetBuff.sender)), true) : false)) || playerAdventureActor != this._actor || !this.IsWater(playerAdventureActor))
+			if (this.lv_s3 <= 0 || !((this._rt.isType(evt, 'AdventureActorGetBuff') ? ((adventureActorGetBuff = (evt)), true) : false)) || adventureActorGetBuff.eventInfo.buffId != this.buffId_2_memory[this.stage_s2] || !((this._rt.isType(adventureActorGetBuff.sender, 'PlayerAdventureActor') ? ((playerAdventureActor = (adventureActorGetBuff.sender)), true) : false)) || playerAdventureActor != this._actor || !this.IsWater(playerAdventureActor))
 			{
 				return;
 			}
@@ -5219,7 +5223,7 @@ var adventureActorGetBuff, playerAdventureActor;
     OnRemoveBuff(evt) {
 var adventureActorRemoveBuff, playerAdventureActor;
 
-			if (this.lv_s3 > 0 && (((evt) && (evt).$type === 'AdventureActorRemoveBuff') ? ((adventureActorRemoveBuff = (evt)), true) : false) && adventureActorRemoveBuff.eventInfo.buffId == this.buffId_2_memory[this.stage_s2] && (((adventureActorRemoveBuff.sender) && (adventureActorRemoveBuff.sender).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (adventureActorRemoveBuff.sender)), true) : false) && !(playerAdventureActor != this._actor) && !this._actor.buffComponent.HaveBuffNumMax(this.buffId_2_memory[this.stage_s2]))
+			if (this.lv_s3 > 0 && (this._rt.isType(evt, 'AdventureActorRemoveBuff') ? ((adventureActorRemoveBuff = (evt)), true) : false) && adventureActorRemoveBuff.eventInfo.buffId == this.buffId_2_memory[this.stage_s2] && (this._rt.isType(adventureActorRemoveBuff.sender, 'PlayerAdventureActor') ? ((playerAdventureActor = (adventureActorRemoveBuff.sender)), true) : false) && !(playerAdventureActor != this._actor) && !this._actor.buffComponent.HaveBuffNumMax(this.buffId_2_memory[this.stage_s2]))
 			{
 				this._actor.buffComponent.RemoveBuffByBuffId(this.buffId_3_markDmg[this.stage_s3]);
 			}
@@ -5227,7 +5231,7 @@ var adventureActorRemoveBuff, playerAdventureActor;
     IsWater(actor) {
 var playerAdventureActor;
 
-			if ((((actor) && (actor).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (actor)), true) : false))
+			if ((this._rt.isType(actor, 'PlayerAdventureActor') ? ((playerAdventureActor = (actor)), true) : false))
 			{
 				return playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.WE;
 			}
@@ -5316,7 +5320,7 @@ class Disc_214062 extends DiscScriptBase {
     OnGetBuff(evt) {
 var adventureActorGetBuff, playerAdventureActor;
 
-			if (this.lv_s3 > 0 && (((evt) && (evt).$type === 'AdventureActorGetBuff') ? ((adventureActorGetBuff = (evt)), true) : false) && adventureActorGetBuff.eventInfo.buffId == this.debuffId_2_tomorrow[this.stage_s2] && (((adventureActorGetBuff.from) && (adventureActorGetBuff.from).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (adventureActorGetBuff.from)), true) : false) && !(playerAdventureActor != this._actor) && this.IsWater(playerAdventureActor))
+			if (this.lv_s3 > 0 && (this._rt.isType(evt, 'AdventureActorGetBuff') ? ((adventureActorGetBuff = (evt)), true) : false) && adventureActorGetBuff.eventInfo.buffId == this.debuffId_2_tomorrow[this.stage_s2] && (this._rt.isType(adventureActorGetBuff.from, 'PlayerAdventureActor') ? ((playerAdventureActor = (adventureActorGetBuff.from)), true) : false) && !(playerAdventureActor != this._actor) && this.IsWater(playerAdventureActor))
 			{
 				this.AddBuffToGroup(this.buffId_3_teamAtk[this.stage_s3]);
 			}
@@ -5324,7 +5328,7 @@ var adventureActorGetBuff, playerAdventureActor;
     OnRemoveBuff(evt) {
 var adventureActorRemoveBuff, playerAdventureActor;
 
-			if (this.lv_s1 > 0 && (((evt) && (evt).$type === 'AdventureActorRemoveBuff') ? ((adventureActorRemoveBuff = (evt)), true) : false) && adventureActorRemoveBuff.eventInfo.buffId == this.buffId_1_jueze[this.stage_s1] && (((adventureActorRemoveBuff.sender) && (adventureActorRemoveBuff.sender).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (adventureActorRemoveBuff.sender)), true) : false) && !(playerAdventureActor != this._actor) && !this._actor.buffComponent.HaveBuffNumMax(this.buffId_1_jueze[this.stage_s1]))
+			if (this.lv_s1 > 0 && (this._rt.isType(evt, 'AdventureActorRemoveBuff') ? ((adventureActorRemoveBuff = (evt)), true) : false) && adventureActorRemoveBuff.eventInfo.buffId == this.buffId_1_jueze[this.stage_s1] && (this._rt.isType(adventureActorRemoveBuff.sender, 'PlayerAdventureActor') ? ((playerAdventureActor = (adventureActorRemoveBuff.sender)), true) : false) && !(playerAdventureActor != this._actor) && !this._actor.buffComponent.HaveBuffNumMax(this.buffId_1_jueze[this.stage_s1]))
 			{
 				this._actor.buffComponent.RemoveBuffByBuffId(this.buffId_1_markDmg[this.stage_s1]);
 				if (this.lv_s2 > 0)
@@ -5336,7 +5340,7 @@ var adventureActorRemoveBuff, playerAdventureActor;
     IsWater(actor) {
 var playerAdventureActor;
 
-			if ((((actor) && (actor).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (actor)), true) : false))
+			if ((this._rt.isType(actor, 'PlayerAdventureActor') ? ((playerAdventureActor = (actor)), true) : false))
 			{
 				return playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.WE;
 			}
@@ -5443,7 +5447,7 @@ class Disc_214066 extends DiscScriptBase {
     OnGetBuff(evt) {
 var actor, adventureActorGetBuff;
 
-			if ((((evt) && (evt).$type === 'AdventureActorGetBuff') ? ((adventureActorGetBuff = (evt)), true) : false) && this._rt.has(adventureActorGetBuff.eventInfo.buffTags, CommonDefine.Light) && (((adventureActorGetBuff.from) && (adventureActorGetBuff.from).$type === 'PlayerAdventureActor') ? ((actor = (adventureActorGetBuff.from)), true) : false))
+			if ((this._rt.isType(evt, 'AdventureActorGetBuff') ? ((adventureActorGetBuff = (evt)), true) : false) && this._rt.has(adventureActorGetBuff.eventInfo.buffTags, CommonDefine.Light) && (this._rt.isType(adventureActorGetBuff.from, 'PlayerAdventureActor') ? ((actor = (adventureActorGetBuff.from)), true) : false))
 			{
 				if (this.lv_s2 > 0 && !this._firstApply_balance && this.IsBalance(actor))
 				{
@@ -5460,7 +5464,7 @@ var actor, adventureActorGetBuff;
     IsLight(actor) {
 var playerAdventureActor;
 
-			if ((((actor) && (actor).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (actor)), true) : false))
+			if ((this._rt.isType(actor, 'PlayerAdventureActor') ? ((playerAdventureActor = (actor)), true) : false))
 			{
 				return playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.LE;
 			}
@@ -5469,7 +5473,7 @@ var playerAdventureActor;
     IsBalance(actor) {
 var playerAdventureActor;
 
-			if ((((actor) && (actor).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (actor)), true) : false))
+			if ((this._rt.isType(actor, 'PlayerAdventureActor') ? ((playerAdventureActor = (actor)), true) : false))
 			{
 				return playerAdventureActor.actorInfo.jobClass == HotfixEnum.characterJobClass.Balance;
 			}
@@ -5478,7 +5482,7 @@ var playerAdventureActor;
     IsSupport(actor) {
 var playerAdventureActor;
 
-			if ((((actor) && (actor).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (actor)), true) : false))
+			if ((this._rt.isType(actor, 'PlayerAdventureActor') ? ((playerAdventureActor = (actor)), true) : false))
 			{
 				return playerAdventureActor.actorInfo.jobClass == HotfixEnum.characterJobClass.Support;
 			}
@@ -5640,7 +5644,7 @@ var value;
     OnRemoveBuff(evt) {
 var adventureActorRemoveBuff, playerAdventureActor;
 
-			if (!((((evt) && (evt).$type === 'AdventureActorRemoveBuff') ? ((adventureActorRemoveBuff = (evt)), true) : false)) || adventureActorRemoveBuff.eventInfo.buffId != this._eternalBuffId || !((((adventureActorRemoveBuff.sender) && (adventureActorRemoveBuff.sender).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (adventureActorRemoveBuff.sender)), true) : false)) || playerAdventureActor != this._actor)
+			if (!((this._rt.isType(evt, 'AdventureActorRemoveBuff') ? ((adventureActorRemoveBuff = (evt)), true) : false)) || adventureActorRemoveBuff.eventInfo.buffId != this._eternalBuffId || !((this._rt.isType(adventureActorRemoveBuff.sender, 'PlayerAdventureActor') ? ((playerAdventureActor = (adventureActorRemoveBuff.sender)), true) : false)) || playerAdventureActor != this._actor)
 			{
 				return;
 			}
@@ -5657,7 +5661,7 @@ var adventureActorRemoveBuff, playerAdventureActor;
     IsLight(actor) {
 var playerAdventureActor;
 
-			if ((((actor) && (actor).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (actor)), true) : false))
+			if ((this._rt.isType(actor, 'PlayerAdventureActor') ? ((playerAdventureActor = (actor)), true) : false))
 			{
 				return playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.LE;
 			}
@@ -5666,7 +5670,7 @@ var playerAdventureActor;
     IsLightBalance(actor) {
 var playerAdventureActor;
 
-			if ((((actor) && (actor).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (actor)), true) : false) && playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.LE)
+			if ((this._rt.isType(actor, 'PlayerAdventureActor') ? ((playerAdventureActor = (actor)), true) : false) && playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.LE)
 			{
 				return playerAdventureActor.actorInfo.jobClass == HotfixEnum.characterJobClass.Balance;
 			}
@@ -5675,7 +5679,7 @@ var playerAdventureActor;
     IsLightSupport(actor) {
 var playerAdventureActor;
 
-			if ((((actor) && (actor).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (actor)), true) : false) && playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.LE)
+			if ((this._rt.isType(actor, 'PlayerAdventureActor') ? ((playerAdventureActor = (actor)), true) : false) && playerAdventureActor.actorElementInfo.elementType == HotfixEnum.elementType.LE)
 			{
 				return playerAdventureActor.actorInfo.jobClass == HotfixEnum.characterJobClass.Support;
 			}
@@ -5824,7 +5828,7 @@ class Disc_214069 extends DiscScriptBase {
     OnRemoveBuff(evt) {
 var adventureActorRemoveBuff, playerAdventureActor;
 
-			if ((((evt) && (evt).$type === 'AdventureActorRemoveBuff') ? ((adventureActorRemoveBuff = (evt)), true) : false) && adventureActorRemoveBuff.eventInfo.buffId == this.buffId_1_youyou[this.stage_s1] && (((adventureActorRemoveBuff.sender) && (adventureActorRemoveBuff.sender).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (adventureActorRemoveBuff.sender)), true) : false) && !(playerAdventureActor != this.mainCtrActor))
+			if ((this._rt.isType(evt, 'AdventureActorRemoveBuff') ? ((adventureActorRemoveBuff = (evt)), true) : false) && adventureActorRemoveBuff.eventInfo.buffId == this.buffId_1_youyou[this.stage_s1] && (this._rt.isType(adventureActorRemoveBuff.sender, 'PlayerAdventureActor') ? ((playerAdventureActor = (adventureActorRemoveBuff.sender)), true) : false) && !(playerAdventureActor != this.mainCtrActor))
 			{
 				this.SyncAtkBuff();
 			}
@@ -5918,7 +5922,7 @@ class Disc_214070 extends DiscScriptBase {
     OnAddShield(evt) {
 var adventureActorAddShield;
 
-			if (this.lv_s1 <= 0 || !((((evt) && (evt).$type === 'AdventureActorAddShield') ? ((adventureActorAddShield = (evt)), true) : false)))
+			if (this.lv_s1 <= 0 || !((this._rt.isType(evt, 'AdventureActorAddShield') ? ((adventureActorAddShield = (evt)), true) : false)))
 			{
 				return;
 			}
@@ -5959,7 +5963,7 @@ var adventureActorAddShield;
     OnGetBuff(evt) {
 var adventureActorGetBuff, playerAdventureActor;
 
-			if (this.lv_s3 > 0 && (((evt) && (evt).$type === 'AdventureActorGetBuff') ? ((adventureActorGetBuff = (evt)), true) : false) && adventureActorGetBuff.eventInfo.buffId == this.buffId_1_fengfeng[this.stage_s1] && (((adventureActorGetBuff.sender) && (adventureActorGetBuff.sender).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (adventureActorGetBuff.sender)), true) : false) && playerAdventureActor.actorInfo.jobClass == HotfixEnum.characterJobClass.Balance)
+			if (this.lv_s3 > 0 && (this._rt.isType(evt, 'AdventureActorGetBuff') ? ((adventureActorGetBuff = (evt)), true) : false) && adventureActorGetBuff.eventInfo.buffId == this.buffId_1_fengfeng[this.stage_s1] && (this._rt.isType(adventureActorGetBuff.sender, 'PlayerAdventureActor') ? ((playerAdventureActor = (adventureActorGetBuff.sender)), true) : false) && playerAdventureActor.actorInfo.jobClass == HotfixEnum.characterJobClass.Balance)
 			{
 				this.AddBuffToFireOrHuaLing(this.buffId_3_normalSkill[this.stage_s3], playerAdventureActor);
 			}
@@ -5969,7 +5973,7 @@ var adventureActorGetBuff, playerAdventureActor;
 			for (let i = 0; i < this._rt.len(actorLs); i++)
 			{
 				let playerAdventureActor = actorLs[i];
-				if (this.IsFire(playerAdventureActor) || CommonHelper_12101.IsHuaLingLvTuan(playerAdventureActor))
+				if (this.IsFire(playerAdventureActor) || ((playerAdventureActor).HasCharacterDescTag(316)))
 				{
 					playerAdventureActor.buffComponent.AddBuff(buffId, from);
 				}
@@ -6036,7 +6040,7 @@ class Disc_214071 extends DiscScriptBase {
     OnAddShield(evt) {
 var adventureActorAddShield;
 
-			if (this.lv_s1 <= 0 || !((((evt) && (evt).$type === 'AdventureActorAddShield') ? ((adventureActorAddShield = (evt)), true) : false)))
+			if (this.lv_s1 <= 0 || !((this._rt.isType(evt, 'AdventureActorAddShield') ? ((adventureActorAddShield = (evt)), true) : false)))
 			{
 				return;
 			}
@@ -6069,7 +6073,7 @@ var adventureActorAddShield;
     OnGetBuff(evt) {
 var adventureActorGetBuff, playerAdventureActor;
 
-			if ((((evt) && (evt).$type === 'AdventureActorGetBuff') ? ((adventureActorGetBuff = (evt)), true) : false) && adventureActorGetBuff.eventInfo.buffId == this.buffId_1_mumu[this.stage_s1] && (((adventureActorGetBuff.sender) && (adventureActorGetBuff.sender).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (adventureActorGetBuff.sender)), true) : false) && playerAdventureActor.actorInfo.jobClass == HotfixEnum.characterJobClass.Balance)
+			if ((this._rt.isType(evt, 'AdventureActorGetBuff') ? ((adventureActorGetBuff = (evt)), true) : false) && adventureActorGetBuff.eventInfo.buffId == this.buffId_1_mumu[this.stage_s1] && (this._rt.isType(adventureActorGetBuff.sender, 'PlayerAdventureActor') ? ((playerAdventureActor = (adventureActorGetBuff.sender)), true) : false) && playerAdventureActor.actorInfo.jobClass == HotfixEnum.characterJobClass.Balance)
 			{
 				if (this.lv_s2 > 0)
 				{
@@ -6174,12 +6178,12 @@ class Disc_214072 extends DiscScriptBase {
     OnGetBuff(evt) {
 var adventureActorGetBuff, monsterAdventureActor, playerAdventureActor;
 
-			if (!((((evt) && (evt).$type === 'AdventureActorGetBuff') ? ((adventureActorGetBuff = (evt)), true) : false)))
+			if (!((this._rt.isType(evt, 'AdventureActorGetBuff') ? ((adventureActorGetBuff = (evt)), true) : false)))
 			{
 				return;
 			}
 			let buffId = adventureActorGetBuff.eventInfo.buffId;
-			if (this.lv_s1 > 0 && buffId == this.buffId_1_shengDan[this.stage_s1] && (((adventureActorGetBuff.sender) && (adventureActorGetBuff.sender).$type === 'MonsterAdventureActor') ? ((monsterAdventureActor = (adventureActorGetBuff.sender)), true) : false))
+			if (this.lv_s1 > 0 && buffId == this.buffId_1_shengDan[this.stage_s1] && (this._rt.isType(adventureActorGetBuff.sender, 'MonsterAdventureActor') ? ((monsterAdventureActor = (adventureActorGetBuff.sender)), true) : false))
 			{
 				if (monsterAdventureActor.buffComponent.GetBuffNumByID(this.buffId_1_shengDan[this.stage_s1]) >= 10 && !monsterAdventureActor.buffComponent.CheckBuffByBuffID(this.buffId_1_windDmgUp[this.stage_s1]))
 				{
@@ -6188,7 +6192,7 @@ var adventureActorGetBuff, monsterAdventureActor, playerAdventureActor;
 			}
 			else
 			{
-				if (this.lv_s2 <= 0 || buffId != this.buffId_2_xiaoHe[this.stage_s2] || !((((adventureActorGetBuff.sender) && (adventureActorGetBuff.sender).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (adventureActorGetBuff.sender)), true) : false)) || !(playerAdventureActor == this._actor) || this.lv_s3 <= 0)
+				if (this.lv_s2 <= 0 || buffId != this.buffId_2_xiaoHe[this.stage_s2] || !((this._rt.isType(adventureActorGetBuff.sender, 'PlayerAdventureActor') ? ((playerAdventureActor = (adventureActorGetBuff.sender)), true) : false)) || !(playerAdventureActor == this._actor) || this.lv_s3 <= 0)
 				{
 					return;
 				}
@@ -6207,7 +6211,7 @@ var adventureActorGetBuff, monsterAdventureActor, playerAdventureActor;
     OnRemoveBuff(evt) {
 var adventureActorRemoveBuff, monsterAdventureActor;
 
-			if (this.lv_s1 > 0 && (((evt) && (evt).$type === 'AdventureActorRemoveBuff') ? ((adventureActorRemoveBuff = (evt)), true) : false) && adventureActorRemoveBuff.eventInfo.buffId == this.buffId_1_shengDan[this.stage_s1] && (((adventureActorRemoveBuff.sender) && (adventureActorRemoveBuff.sender).$type === 'MonsterAdventureActor') ? ((monsterAdventureActor = (adventureActorRemoveBuff.sender)), true) : false) && monsterAdventureActor.buffComponent.GetBuffNumByID(this.buffId_1_shengDan[this.stage_s1]) < 10 && monsterAdventureActor.buffComponent.CheckBuffByBuffID(this.buffId_1_windDmgUp[this.stage_s1]))
+			if (this.lv_s1 > 0 && (this._rt.isType(evt, 'AdventureActorRemoveBuff') ? ((adventureActorRemoveBuff = (evt)), true) : false) && adventureActorRemoveBuff.eventInfo.buffId == this.buffId_1_shengDan[this.stage_s1] && (this._rt.isType(adventureActorRemoveBuff.sender, 'MonsterAdventureActor') ? ((monsterAdventureActor = (adventureActorRemoveBuff.sender)), true) : false) && monsterAdventureActor.buffComponent.GetBuffNumByID(this.buffId_1_shengDan[this.stage_s1]) < 10 && monsterAdventureActor.buffComponent.CheckBuffByBuffID(this.buffId_1_windDmgUp[this.stage_s1]))
 			{
 				monsterAdventureActor.buffComponent.RemoveBuffByBuffId(this.buffId_1_windDmgUp[this.stage_s1]);
 			}
@@ -6258,7 +6262,7 @@ class Disc_214073 extends DiscScriptBase {
     OnGetBuff(evt) {
 var adventureActorGetBuff, playerAdventureActor;
 
-			if (this.lv_s1 > 0 && (((evt) && (evt).$type === 'AdventureActorGetBuff') ? ((adventureActorGetBuff = (evt)), true) : false) && adventureActorGetBuff.eventInfo.buffId == this.buffId_1_heHe[this.stage_s1] && (((adventureActorGetBuff.sender) && (adventureActorGetBuff.sender).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (adventureActorGetBuff.sender)), true) : false) && !(playerAdventureActor != this._actor) && playerAdventureActor.buffComponent.HaveBuffNumMax(this.buffId_1_heHe[this.stage_s1]))
+			if (this.lv_s1 > 0 && (this._rt.isType(evt, 'AdventureActorGetBuff') ? ((adventureActorGetBuff = (evt)), true) : false) && adventureActorGetBuff.eventInfo.buffId == this.buffId_1_heHe[this.stage_s1] && (this._rt.isType(adventureActorGetBuff.sender, 'PlayerAdventureActor') ? ((playerAdventureActor = (adventureActorGetBuff.sender)), true) : false) && !(playerAdventureActor != this._actor) && playerAdventureActor.buffComponent.HaveBuffNumMax(this.buffId_1_heHe[this.stage_s1]))
 			{
 				this.ApplyMaxStackBuffs(playerAdventureActor);
 			}
@@ -6266,7 +6270,7 @@ var adventureActorGetBuff, playerAdventureActor;
     OnRemoveBuff(evt) {
 var adventureActorRemoveBuff, playerAdventureActor;
 
-			if (this.lv_s1 > 0 && (((evt) && (evt).$type === 'AdventureActorRemoveBuff') ? ((adventureActorRemoveBuff = (evt)), true) : false) && adventureActorRemoveBuff.eventInfo.buffId == this.buffId_1_heHe[this.stage_s1] && (((adventureActorRemoveBuff.sender) && (adventureActorRemoveBuff.sender).$type === 'PlayerAdventureActor') ? ((playerAdventureActor = (adventureActorRemoveBuff.sender)), true) : false) && !(playerAdventureActor != this._actor) && !playerAdventureActor.buffComponent.HaveBuffNumMax(this.buffId_1_heHe[this.stage_s1]))
+			if (this.lv_s1 > 0 && (this._rt.isType(evt, 'AdventureActorRemoveBuff') ? ((adventureActorRemoveBuff = (evt)), true) : false) && adventureActorRemoveBuff.eventInfo.buffId == this.buffId_1_heHe[this.stage_s1] && (this._rt.isType(adventureActorRemoveBuff.sender, 'PlayerAdventureActor') ? ((playerAdventureActor = (adventureActorRemoveBuff.sender)), true) : false) && !(playerAdventureActor != this._actor) && !playerAdventureActor.buffComponent.HaveBuffNumMax(this.buffId_1_heHe[this.stage_s1]))
 			{
 				this.RemoveMaxStackBuffs();
 			}
@@ -6398,4 +6402,4 @@ export const DISC_SCRIPT_CLASSES = {
     '214073': Disc_214073,
 };
 
-export const DISC_SCRIPT_META = {"213007":["Disc-generated attacks","MarkTrigger","Energy"],"213011":["Disc-generated attacks"],"213016":["ShieldGrant"],"213017":["Random outcomes assumed 100%","Target distance","Disc-generated attacks","PerfectDodge"],"213018":["Energy"],"213019":["Energy"],"214002":["Random outcomes assumed 100%"],"214003":["OnField","MarkTrigger"],"214004":["SummonSpawn"],"214005":["Random outcomes assumed 100%","OnField"],"214006":["Target distance","SummonSpawn"],"214007":["External buffs may be missing","MarkTrigger","ShieldAdd","ShieldGrant"],"214009":["Random outcomes assumed 100%","Toughness","ShieldGrant"],"214010":["ShieldGrant"],"214012":["External buffs may be missing","ShieldGrant"],"214013":["OnField"],"214016":["Skill section changes may be missing"],"214018":["FateCardCount"],"214019":["FateCardCount"],"214020":["FateCardCount"],"214021":["FateCardCount"],"214022":["Target rank assumed","FateCardCount"],"214023":["FateCardCount"],"214024":["External buffs may be missing"],"214031":["Target rank assumed"],"214032":["Random outcomes assumed 100%"],"214037":["MarkTrigger","HpChange"],"214039":["MarkTrigger"],"214041":["SummonSpawn"],"214043":["External buffs may be missing","MarkTrigger","SummonSpawn"],"214045":["MarkTrigger"],"214048":["External buffs may be missing"],"214049":["ShieldGrant"],"214050":["MarkTrigger"],"214051":["OnField","MarkTrigger"],"214053":["ShieldGrant"],"214055":["External buffs may be missing","OnField","MarkTrigger","Energy"],"214056":["OnField","MarkTrigger"],"214057":["External buffs may be missing","Target rank assumed"],"214058":["MarkTrigger"],"214059":["OnField","MarkTrigger"],"214061":["MarkTrigger"],"214062":["MarkTrigger"],"214066":["External buffs may be missing","MarkTrigger"],"214067":["OnField"],"214069":["MarkTrigger"],"214070":["ShieldAdd","ShieldGrant"],"214071":["ShieldAdd","ShieldGrant"],"214072":["MarkTrigger"]};
+export const DISC_SCRIPT_META = {"213007":["Disc-generated attacks","MarkTrigger","Energy"],"213011":["Disc-generated attacks"],"213016":["ShieldGrant"],"213017":["Random outcomes assumed 100%","Target distance","Disc-generated attacks","PerfectDodge"],"213018":["HpChange","Energy"],"213019":["Energy"],"214002":["Random outcomes assumed 100%"],"214003":["OnField","MarkTrigger"],"214004":["SummonSpawn"],"214005":["Random outcomes assumed 100%","OnField"],"214006":["Target distance","SummonSpawn"],"214007":["External buffs may be missing","MarkTrigger","ShieldAdd","ShieldGrant","StunState","HitTargetCount"],"214009":["Random outcomes assumed 100%","Disc-generated attacks","Toughness","ShieldGrant","TickUpdate"],"214010":["ShieldGrant"],"214011":["Toughness"],"214012":["External buffs may be missing","ShieldGrant"],"214013":["OnField","Toughness"],"214016":["Skill section changes may be missing"],"214017":["External buffs may be missing","ShootCost"],"214018":["FateCardCount"],"214019":["FateCardCount"],"214020":["FateCardCount"],"214021":["FateCardCount"],"214022":["Target rank assumed","FateCardCount"],"214023":["FateCardCount"],"214024":["External buffs may be missing"],"214030":["ReceiveAttack"],"214031":["Target rank assumed","HpChange","LevelSuccess"],"214032":["Random outcomes assumed 100%"],"214033":["HpChange"],"214037":["MarkTrigger","HpChange"],"214039":["MarkTrigger"],"214041":["SummonSpawn"],"214043":["External buffs may be missing","MarkTrigger","SummonSpawn"],"214045":["MarkTrigger"],"214048":["External buffs may be missing"],"214049":["HpChange","ShieldGrant"],"214050":["MarkTrigger"],"214051":["OnField","MarkTrigger"],"214053":["ShieldGrant"],"214055":["External buffs may be missing","OnField","MarkTrigger","Energy"],"214056":["OnField","MarkTrigger"],"214057":["External buffs may be missing","Target rank assumed"],"214058":["MarkTrigger","SummonSpawn"],"214059":["OnField","MarkTrigger"],"214061":["MarkTrigger"],"214062":["External buffs may be missing","MarkTrigger"],"214066":["External buffs may be missing","MarkTrigger"],"214067":["OnField"],"214069":["MarkTrigger"],"214070":["ShieldAdd","ShieldGrant"],"214071":["ShieldAdd","ShieldGrant"],"214072":["MarkTrigger"]};

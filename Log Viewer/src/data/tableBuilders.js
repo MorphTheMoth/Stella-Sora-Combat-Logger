@@ -646,7 +646,9 @@ function buildEffectTable(dataFiles) {
                 }
                 if (label !== '?') break;
             }
-            effectTable.set(configId, { charName: cname, label, levelTypeData: 0, source: 'Unknown' });
+            if (label === '?') label = 'Once Attribute';
+            const lt = Number(oaVal.levelTypeData ?? oaVal.LevelTypeData) || 0;
+            effectTable.set(configId, { charName: cname, label, levelTypeData: lt, source: 'Unknown' });
         }
     }
 
@@ -831,8 +833,9 @@ function buildOnceAttrValueTable(jOnceAttrValue) {
             const at = attrType != null ? parseInt(attrType, 10) : null;
             const pt = paramType != null ? parseInt(paramType, 10) : null;
             const vv = rawVal != null ? rawVal / 10000 : null;
+            const el = oa[`ElementType${n}`] != null ? parseInt(oa[`ElementType${n}`], 10) : 0;
             if (!at && !pt) continue;
-            slots.push({ slotNum: n, attrType: at, subType: pt, value: vv });
+            slots.push({ slotNum: n, attrType: at, subType: pt, value: vv, elementType: el || 0 });
         }
         if (slots.length) onceAttrValueTable.set(vcId, slots);
     }
@@ -974,14 +977,9 @@ function buildDiscEditorTables(jDisc, jMainSkill, jSecondarySkill, jDiscExtraAtt
             const lvl = Number(row.Level) || 0;
             if (!gid || !lvl) continue;
             if (!melodyByGroup.has(gid)) melodyByGroup.set(gid, []);
-            const nParam = [1, 2, 3, 4, 5, 6, 7]
-                .filter(k => row[`Param${k}`] != null && row[`Param${k}`] !== '').length;
-            const effIds = [];
-            for (let k = 0; k < Math.max(1, nParam); k++) {
-                const id = gid * 1000 + k * 10 + lvl;
-                if (!effIds.includes(id)) effIds.push(id);
-            }
-            for (const id of (row.EffectId || []).map(Number)) if (id && !effIds.includes(id)) effIds.push(id);
+            // Trust the explicit EffectId list. Deriving IDs from ParamN produced
+            // bogus rows (e.g. buff children at +10 stride instead of real +20 IDs).
+            const effIds = (row.EffectId || []).map(Number).filter(Boolean);
             const stats = effIds.map(id => discEffectStat(id, jEffectValue, jBuffValue)).filter(Boolean);
             melodyByGroup.get(gid).push({
                 level: lvl,
@@ -1006,16 +1004,13 @@ function buildDiscEditorTables(jDisc, jMainSkill, jSecondarySkill, jDiscExtraAtt
                 if (nid) needById[nid] = parseInt(v, 10) || 0;
             }
             if (!harmonyLayerByGroup.has(gid)) harmonyLayerByGroup.set(gid, []);
-            const nParam = [1, 2, 3, 4, 5, 6, 7]
-                .filter(k => row[`Param${k}`] != null && row[`Param${k}`] !== '').length;
             const layerId = parseInt(row.Id, 10) || null;
-            const cand = layerId ? Array.from({ length: Math.max(1, nParam) }, (_, k) => layerId + k * 10) : [];
-            for (const id of (row.EffectId || []).map(Number)) if (id && !cand.includes(id)) cand.push(id);
-            const stats = cand.map(id => discEffectStat(id, jEffectValue, jBuffValue)).filter(Boolean);
+            const explicitIds = (row.EffectId || []).map(Number).filter(Boolean);
+            const stats = explicitIds.map(id => discEffectStat(id, jEffectValue, jBuffValue)).filter(Boolean);
             harmonyLayerByGroup.get(gid).push({
                 level: lvl,
                 id: layerId,
-                effectIds: (row.EffectId || []).map(Number).filter(Boolean),
+                effectIds: explicitIds,
                 need: needById,
                 name: jSecSkillLang?.[row.Name] || null,
                 stats,
@@ -1264,28 +1259,32 @@ export async function initTables() {
 
     discBonusNotesById.clear();
     if (jDisc && jSubNotePromote) {
-        const maxPhaseByGroup = new Map();
+        const phasesByGroup = new Map();
         for (const [, val] of Object.entries(jSubNotePromote)) {
             const gid = parseInt(val.GroupId, 10);
             if (!gid) continue;
             const phase = Number(val.Phase) || 0;
-            const cur = maxPhaseByGroup.get(gid);
-            if (!cur || phase > cur.phase) maxPhaseByGroup.set(gid, { phase, val });
+            if (!phasesByGroup.has(gid)) phasesByGroup.set(gid, new Map());
+            phasesByGroup.get(gid).set(phase, val);
         }
         for (const [, d] of Object.entries(jDisc)) {
             const discId = parseInt(d.Id, 10);
             const gid = parseInt(d.SubNoteSkillGroupId, 10);
             if (!discId || !gid) continue;
-            const best = maxPhaseByGroup.get(gid);
-            if (!best) continue;
-            let parsed = null;
-            try { parsed = JSON.parse(best.val.SubNoteSkills || '{}'); } catch {}
-            if (!parsed) continue;
-            const list = Object.keys(parsed)
-                .map(k => ({ noteId: parseInt(k, 10), count: parseInt(parsed[k], 10) || 0 }))
-                .filter(n => n.noteId > 0 && n.count > 0)
-                .sort((a, b) => a.noteId - b.noteId);
-            if (list.length) discBonusNotesById.set(discId, list);
+            const byPhase = phasesByGroup.get(gid);
+            if (!byPhase) continue;
+            const out = new Map();
+            for (const [phase, val] of byPhase) {
+                let parsed = null;
+                try { parsed = JSON.parse(val.SubNoteSkills || '{}'); } catch {}
+                if (!parsed) continue;
+                const list = Object.keys(parsed)
+                    .map(k => ({ noteId: parseInt(k, 10), count: parseInt(parsed[k], 10) || 0 }))
+                    .filter(n => n.noteId > 0 && n.count > 0)
+                    .sort((a, b) => a.noteId - b.noteId);
+                out.set(phase, list);
+            }
+            if (out.size) discBonusNotesById.set(discId, out);
         }
     }
 
@@ -1348,9 +1347,10 @@ export async function initTables() {
             const n = Number(k);
             if (n >= 1000000 && n < 5000000) wantEids.add(k);
         }
+        // Scripts also reference small OnceAdditionalAttributeValue IDs (e.g. 2019/2008),
+        // so include the full table rather than filtering by 7-digit disc IDs.
         for (const [k, oav] of Object.entries(jOnceAttrValue || {})) {
-            const n = Number(k);
-            if (n >= 1000000 && n < 5000000) simOnceAttrValue[k] = oav;
+            simOnceAttrValue[k] = oav;
         }
         // Trace Effect -> BuffValue -> nested Effects
         const queue = [...wantEids];

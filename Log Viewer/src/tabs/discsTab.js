@@ -22,8 +22,8 @@ let discsLevel = 90;
 let discsCopies = 1;
 let discsH1 = 1;
 let discsH2 = 1;
-let discsEventC6 = false;
-let discsShopC6 = false;
+let discsEventC6 = true;
+let discsShopC6 = true;
 let discsDuplicateC6 = false;
 const discsOverrides = {};
 const discsOpenParts = new Set();
@@ -33,9 +33,17 @@ let discsShowCoverage = uiPrefBool('discs.showCoverage', false);
 let discsShowUnitWord = uiPrefBool('discs.showUnitWord', false);
 
 // ─── Formatting helpers (mirrors effectImpactTab.js) ──────────────────────────
+const DISC_FLAT_ATTR_TYPES = new Set([1, 2, 3, 42, 44]);
+
+function clampInt(raw, lo, hi, def) {
+    const n = parseInt(raw, 10);
+    if (Number.isNaN(n)) return def;
+    return Math.max(lo, Math.min(hi, n));
+}
+
 function subTypeLabel(subType, effectType) {
-    if (effectType === ELEMENTTYPE_ATTR_FIX) return 'base';
-    if (effectType === ELEMENTTYPE_ATTR_PERCENT_FIX) return 'pct';
+    if (effectType === ELEMENTTYPE_ATTR_FIX || effectType === 54) return 'base';
+    if (effectType === ELEMENTTYPE_ATTR_PERCENT_FIX || effectType === 58) return 'pct';
     if (subType === 1) return 'base';
     if (subType === 2) return 'pct';
     if (subType === 3) return 'abs';
@@ -48,9 +56,18 @@ function statCell(row) {
         : subTypeLabel(row.subType, row.effectType);
     const attrLabel = effectAttrLabel(row.attrType, row.subType, row.effectType);
     const raw = row.value;
-    const isSmall = raw != null && Math.abs(raw) < 15;
-    const valStr = raw != null ? (isSmall ? (raw * 100).toFixed(2) + '%' : String(Math.round(raw * 100) / 100)) : '?';
-    const sign = raw != null && raw < 0 ? '' : '+';
+    const et = Number(row.effectType) || 0;
+    const isElemOrDmgTypeFix = et === 52 || et === 53 || et === 54 || et === 55 || et === 60 || et === 61;
+    const isElemOrDmgTypePct = et === 56 || et === 57 || et === 58 || et === 59 || et === 62 || et === 63;
+    let isPct;
+    if (row.isPercentStat != null) isPct = !!row.isPercentStat;
+    else if (isElemOrDmgTypePct || (!isElemOrDmgTypeFix && Number(row.subType) === 2)) isPct = true;
+    else if (DISC_FLAT_ATTR_TYPES.has(Number(row.attrType))) isPct = false;
+    else isPct = raw != null && Math.abs(raw) < 15;
+    const valStr = raw != null
+        ? (isPct ? (raw * 100).toFixed(2) + '%' : String(Math.round(raw * 100) / 100))
+        : '?';
+    const sign = raw != null && raw > 0 ? '+' : '';
     const stacks = row.maxStacks || 1;
     return `${esc(attrLabel)} <b>${sign}${valStr}</b>`
         + (discsShowUnitWord && unitWord ? ` <span class="ei-unit">${esc(unitWord)}</span>` : '')
@@ -64,14 +81,23 @@ export function renderDiscsView() {
 
     const res = discsLastRes;
     const q = (filterState.discsSearchQuery || '').trim().toLowerCase();
+    const discHay = d => [
+        d.discName,
+        d.element,
+        ...(d.rows || []).map(r => r.name || ''),
+    ].join(' ').toLowerCase();
     const list = q
-        ? (res.discs || []).filter(d => d.discName.toLowerCase().includes(q))
+        ? (res.discs || []).filter(d => discHay(d).includes(q))
         : (res.discs || []);
 
     const fPct = v => (v >= 0 ? '+' : '') + v.toFixed(2) + '%';
     const cls = v => v > 0.5 ? 'ei-pos' : v < -0.5 ? 'ei-neg' : 'ei-neutral';
 
     const isSup = discsSlot === 'support';
+    const dealer = res.mainDealer || {};
+    const dealerText = dealer.name
+        ? `${dealer.name}${dealer.element ? ` (${dealer.element})` : ''}`
+        : 'current team';
 
     const toolbar = `<div class="rec-top discs-top">`
         + `<span class="ec-seg" role="group" aria-label="Disc slot">`
@@ -90,7 +116,7 @@ export function renderDiscsView() {
         + `<button type="button" class="rec-btn${discsShowCoverage ? ' is-on' : ''}" data-disc-opt="coverage">Show Coverage</button>`
         + `<button type="button" class="rec-btn${discsShowUnitWord ? ' is-on' : ''}" data-disc-opt="unitWord">Show Base/Pct</button>`
         + `</span>`
-        + `<span class="discs-base-note">vs no-disc baseline</span>`
+        + `<span class="discs-base-note">vs no-disc baseline · ${esc(dealerText)}</span>`
         + `</div>`;
 
     const rowHtml = (r) => {
@@ -114,8 +140,8 @@ export function renderDiscsView() {
         if (d.approxReasons?.length) chips.push(`<span class="ei-lvl-chip discs-approx-chip" title="Approximation: ${esc(d.approxReasons.join(', '))}">Approx</span>`);
 
         const rank = name => {
-            if (/^Stat\s*1\b/i.test(name)) return 0;
-            if (/^Stat\s*2\b/i.test(name)) return 1;
+            const statMatch = /^Stat\s*(\d+)\b/i.exec(name);
+            if (statMatch) return Number(statMatch[1]) <= 1 ? 0 : 1;
             if (/^Note\b/i.test(name) || /^Melody of\b/i.test(name)) return 5;
             if (/^Melody\b/i.test(name)) return 2;
             if (/^Harmony\s*1\b/i.test(name)) return 3;
@@ -174,7 +200,11 @@ export function renderDiscsView() {
 
     let body = '';
     if (!list.length) {
-        body = `<div class="ei-uempty">No discs match the current filter.</div>`;
+        let msg = 'No discs match the current filter.';
+        if (!res.totalHits) msg = 'No player hits in the current Dmg Calc filter.';
+        else if (!res.noDiscBaseDmg) msg = 'No baseline damage to compare discs against.';
+        else if (!res.discs?.length) msg = 'No disc data matched the current element/team.';
+        body = `<div class="ei-uempty">${esc(msg)}</div>`;
     } else {
         body = `<div class="discs-grid">${list.map(discCardItem).map(item => item.html).join('')}</div>`;
     }
@@ -187,6 +217,8 @@ export async function renderDiscsTab() {
     const panel = document.getElementById('discsPanel');
     if (!panel || !panel.classList.contains('visible')) return;
     if (!getFilteredHits().length) {
+        _discsRenderSeq++;
+        calcClient.cancelChannel('discs');
         discsLastRes = null;
         panel.innerHTML = `<div class="ei-empty">No filtered hits in Dmg Calc. Load a log and switch to Discs.</div>`;
         return;
@@ -212,12 +244,22 @@ export async function renderDiscsTab() {
     } catch (err) {
         console.error('[discsTab]', err);
         if (seq === _discsRenderSeq && panel.classList.contains('visible')) {
+            discsLastRes = null;
             panel.innerHTML = `<div class="ei-empty">Failed to simulate discs: ${esc(err?.message || String(err))}</div>`;
         }
         return;
     }
     if (!res || seq !== _discsRenderSeq || !panel.classList.contains('visible')) return;
 
+    // Prune stale overrides only within the active slot so switching between
+    // main and support slots preserves the other slot's overrides.
+    if (res.discs) {
+        const slotPrefix = `${discsSlot}:`;
+        const validKeys = new Set(res.discs.map(d => d.key));
+        for (const k of Object.keys(discsOverrides)) {
+            if (k.startsWith(slotPrefix) && !validKeys.has(k)) delete discsOverrides[k];
+        }
+    }
     discsLastRes = res;
     renderDiscsView();
 }
@@ -229,8 +271,20 @@ export function abortDiscsTab() {
 
 export function resetDiscsTab() {
     abortDiscsTab();
-    document.getElementById('discsPanel')?.replaceChildren();
     discsLastRes = null;
+    discsSlot = 'main';
+    discsLevel = 90;
+    discsCopies = 1;
+    discsH1 = 1;
+    discsH2 = 1;
+    discsEventC6 = true;
+    discsShopC6 = true;
+    discsDuplicateC6 = false;
+    discsFateCards = 0;
+    discsOpenParts.clear();
+    for (const k of Object.keys(discsOverrides)) delete discsOverrides[k];
+    const panel = document.getElementById('discsPanel');
+    if (panel) panel.innerHTML = `<div class="ei-empty">No filtered hits in Dmg Calc. Load a log and switch to Discs.</div>`;
 }
 
 // ─── Initialization & delegated listeners ─────────────────────────────────────
@@ -244,6 +298,7 @@ export function initDiscsTab() {
             const next = slotBtn.dataset.discSlot === 'support' ? 'support' : 'main';
             if (next !== discsSlot) {
                 discsSlot = next;
+                if (discsLastRes) renderDiscsView();
                 renderDiscsTab();
             }
             return;
@@ -262,9 +317,9 @@ export function initDiscsTab() {
             const k = opt.dataset.discOpt;
             if (k === 'coverage') { discsShowCoverage = !discsShowCoverage; uiPrefSet('discs.showCoverage', discsShowCoverage); }
             else if (k === 'unitWord') { discsShowUnitWord = !discsShowUnitWord; uiPrefSet('discs.showUnitWord', discsShowUnitWord); }
-            else if (k === 'eventC6') { discsEventC6 = !discsEventC6; renderDiscsTab(); return; }
-            else if (k === 'shopC6') { discsShopC6 = !discsShopC6; renderDiscsTab(); return; }
-            else if (k === 'duplicateC6') { discsDuplicateC6 = !discsDuplicateC6; renderDiscsTab(); return; }
+            else if (k === 'eventC6') { discsEventC6 = !discsEventC6; if (discsLastRes) renderDiscsView(); renderDiscsTab(); return; }
+            else if (k === 'shopC6') { discsShopC6 = !discsShopC6; if (discsLastRes) renderDiscsView(); renderDiscsTab(); return; }
+            else if (k === 'duplicateC6') { discsDuplicateC6 = !discsDuplicateC6; if (discsLastRes) renderDiscsView(); renderDiscsTab(); return; }
             renderDiscsView();
         }
     });
@@ -275,7 +330,7 @@ export function initDiscsTab() {
             const key = card.dataset.discCard, part = card.dataset.discPart;
             const obj = discsOverrides[key] ||= {};
             if (card.value.trim() === '') delete obj[part];
-            else obj[part] = Math.max(part === 'copies' ? 1 : 0, Math.min(part === 'copies' ? 6 : 5, parseInt(card.value, 10) || 0));
+            else obj[part] = clampInt(card.value, part === 'copies' ? 1 : 0, part === 'copies' ? 6 : 5, part === 'copies' ? 1 : 0);
             if (!Object.keys(obj).length) delete discsOverrides[key];
             renderDiscsTab();
             return;
@@ -283,11 +338,12 @@ export function initDiscsTab() {
         const el = e.target.closest('[data-disc-ctrl]');
         if (!el) return;
         const k = el.dataset.discCtrl;
-        if (k === 'level') discsLevel = Math.max(1, Math.min(90, parseInt(el.value, 10) || 90));
-        else if (k === 'copies') discsCopies = Math.max(1, Math.min(6, parseInt(el.value, 10) || 1));
-        else if (k === 'h1') discsH1 = Math.max(0, Math.min(5, parseInt(el.value, 10) || 0));
-        else if (k === 'h2') discsH2 = Math.max(0, Math.min(5, parseInt(el.value, 10) || 0));
-        else if (k === 'cards') discsFateCards = Math.max(0, Math.min(20, parseInt(el.value, 10) || 0));
+        if (k === 'level') discsLevel = clampInt(el.value, 1, 90, 90);
+        else if (k === 'copies') discsCopies = clampInt(el.value, 1, 6, 1);
+        else if (k === 'h1') discsH1 = clampInt(el.value, 0, 5, 0);
+        else if (k === 'h2') discsH2 = clampInt(el.value, 0, 5, 0);
+        else if (k === 'cards') discsFateCards = clampInt(el.value, 0, 20, 0);
+        if (discsLastRes) renderDiscsView();
         renderDiscsTab();
     });
 
