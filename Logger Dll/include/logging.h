@@ -72,7 +72,7 @@ void BuildAssistInputJson(AdventureActor_o* actor, int32_t actionKey);
 void BuildMoveInputJson(bool moving);
 // Passive event-bus logger for disc-relevant combat events (ActorEnter/Leave,
 // MarkTrigger, ShieldAdd, ActorSpawn, SkillEnd, ActorDied, Toughness, PerfectDodge,
-// FateCardCount). Called from AdventureModuleController.DispatchEvent(BaseAdventureEvent).
+// FateCardCount). Called from AdventureModuleController.ReleaseEvent(BaseAdventureEvent).
 void LogAdventureEvent(void* moduleCtrl, void* baseEvent);
 void LogMinionOwner(AdventureActor_o* minion, AdventureActor_o* owner);
 // Game-time plumbing (defined in logging.cpp)

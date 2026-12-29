@@ -27,7 +27,6 @@ let discsShopC6 = true;
 let discsDuplicateC6 = false;
 const discsOverrides = {};
 const discsOpenParts = new Set();
-let discsFateCards = 0;
 
 let discsShowCoverage = uiPrefBool('discs.showCoverage', false);
 let discsShowUnitWord = uiPrefBool('discs.showUnitWord', false);
@@ -108,7 +107,6 @@ export function renderDiscsView() {
         + `<label class="discs-fld">Copies <input type="number" min="1" max="6" value="${discsCopies}" data-disc-ctrl="copies"></label>`
         + `<label class="discs-fld${isSup ? ' is-dim' : ''}">H1 <input type="number" min="0" max="5" value="${discsH1}" data-disc-ctrl="h1"${isSup ? ' disabled' : ''}></label>`
         + `<label class="discs-fld${isSup ? ' is-dim' : ''}">H2 <input type="number" min="0" max="5" value="${discsH2}" data-disc-ctrl="h2"${isSup ? ' disabled' : ''}></label>`
-        + `<label class="discs-fld${isSup ? ' is-dim' : ''}" title="Destiny Card count (for Fate Card discs)">Cards <input type="number" min="0" max="20" value="${discsFateCards}" data-disc-ctrl="cards"${isSup ? ' disabled' : ''}></label>`
         + `<button type="button" class="rec-btn${discsEventC6 ? ' is-on' : ''}" data-disc-opt="eventC6">Event C6</button>`
         + `<button type="button" class="rec-btn${discsShopC6 ? ' is-on' : ''}" data-disc-opt="shopC6">Shop C6</button>`
         + `<button type="button" class="rec-btn${discsDuplicateC6 ? ' is-on' : ''}" data-disc-opt="duplicateC6">Duplicate C6</button>`
@@ -138,6 +136,12 @@ export function renderDiscsView() {
         const chips = [control('copies', 'C', 6)];
         if (!isSup) chips.push(control('h1', 'H1', 5), control('h2', 'H2', 5));
         if (d.approxReasons?.length) chips.push(`<span class="ei-lvl-chip discs-approx-chip" title="Approximation: ${esc(d.approxReasons.join(', '))}">Approx</span>`);
+        if (d.sanityWarning) {
+            const w = d.sanityWarning;
+            const relStr = Number.isFinite(w.relDiffPct) ? `${w.relDiffPct >= 0 ? '+' : ''}${w.relDiffPct.toFixed(2)}%` : '∞';
+            const tip = `Real disc value (${fPct(w.truePct)}) is too far from calculated value (${fPct(w.calcPct)}, ${relStr}) at Lv${w.level} C${w.copies} H${w.h1}/${w.h2}. Please tell @morph about it.`;
+            chips.push(`<span class="ei-lvl-chip discs-warn-chip" title="${esc(tip)}">Warning</span>`);
+        }
 
         const rank = name => {
             const statMatch = /^Stat\s*(\d+)\b/i.exec(name);
@@ -237,7 +241,6 @@ export async function renderDiscsTab() {
             copies: discsCopies,
             h1: discsH1,
             h2: discsH2,
-            fateCardCount: discsFateCards,
             eventC6: discsEventC6, shopC6: discsShopC6, duplicateC6: discsDuplicateC6,
             overrides: discsOverrides,
         });
@@ -280,7 +283,6 @@ export function resetDiscsTab() {
     discsEventC6 = true;
     discsShopC6 = true;
     discsDuplicateC6 = false;
-    discsFateCards = 0;
     discsOpenParts.clear();
     for (const k of Object.keys(discsOverrides)) delete discsOverrides[k];
     const panel = document.getElementById('discsPanel');
@@ -342,7 +344,6 @@ export function initDiscsTab() {
         else if (k === 'copies') discsCopies = clampInt(el.value, 1, 6, 1);
         else if (k === 'h1') discsH1 = clampInt(el.value, 0, 5, 0);
         else if (k === 'h2') discsH2 = clampInt(el.value, 0, 5, 0);
-        else if (k === 'cards') discsFateCards = clampInt(el.value, 0, 20, 0);
         if (discsLastRes) renderDiscsView();
         renderDiscsTab();
     });

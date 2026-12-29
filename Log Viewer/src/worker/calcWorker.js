@@ -64,6 +64,7 @@ let filteredVersion = 0;
 let collectedCache = { key: null, rows: null };
 let ecBase = null;
 let ecBaseSig = null;
+let discsSanityCache = { sig: null, warnings: null };
 
 function summarizeEvent(ev) {
     if (ev.Type === 'Hit') {
@@ -189,6 +190,7 @@ async function handleMessage(type, payload, job = null) {
             sharedBase.reset();
             collectedCache.key = null;
             ecBase = null;
+            discsSanityCache = { sig: null, warnings: null };
             return { ok: true };
         }
 
@@ -209,6 +211,7 @@ async function handleMessage(type, payload, job = null) {
             collectedCache = { key: null, rows: null };
             ecBase = null;
             ecBaseSig = null;
+            discsSanityCache = { sig: null, warnings: null };
             return { ok: true };
         }
 
@@ -536,6 +539,7 @@ async function handleMessage(type, payload, job = null) {
             sharedBase.noteChange(changeKeys && changeKeys.length ? new Set(changeKeys) : null);
             collectedCache.key = null;
             ecBase = null;
+            discsSanityCache = { sig: null, warnings: null };
             return { ok: true };
         }
 
@@ -760,7 +764,21 @@ function computeGainsForCtx(uploadCtx, hits) {
                 onceAttr: discSimRawTables.get('onceAttr') || {},
                 onceAttrValue: discSimRawTables.get('onceAttrValue') || {},
             };
-            return computeAllDiscsComparison(filteredHits, allEvents, getOriginRecord(), payload || {}, ctx, tables, getCollectedEffects(), job);
+            const originRecord = getOriginRecord();
+            const sanitySig = `${currentEcBaseSig()}|${originRecord?._recordId ?? ''}`;
+            const cachedSanity = discsSanityCache.sig === sanitySig ? discsSanityCache.warnings : null;
+            return computeAllDiscsComparison(
+                filteredHits,
+                allEvents,
+                originRecord,
+                payload || {},
+                ctx,
+                tables,
+                getCollectedEffects(),
+                job,
+                cachedSanity,
+                (warnings) => { discsSanityCache = { sig: sanitySig, warnings }; }
+            );
         }
 
         case 'COMPUTE_EMBLEMS': {

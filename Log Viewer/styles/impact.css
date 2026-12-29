@@ -288,6 +288,9 @@
 #discsPanel .discs-approx-chip {
     background: #2e2414; color: #d8a64a; border-color: #4d3b1e;
 }
+#discsPanel .discs-warn-chip {
+    background: #33181a; color: #f87171; border-color: #6b262a;
+}
 
 /* ─── Hypothetical unequipped disc simulator card ──────────────────────────── */
 #eiPanel .ei-hypo-card { margin-top: 10px; }

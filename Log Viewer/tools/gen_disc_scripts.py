@@ -572,7 +572,7 @@ def transpile_class(cname, raw_body):
         meta.append("HpChange")
     if "AddEnergy(" in raw_body:
         meta.append("Energy")
-    if "AddShield(" in raw_body:
+    if ".AddShield(" in raw_body:
         meta.append("ShieldGrant")
     if "ACTOR_SHOOT_COST" in raw_body:
         meta.append("ShootCost")

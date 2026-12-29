@@ -1430,7 +1430,14 @@ static void HY_AddEnergy(void* mi, const hybrid::StackObject* s, const int* o, v
                    hybrid::Ptr(s, o[3]), hybrid::I32(s, o[4]), mi);
 }
 
-static void HY_DispatchEvent(void* mi, const hybrid::StackObject* s, const int* o, void*) {
+// Hooked on AdventureModuleController.ReleaseEvent(BaseAdventureEvent) rather
+// than DispatchEvent(BaseAdventureEvent): DispatchEvent is a 20-byte branchless
+// wrapper that HybridCLR inlines into callers, whereas ReleaseEvent (30 bytes,
+// brtrue.s conditional branch) is never inlined and receives the same (this,
+// aEvent) arguments immediately after _dispatcher.DispatchEvent returns (and
+// also catches BaseAdventureEvent releases from AdventureActor.DispatchEvent /
+// AdventureEntityGroup.Broadcast).
+static void HY_ReleaseEvent(void* mi, const hybrid::StackObject* s, const int* o, void*) {
     (void)mi;
     LogAdventureEvent(hybrid::Ptr(s, o[0]), hybrid::Ptr(s, o[1]));
 }
@@ -1452,7 +1459,7 @@ static const hybrid::TargetDesc g_HybridTargets[] = {
     { "BuffEntity",                  "BuffEnd",                          2,  hybrid::Mode::Entry, false, HY_BuffEnd },
     { "CommonHelper",                "CalculateNormalDamage",           22,  hybrid::Mode::After, true,  HY_CalcNormalDamage },
     { "AdventureModuleController",   "ClearData",                        1,  hybrid::Mode::Entry, false, HY_ModuleClearData },
-    { "AdventureModuleController",   "DispatchEvent",                    2,  hybrid::Mode::Entry, false, HY_DispatchEvent },
+    { "AdventureModuleController",   "ReleaseEvent",                     2,  hybrid::Mode::Entry, false, HY_ReleaseEvent },
     { "AdventureModuleHelper",       "EnterScoreBossFloor",              2,  hybrid::Mode::Entry, false, HY_EnterScoreBossFloor },
     { "AdventureActor",              "GetBothAllInfo",                   1,  hybrid::Mode::After, false, HY_GetBothAllInfo },
     { "AreaEffectEntity",            "CopyBattleData",                   2,  hybrid::Mode::After, false, HY_CopyBattleData },

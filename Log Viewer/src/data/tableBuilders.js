@@ -737,7 +737,8 @@ function buildEffectTable(dataFiles) {
             effectTable.set(buffId, { charName: '?', label, levelTypeData: -1, source: 'Discs' });
             return true;
         };
-        for (const [id, val] of effectTable) { if (val.label === '?') tryDecodeDisc(id); }
+        const isUnresolved = (val) => val.label === '?' || (val.source === 'Unknown' && (val.label === 'Once Attribute' || val.label.startsWith('AttrDict:')));
+        for (const [id, val] of effectTable) { if (isUnresolved(val)) tryDecodeDisc(id); }
         if (jEffect) for (const key of Object.keys(jEffect)) { const id = parseInt(key, 10); if (!effectTable.has(id)) tryDecodeDisc(id); }
         if (jBuff) for (const key of Object.keys(jBuff)) { const id = parseInt(key, 10); if (!effectTable.has(id)) tryDecodeDisc(id); }
     }
@@ -757,7 +758,8 @@ function buildEffectTable(dataFiles) {
             effectTable.set(buffId, { charName: cname, label: potName, levelTypeData: -1, source: src });
             return true;
         };
-        for (const [id, val] of effectTable) { if (val.label === '?') tryDecode(id); }
+        const isUnresolved = (val) => val.label === '?' || (val.source === 'Unknown' && (val.label === 'Once Attribute' || val.label.startsWith('AttrDict:')));
+        for (const [id, val] of effectTable) { if (isUnresolved(val)) tryDecode(id); }
         if (jEffect) for (const key of Object.keys(jEffect)) { const id = parseInt(key, 10); if (!effectTable.has(id)) tryDecode(id); }
         if (jBuff) for (const key of Object.keys(jBuff)) { const id = parseInt(key, 10); if (!effectTable.has(id)) tryDecode(id); }
     }

@@ -40,6 +40,8 @@ import {
     applyEffectToBuf,
     dcHitCharName,
 } from './damage.js';
+import { dcDiscLevelInfo } from './levelTables.js';
+import { dcDiscNameOf } from './simulations.js';
 import { isPlayerHit } from '../core/utils.js';
 
 // Parse "MM:SS.mmm" or numeric seconds to seconds
@@ -214,8 +216,7 @@ function checkCondition(cond, param, actor, ctx) {
             return (ctx.markElement || 0) === p;
         case 49: // DAMAGE_NOT_NORMAL
             return ctx.damageType != null && Number(ctx.damageType) !== HotfixEnum.damageType.NORMAL;
-        case 50: // WEAKELEMENTTYPE — target weakness isn't logged; assume weak and flag approximation.
-            ctx.rt?._noteApprox?.('Weakness assumed');
+        case 50: // WEAKELEMENTTYPE — assume target is weak to the disc's element.
             return true;
         case 54: // CERTAIN_DAMAGETYPE
             return (ctx.damageType || 0) === p;
@@ -617,13 +618,48 @@ export function simulateDiscOnLog(allEvents, originRecord, discSpec, tables) {
         }
     }
     const isEquippedDiscBuff = id => equippedGroups.has(Math.trunc(Number(id) / 1000));
-    const readExternalSnapshot = (actor, snapshot) => {
+    const extBuffSources = new Map(); // actorKey -> Map<buffId, VirtualActor>
+    const extBuffLeftTime = new Map(); // actorKey -> Map<buffId, number>
+    const rememberExtSource = (actor, id, srcActor) => {
+        if (!actor || !srcActor) return;
+        let m = extBuffSources.get(actor.key);
+        if (!m) { m = new Map(); extBuffSources.set(actor.key, m); }
+        m.set(id, srcActor);
+    };
+    const readExternalSnapshot = (actor, snapshot, fallbackSource = null) => {
         if (!actor || !snapshot || !Array.isArray(snapshot.buffs)) return;
-        actor.buffComponent.externalBuffs.clear();
+        const prevMap = actor.buffComponent.externalBuffs;
+        let leftMap = extBuffLeftTime.get(actor.key);
+        if (!leftMap) { leftMap = new Map(); extBuffLeftTime.set(actor.key, leftMap); }
+        const srcMap = extBuffSources.get(actor.key);
+        const nextBuffs = new Map();
+        const refreshed = [];
+        const seenIds = new Set();
         for (const row of snapshot.buffs) {
             const id = Number(row.configId);
             if (!id || isEquippedDiscBuff(id)) continue;
-            actor.buffComponent.setExternalBuff(id, Number(row.stacks) || 1);
+            seenIds.add(id);
+            const prevEntry = prevMap.get(id);
+            const fromActor = prevEntry?.from || srcMap?.get(id) || fallbackSource || null;
+            const stacks = Number(row.stacks) || 1;
+            const meta = actor.buffComponent._buffMeta(id);
+            const entry = { buffId: id, stacks, expireAt: null, maxStacks: meta.maxStacks, from: fromActor, tags: meta.tags };
+            nextBuffs.set(id, entry);
+            const lt = row.leftTime != null ? Number(row.leftTime) : null;
+            if (lt != null && Number.isFinite(lt)) {
+                const prevLt = leftMap.get(id);
+                if (prevLt != null && lt > prevLt + 0.05) {
+                    refreshed.push(entry);
+                }
+                leftMap.set(id, lt);
+            }
+        }
+        for (const id of Array.from(leftMap.keys())) {
+            if (!seenIds.has(id)) leftMap.delete(id);
+        }
+        actor.buffComponent.externalBuffs = nextBuffs;
+        for (const entry of refreshed) {
+            rt._emitBuffEvent('ACTOR_GET_BUFF', actor, entry);
         }
     };
 
@@ -640,6 +676,7 @@ export function simulateDiscOnLog(allEvents, originRecord, discSpec, tables) {
 
     // Detect if log contains new CombatEvent records
     let hasCombatEvents = false;
+    let hasBuffEvents = false;
     let hasEnterLeave = false;
     let hasMarkEvents = false;
     let hasHpEvents = false;
@@ -649,6 +686,7 @@ export function simulateDiscOnLog(allEvents, originRecord, discSpec, tables) {
     let missingTargetRank = false;
     for (let i = 0; i < allEvents.length; i++) {
         const ev = allEvents[i];
+        if (ev?.Type === 'Buff' && ev?.SubType === 'Buff') hasBuffEvents = true;
         if (ev?.Type === 'CombatEvent') {
             hasCombatEvents = true;
             if (ev.Event === 'ActorEnter' || ev.Event === 'ActorLeave') hasEnterLeave = true;
@@ -711,15 +749,70 @@ export function simulateDiscOnLog(allEvents, originRecord, discSpec, tables) {
     const attackTargetsByActor = new Map(); // actorKey -> Set<defenderKey> since last skill cast
     let activeHits = 0;
     let totalHits = 0;
+    let seenActorEnter = false;
     const approxSupportLeaveAt = new Map(); // actorKey -> scheduled leave time on old logs
+
+    // Per-actor simulated buff timeline for resolving ev.SnapshotAt on delayed/area/mark hits.
+    const actorBuffHistory = new Map(); // actorKey -> Array<{ t: number, sig: string, rows: Array }>
+    const buffSig = (actor) => {
+        const m = actor?.buffComponent?.buffs;
+        if (!m || !m.size) return '';
+        let s = '';
+        for (const [bid, b] of m) s += `${bid}:${b.stacks};`;
+        return s;
+    };
+    const recordActorBuffsAt = (t) => {
+        for (let pi = 0; pi < rt.players.length; pi++) {
+            const a = rt.players[pi];
+            if (!a) continue;
+            const sig = buffSig(a);
+            let hist = actorBuffHistory.get(a.key);
+            if (!hist) {
+                hist = [];
+                actorBuffHistory.set(a.key, hist);
+            }
+            const last = hist.length ? hist[hist.length - 1] : null;
+            if (last && last.sig === sig) continue;
+            const rows = sig ? snapshotActorBuffEffects(a, tables, discName) : [];
+            if (last && Math.abs(last.t - t) < 1e-7) {
+                last.sig = sig;
+                last.rows = rows;
+            } else {
+                hist.push({ t, sig, rows });
+            }
+        }
+    };
+    const lookupActorBuffsAt = (actor, snapSec, strictBefore) => {
+        const hist = actorBuffHistory.get(actor.key);
+        if (!hist || !hist.length) return [];
+        const cutoff = strictBefore ? snapSec - 1e-6 : snapSec + 1e-6;
+        let lo = 0, hi = hist.length - 1, ans = -1;
+        while (lo <= hi) {
+            const mid = (lo + hi) >> 1;
+            if (hist[mid].t <= cutoff) { ans = mid; lo = mid + 1; }
+            else hi = mid - 1;
+        }
+        return ans >= 0 ? hist[ans].rows : [];
+    };
+    recordActorBuffsAt(0);
+    let lastFrameT = 0;
 
     for (let i = 0; i < allEvents.length; i++) {
         const ev = allEvents[i];
         if (!ev) continue;
         const tSec = parseLogTimeSec(ev.Time);
+        if (tSec > lastFrameT + 1e-7) {
+            // Finalize buff state from the previous frame before advancing time.
+            recordActorBuffsAt(lastFrameT);
+            lastFrameT = tSec;
+        }
         const prevNow = rt.nowSec;
         rt.advanceTo(tSec);
         tableRunner.tick(rt.nowSec);
+        if (tSec > prevNow + 1e-7) {
+            // Record any buff expirations/ticks that occurred on entering tSec.
+            recordActorBuffsAt(tSec - 1e-5);
+        }
         // Periodic script callback uses real elapsed time since the previous event.
         if (scriptInst && rt.nowSec > prevNow) {
             try { scriptInst.OnUpdate(rt.nowSec - prevNow); } catch (error) { rt._recordScriptError(error); }
@@ -746,11 +839,14 @@ export function simulateDiscOnLog(allEvents, originRecord, discSpec, tables) {
             const id = Number(ev.ConfigId);
             const component = owner?.buffComponent;
             if (component && ev.Action === 'Add' && Number(ev.Stacks) > 0) {
-                const entry = component.setExternalBuff(id, Number(ev.Stacks), getOrCreateActor(ev.Source));
+                const srcActor = getOrCreateActor(ev.Source);
+                rememberExtSource(owner, id, srcActor);
+                const entry = component.setExternalBuff(id, Number(ev.Stacks), srcActor);
                 rt._emitBuffEvent('ACTOR_GET_BUFF', owner, entry);
             } else if (component && ev.Action === 'Remove') {
                 const entry = component.externalBuffs.get(id);
                 component.externalBuffs.delete(id);
+                extBuffLeftTime.get(owner.key)?.delete(id);
                 if (entry) rt._emitBuffEvent('ACTOR_REMOVE_BUFF', owner, entry, Number(ev.Reason) || 0);
             }
             continue;
@@ -760,6 +856,7 @@ export function simulateDiscOnLog(allEvents, originRecord, discSpec, tables) {
             const actor = getOrCreateActor(ev.Actor);
             const target = getOrCreateActor(ev.Target);
             if (ev.Event === 'ActorEnter' && actor) {
+                seenActorEnter = true;
                 actor.isResident = true;
                 if (scriptInst) try { scriptInst.OnActorEnter({ $type: 'AdventurePlayerEnterEvent', player: actor }); } catch (error) { rt._recordScriptError(error); }
             } else if (ev.Event === 'ActorLeave' && actor) {
@@ -871,6 +968,9 @@ export function simulateDiscOnLog(allEvents, originRecord, discSpec, tables) {
         }
 
         if (ev.Type === 'Skill Cast') {
+            // Skip room-load skill initialization casts at t=0 before ActorEnter,
+            // while preserving intentional pre-combat casts after entering the room.
+            if (hasEnterLeave && !seenActorEnter && tSec === 0) continue;
             const sid = Number(ev.SkillId) || 0;
             const cid = Math.trunc(sid / 100000);
             // Monster skill IDs are >= 10,000,000 and use a different prefix space;
@@ -906,8 +1006,8 @@ export function simulateDiscOnLog(allEvents, originRecord, discSpec, tables) {
                 if (rank >= 1 && rank <= 8) toActor.monsterInfo.epicType = rank;
                 else missingTargetRank = true;
             }
-            readExternalSnapshot(fromActor, ev.AttackerBuffs);
-            readExternalSnapshot(toActor, ev.DefenderBuffs);
+            readExternalSnapshot(fromActor, ev.AttackerBuffs, fromActor);
+            readExternalSnapshot(toActor, ev.DefenderBuffs, fromActor);
             const hc = ev.HitConfig || {};
             const dmgType = Number(hc.damageType) || 0;
             const skillSlotType = Number(hc.skillSlotType) || 0;
@@ -974,7 +1074,15 @@ export function simulateDiscOnLog(allEvents, originRecord, discSpec, tables) {
                 if (fromActor) {
                     const passives = tableRunner.passiveActorEffects.get(fromActor.key);
                     if (passives) atkRows.push(...passives);
-                    atkRows.push(...snapshotActorBuffEffects(fromActor, tables, discName));
+                    const snapSec = ev.SnapshotAt ? parseLogTimeSec(ev.SnapshotAt) : tSec;
+                    if (ev.SnapshotAt && snapSec < tSec - 1e-4) {
+                        // Delayed mark explosions snapshot before MarkTrigger buffs at snapSec;
+                        // area/projectile hits snapshot at snapSec (including casts at snapSec).
+                        const strictBefore = dmgType === HotfixEnum.damageType.MARK;
+                        atkRows.push(...lookupActorBuffsAt(fromActor, snapSec, strictBefore));
+                    } else {
+                        atkRows.push(...snapshotActorBuffEffects(fromActor, tables, discName));
+                    }
                 }
                 for (const o of rt._activeHitFromAttrs) {
                     atkRows.push(...onceAttrToSimRows(o.id, o.count, tables, discName, elemType, rt, o.actor || fromActor));
@@ -1034,15 +1142,30 @@ export function simulateDiscOnLog(allEvents, originRecord, discSpec, tables) {
         try { scriptInst.OnDisable(); } catch (error) { rt._recordScriptError(error); }
     }
 
+    const usesHaveShieldCond = tableRunner.entries.some(ent => {
+        const ef = ent.ef;
+        return ef && [ef.TriggerCondition1, ef.TriggerCondition2, ef.TakeEffectCondition1, ef.TakeEffectCondition2, ef.TargetCondition1, ef.TargetCondition2].some(c => Number(c) === 18);
+    });
     const rawMeta = ScriptCls ? DISC_SCRIPT_META[String(discId)] || [] : [];
     const approxReasons = rawMeta.filter(r => {
-        if (r === 'OnField' && hasEnterLeave) return false;
-        if (r === 'MarkTrigger' && hasMarkEvents) return false;
-        if (r === 'HpChange' && hasHpEvents) return false;
-        if (r === 'FateCardCount' && (hasFateCardEvents || manualFateCards)) return false;
-        if (r === 'ShootCost' && hasShootCostEvents) return false;
+        // Any log with CombatEvent records was produced by the modern logger that
+        // emits all of these events; 0 occurrences simply means none happened.
+        if (hasCombatEvents && (
+            r === 'OnField' ||
+            r === 'MarkTrigger' ||
+            r === 'HpChange' ||
+            r === 'FateCardCount' ||
+            r === 'ShootCost' ||
+            r === 'Skill section changes may be missing' ||
+            r === 'ShieldAdd' ||
+            r === 'SummonSpawn' ||
+            r === 'Toughness' ||
+            r === 'PerfectDodge'
+        )) return false;
+        if (r === 'FateCardCount' && manualFateCards) return false;
         if (r === 'Target rank assumed' && !missingTargetRank) return false;
-        if (r === 'Skill section changes may be missing' && hasSkillSectionEvents) return false;
+        if (r === 'External buffs may be missing' && hasBuffEvents) return false;
+        if (r === 'ShieldGrant' && !usesHaveShieldCond) return false;
         return true;
     });
     for (const reason of rt.approxReasons) {
@@ -1211,8 +1334,108 @@ export function discCompositeMatchesDamageShare(stat, attrDamage, attrElementDam
     return (attrDamage.get(stat.attrType) || 0) / totalDamage >= 0.3;
 }
 
+const DISC_SANITY_REL_THRESHOLD = 0.03;
+
+function runMainDiscsSanityCheck(baseHits, noDiscDisabled, noDiscBaseDmg, replayEvents, originRecord, ctx, tables, collectedEffects) {
+    const warnings = {};
+    const discStats = originRecord?.discStats;
+    if (!Array.isArray(discStats) || !discStats.length || !baseHits.length || !noDiscBaseDmg) return warnings;
+
+    // Group collected disc effect keys by disc display name (matches buildQuickToggleSpecs / dcGroupSourceMatcher).
+    const keysByDiscName = new Map();
+    if (Array.isArray(collectedEffects)) {
+        for (let i = 0; i < collectedEffects.length; i++) {
+            const ef = collectedEffects[i];
+            if (!ef || ef.source !== 'Discs' || !ef.key) continue;
+            const dn = dcDiscNameOf(ef.name);
+            if (!dn) continue;
+            let list = keysByDiscName.get(dn);
+            if (!list) { list = []; keysByDiscName.set(dn, list); }
+            list.push(ef.key);
+        }
+    }
+
+    const mainCount = Math.min(3, discStats.length);
+    for (let idx = 0; idx < mainCount; idx++) {
+        const entry = discStats[idx];
+        const discId = Number(entry?.id ?? entry?.discId ?? 0);
+        if (!discId) continue;
+        const discName = resolveRecordDiscName(discId);
+        if (!discName || discName === String(discId)) continue;
+
+        const info = dcDiscLevelInfo(ctx, idx);
+        const level = Math.max(1, Math.min(90, Number(info?.level ?? info?.levelRec ?? 90) || 90));
+        const copies = Math.max(1, Math.min(6, Number(info?.copies ?? info?.copiesRec ?? 1) || 1));
+        const h1 = Math.max(0, Math.min(5, Number(info?.harmony?.[0]?.level ?? info?.harmony?.[0]?.rec ?? 0) || 0));
+        const h2 = Math.max(0, Math.min(5, Number(info?.harmony?.[1]?.level ?? info?.harmony?.[1]?.rec ?? 0) || 0));
+
+        // 1. True disc value: re-enable only this disc's logged effects over noDiscDisabled.
+        const discKeys = keysByDiscName.get(discName) || [];
+        let withDiscDmg = noDiscBaseDmg;
+        if (discKeys.length) {
+            const withDiscDisabled = new Set(noDiscDisabled);
+            for (let k = 0; k < discKeys.length; k++) withDiscDisabled.delete(discKeys[k]);
+            withDiscDmg = 0;
+            for (let i = 0; i < baseHits.length; i++) {
+                const ev = baseHits[i].ev;
+                const res = dcApplyEffectOverrides(ctx, ev, withDiscDisabled);
+                if (res._potentialsDisabled) continue;
+                const f = calcHitFields(ctx, ev, res, withDiscDisabled);
+                withDiscDmg += calcDamage(f, ctx.bonus, ctx.disabled);
+            }
+        }
+        const truePct = ((withDiscDmg - noDiscBaseDmg) / noDiscBaseDmg) * 100;
+
+        // 2. Simulated disc value at the exact logged level / copies / harmonies.
+        const sim = simulateDiscOnLog(replayEvents, originRecord, {
+            discId,
+            slot: 'main',
+            level,
+            copies,
+            h1,
+            h2,
+            fateCardCount: 0,
+        }, tables);
+        const simFullDmg = evalSimOnBaseHits(
+            baseHits,
+            ctx,
+            noDiscDisabled,
+            sim.staticEffects,
+            sim.perHitAttackerEffects,
+            sim.perHitDefenderEffects
+        );
+        const calcPct = ((simFullDmg - noDiscBaseDmg) / noDiscBaseDmg) * 100;
+
+        // 3. Relative difference by division: |calc / true - 1| > 3%.
+        let relDiff = 0;
+        let isTooFar = false;
+        if (Math.abs(truePct) < 1e-4) {
+            isTooFar = Math.abs(calcPct) >= 1e-4;
+            relDiff = isTooFar ? Infinity : 0;
+        } else {
+            relDiff = (calcPct / truePct) - 1;
+            isTooFar = Math.abs(relDiff) > DISC_SANITY_REL_THRESHOLD;
+        }
+
+        if (isTooFar) {
+            warnings[discId] = {
+                discId,
+                discName,
+                truePct,
+                calcPct,
+                relDiffPct: Number.isFinite(relDiff) ? relDiff * 100 : Infinity,
+                level,
+                copies,
+                h1,
+                h2,
+            };
+        }
+    }
+    return warnings;
+}
+
 // ─── Batch Discs Tab: strip ALL equipped discs, evaluate every disc of main DPS element ─
-export async function computeAllDiscsComparison(filteredHits, allEvents, originRecord, opts, ctx, tables, collectedEffects, job = null) {
+export async function computeAllDiscsComparison(filteredHits, allEvents, originRecord, opts, ctx, tables, collectedEffects, job = null, cachedSanityWarnings = null, onSanityComputed = null) {
     const slot = opts?.slot === 'support' ? 'support' : 'main';
     const level = Math.max(1, Math.min(90, Number(opts?.level) || 90));
     const copies = Math.max(1, Math.min(6, Number(opts?.copies) || 1));
@@ -1223,10 +1446,26 @@ export async function computeAllDiscsComparison(filteredHits, allEvents, originR
     const fateCardCount = Math.max(0, Number(opts?.fateCardCount) || 0);
     const replayEvents = sliceReplayEvents(allEvents, originRecord, filteredHits);
 
-    // 1. Identify main damage dealer across filteredHits (using current ctx)
+    // 1. Identify the team's highest damage-share unit across the active record
+    // (not the current hit filter) and use that unit's element for the disc list.
+    const targetRecId = originRecord && originRecord._recordId != null ? originRecord._recordId : null;
+    const teamHits = [];
+    if (targetRecId != null && Array.isArray(allEvents)) {
+        for (let i = 0; i < allEvents.length; i++) {
+            const ev = allEvents[i];
+            if (ev && ev.Type === 'Hit' && ev._recordId === targetRecId) teamHits.push(ev);
+        }
+    }
+    const dealerHits = teamHits.length ? teamHits : filteredHits;
+    const recChars = originRecord?.chars || [];
+    const nameToCharId = new Map();
+    for (const c of recChars) {
+        const nm = resolveActorKey('p:' + c.charId);
+        if (nm) nameToCharId.set(String(nm).toLowerCase(), Number(c.charId));
+    }
     const charDmg = new Map();
-    for (let i = 0; i < filteredHits.length; i++) {
-        const ev = filteredHits[i];
+    for (let i = 0; i < dealerHits.length; i++) {
+        const ev = dealerHits[i];
         if (!isPlayerHit(ev)) continue;
         const f = calcHitFields(ctx, ev);
         const d = calcDamage(f, ctx.bonus, ctx.disabled);
@@ -1241,13 +1480,14 @@ export async function computeAllDiscsComparison(filteredHits, allEvents, originR
     }
 
     // Resolve mainDealerId and element
-    let mainDealerId = null;
-    const recChars = originRecord?.chars || [];
-    for (const c of recChars) {
-        const nm = resolveActorKey('p:' + c.charId);
-        if (nm && String(nm).toLowerCase() === mainDealerName.toLowerCase()) {
-            mainDealerId = Number(c.charId);
-            break;
+    let mainDealerId = nameToCharId.get(String(mainDealerName).toLowerCase()) ?? null;
+    if (mainDealerId == null) {
+        for (const c of recChars) {
+            const nm = resolveActorKey('p:' + c.charId);
+            if (nm && String(nm).toLowerCase() === mainDealerName.toLowerCase()) {
+                mainDealerId = Number(c.charId);
+                break;
+            }
         }
     }
     if (mainDealerId == null && Array.isArray(originRecord?.team) && originRecord.team.length) {
@@ -1293,37 +1533,32 @@ export async function computeAllDiscsComparison(filteredHits, allEvents, originR
             noDiscBaseDmg,
             totalHits,
             discs: [],
+            sanityWarnings: {},
         };
+    }
+
+    let sanityWarnings = cachedSanityWarnings;
+    if (!sanityWarnings) {
+        sanityWarnings = runMainDiscsSanityCheck(
+            baseHits, noDiscDisabled, noDiscBaseDmg, replayEvents, originRecord, ctx, tables, collectedEffects
+        );
+        if (typeof onSanityComputed === 'function') onSanityComputed(sanityWarnings);
     }
 
     // Nebula Record Builder classifies ActivityGoods as Event + Shop, and
     // ResidentGoods as Shop. Event takes precedence for the separate toggles.
     const eventIds = new Set([214003, 214024, 214039, 214040, 214041, 214042, 214043, 214046, 214047, 214050, 214052, 214053, 214056, 214058, 214060, 214062, 214067, 214069, 214071, 214073]);
     const shopIds = new Set([213001, 213002, 213021, 213022, 213023, 213024, 213025, 213026, 214009, 214010, 214011, 214012, 214013, 214014, 214018, 214019, 214020, 214021, 214022, 214023]);
-    const typeAttrs = { 1: 56, 2: 57, 3: 58, 4: 59, 5: 64, 6: 68, 7: 66 };
-    const attrDamage = new Map();
-    const attrElementDamage = new Map();
-    for (const hit of baseHits) {
-        const attr = typeAttrs[Number(hit.ev.HitConfig?.damageType)];
-        if (!attr) continue;
-        const element = Number(hit.elemType) || 0;
-        attrDamage.set(attr, (attrDamage.get(attr) || 0) + hit.baseDmg);
-        const key = `${attr}:${element}`;
-        attrElementDamage.set(key, (attrElementDamage.get(key) || 0) + hit.baseDmg);
-    }
-    const relevantAttrs = new Set([...attrDamage].filter(([, damage]) => damage / noDiscBaseDmg >= 0.3).map(([attr]) => attr));
-    // Element-damage base stats also affect damage even when not a type-damage stat.
-    if (targetEET >= 1 && targetEET <= 6) relevantAttrs.add(16 + targetEET); // WEE..DEE = 17..22
     const candidates = [];
     for (const d of Object.values(tables.disc || {})) {
         if (!d?.Id || d.Available === false || d.Visible === false) continue;
         const id = Number(d.Id);
+        const discEET = Number(d.EET) || 0;
+        // Only discs of the highest-damage-share team unit's element (plus
+        // element-less EET 7 neutral discs) belong in the list.
+        if (targetEET && discEET !== targetEET && discEET !== 7) continue;
         const ladder = dcDiscLadder(id) || [];
         const row = discLadderRowAtLevel(ladder, level);
-        const comp = dcDiscCompositeStat(row?.compositeEffectId);
-        const relevant = discCompositeMatchesDamageShare(comp, attrDamage, attrElementDamage, noDiscBaseDmg) || Object.entries(row?.row || {}).some(([key, val]) => Number(val) && relevantAttrs.has(RECORD_SKEY_TO_ATTR[key]));
-        // EET 7 = element-less neutral discs; valid on any team.
-        if (targetEET && Number(d.EET) !== targetEET && Number(d.EET) !== 7 && !relevant) continue;
         const name = resolveRecordDiscName(id);
         if (!name || name === String(d.Id)) continue;
         const forced = (opts?.eventC6 && eventIds.has(id)) || (opts?.shopC6 && shopIds.has(id));
@@ -1476,6 +1711,7 @@ export async function computeAllDiscsComparison(filteredHits, allEvents, originR
             activeHits: sim.activeHits,
             totalHits,
             approxReasons: sim.approxReasons,
+            sanityWarning: slot === 'main' ? (sanityWarnings[cand.id] || null) : null,
             hasExactEvents: sim.hasExactEvents,
             rows,
         });
@@ -1498,6 +1734,7 @@ export async function computeAllDiscsComparison(filteredHits, allEvents, originR
         h1,
         h2,
         fateCardCount,
+        sanityWarnings,
         discs,
     };
 }
