@@ -44,6 +44,14 @@ function normalizeSearch(s) {
     return s.replace(/[,.]/g, '');
 }
 
+function evActorLabel(ev, field) {
+    const raw = ev[field];
+    if (!raw) return '';
+    const disp = ev[field + 'Display'] || raw;
+    const clean = cleanOwner(disp);
+    return clean !== String(raw) ? `${clean} (${raw})` : String(raw);
+}
+
 function getEventSearchText(ev) {
     if (ev._searchText !== undefined) return ev._searchText;
     let typeText = ev.Type || '';
@@ -73,6 +81,25 @@ function getEventSearchText(ev) {
     } else if (ev.Type === 'Skill Cast') {
         parts.push(ev.Owner || '');
         parts.push(ev.Name || ev.SkillId || '');
+    } else if (ev.Type === 'CombatEvent') {
+        parts.push('event', ev.Event || '');
+        for (const f of ['Actor', 'Target', 'Owner', 'Source', 'From', 'To', 'Killer']) {
+            if (!ev[f]) continue;
+            parts.push(ev[f]);
+            if (ev[f + 'Display']) parts.push(cleanOwner(ev[f + 'Display']));
+        }
+        for (const k of ['Element', 'ElementTag', 'TriggerType', 'ShieldId', 'IsRecovery',
+            'CurrentHp', 'MaxHp', 'SkillId', 'SkillName', 'SkillSlotType', 'Broken', 'Count']) {
+            if (ev[k] != null) parts.push(String(ev[k]));
+        }
+    } else if (ev.Type === 'Input') {
+        parts.push('input', ev.Kind || '', ev.Key || '', ev.State || '');
+        if (ev.Moving != null) parts.push(ev.Moving ? 'moving' : 'stopped');
+        if (ev.Sim) parts.push('sim');
+        if (ev.Actor) {
+            parts.push(ev.Actor);
+            if (ev.ActorDisplay) parts.push(cleanOwner(ev.ActorDisplay));
+        }
     }
     return (ev._searchText = parts.join(' ').toLowerCase());
 }
@@ -281,6 +308,116 @@ function skillBody(ev) {
     </table></div>`;
 }
 
+const ACTOR_EVENT_FIELDS = new Set(['Actor', 'Target', 'Owner', 'Source', 'From', 'To', 'Killer']);
+const EVENT_FIELD_LABELS = {
+    Actor: 'Actor', Target: 'Target', Owner: 'Owner', Source: 'Source',
+    From: 'From', To: 'To', Killer: 'Killer',
+    Element: 'Element', ElementTag: 'Element Tag', TriggerType: 'Trigger Type',
+    ShieldId: 'Shield ID', IsRecovery: 'Is Recovery', CurrentHp: 'Current HP',
+    MaxHp: 'Max HP', SkillId: 'Skill ID', SkillName: 'Skill Name',
+    SkillSlotType: 'Skill Slot Type', Broken: 'Broken', Count: 'Count',
+    Kind: 'Kind', Key: 'Key', State: 'State', Sim: 'Simulated', Moving: 'Moving',
+};
+
+function eventFieldLabel(k) {
+    return EVENT_FIELD_LABELS[k] || k.replace(/([a-z0-9])([A-Z])/g, '$1 $2');
+}
+
+function fmtEventVal(v) {
+    if (v === true) return 'Yes';
+    if (v === false) return 'No';
+    if (v == null) return '-';
+    if (typeof v === 'object') return JSON.stringify(v);
+    return String(v);
+}
+
+function combatEventBody(ev) {
+    const rows = [`<tr><th>Event</th><td>${esc(ev.Event || '-')}</td></tr>`];
+    for (const k of Object.keys(ev)) {
+        if (k.startsWith('_') || k === 'Type' || k === 'Event' || k === 'Time' || k.endsWith('Display')) continue;
+        let val;
+        if (ACTOR_EVENT_FIELDS.has(k) && ev[k]) val = evActorLabel(ev, k);
+        else if (k === 'SkillId' && ev.SkillName) val = `${ev.SkillName} (${ev.SkillId})`;
+        else val = fmtEventVal(ev[k]);
+        rows.push(`<tr><th>${esc(eventFieldLabel(k))}</th><td>${esc(val)}</td></tr>`);
+    }
+    return `<div class="section"><h4>Combat Event Details</h4><table class="kv">${rows.join('')}</table></div>`;
+}
+
+function inputBody(ev) {
+    const rows = [];
+    const order = ['Kind', 'Actor', 'Key', 'State', 'Sim', 'Moving'];
+    const seen = new Set(['Type', 'Time']);
+    for (const k of order) {
+        if (ev[k] == null) continue;
+        seen.add(k);
+        const val = (ACTOR_EVENT_FIELDS.has(k) && ev[k]) ? evActorLabel(ev, k) : fmtEventVal(ev[k]);
+        rows.push(`<tr><th>${esc(eventFieldLabel(k))}</th><td>${esc(val)}</td></tr>`);
+    }
+    for (const k of Object.keys(ev)) {
+        if (seen.has(k) || k.startsWith('_') || k.endsWith('Display')) continue;
+        rows.push(`<tr><th>${esc(eventFieldLabel(k))}</th><td>${esc(fmtEventVal(ev[k]))}</td></tr>`);
+    }
+    return `<div class="section"><h4>Input Details</h4><table class="kv">${rows.join('')}</table></div>`;
+}
+
+function combatEventSummary(ev) {
+    const bits = [];
+    switch (ev.Event) {
+        case 'MarkTrigger':
+            if (ev.Actor) bits.push(evActorLabel(ev, 'Actor'));
+            if (ev.Target) bits.push('-> ' + evActorLabel(ev, 'Target'));
+            if (ev.Element) bits.push(elName(ev.Element));
+            if (ev.ElementTag != null) bits.push('tag ' + ev.ElementTag);
+            if (ev.TriggerType != null) bits.push('trigger ' + ev.TriggerType);
+            break;
+        case 'ShieldAdd':
+            if (ev.From) bits.push('from ' + evActorLabel(ev, 'From'));
+            if (ev.To) bits.push('to ' + evActorLabel(ev, 'To'));
+            if (ev.ShieldId != null) bits.push('shield ' + ev.ShieldId);
+            break;
+        case 'HpChanged':
+            if (ev.Actor) bits.push(evActorLabel(ev, 'Actor'));
+            if (ev.CurrentHp != null && ev.MaxHp != null) {
+                bits.push(`${Math.round(ev.CurrentHp)}/${Math.round(ev.MaxHp)}`);
+            }
+            if (ev.IsRecovery) bits.push('recovery');
+            break;
+        case 'Toughness':
+            if (ev.Actor) bits.push(evActorLabel(ev, 'Actor'));
+            if (ev.Source) bits.push('source ' + evActorLabel(ev, 'Source'));
+            bits.push(ev.Broken ? 'broken' : 'not broken');
+            break;
+        case 'FateCardCount':
+            if (ev.Count != null) bits.push('count ' + ev.Count);
+            break;
+        case 'MinionOwner':
+            if (ev.Actor) bits.push(evActorLabel(ev, 'Actor'));
+            if (ev.Owner) bits.push('owner ' + evActorLabel(ev, 'Owner'));
+            break;
+        default:
+            if (ev.Actor) bits.push(evActorLabel(ev, 'Actor'));
+            if (ev.Target) bits.push('-> ' + evActorLabel(ev, 'Target'));
+            if (ev.SkillId != null) bits.push(ev.SkillName || `skill ${ev.SkillId}`);
+            if (ev.SkillSlotType != null) bits.push('slot ' + ev.SkillSlotType);
+            break;
+    }
+    return bits.filter(Boolean).join(' - ');
+}
+
+function inputSummary(ev) {
+    if (ev.Kind === 'Button') return `${ev.Key || '?'} ${ev.State || ''}${ev.Sim ? ' (sim)' : ''}`.trim();
+    if (ev.Kind === 'Assist') return `${evActorLabel(ev, 'Actor')} ${ev.Key || ''}`.trim();
+    if (ev.Kind === 'Move') return ev.Moving ? 'moving' : 'stopped';
+    const bits = [];
+    if (ev.Kind) bits.push(ev.Kind);
+    if (ev.Actor) bits.push(evActorLabel(ev, 'Actor'));
+    if (ev.Key) bits.push(ev.Key);
+    if (ev.State) bits.push(ev.State);
+    if (ev.Moving != null) bits.push(ev.Moving ? 'moving' : 'stopped');
+    return bits.join(' - ');
+}
+
 export function buildEventBody(ev, subOpenStates = null, bodyEl = null, onLoaded = null) {
     const states = subOpenStates || (vl ? vl.subOpenStates : {});
     if (!ev) return '';
@@ -304,6 +441,8 @@ export function buildEventBody(ev, subOpenStates = null, bodyEl = null, onLoaded
     }
     if (ev.Type === 'Buff') return buffBody(ev);
     if (ev.Type === 'Skill Cast') return skillBody(ev);
+    if (ev.Type === 'CombatEvent') return combatEventBody(ev);
+    if (ev.Type === 'Input') return inputBody(ev);
     if (ev.Type === 'Reset') return '<div class="section" style="text-align:center;color:#5a3030;padding:10px 0;">battle restarted</div>';
     if (ev.Type === 'Record' || ev.Type === 'Origin') {
         let h = `<div class="section"><h4>Record</h4><table class="kv">
@@ -343,6 +482,8 @@ function createEventDiv(ev, filteredIdx) {
         typeText = ev.SubType === 'Effect'
             ? (ev.Action === 'Add' ? 'Effect Add' : 'Effect Remove')
             : (ev.Action === 'Add' ? 'Buff Add' : 'Buff Remove');
+    } else if (ev.Type === 'CombatEvent') {
+        typeText = 'Event';
     }
     h3.innerHTML = `<span class="time">${esc(ev.Time || '--:--')}</span> <span class="type">${esc(typeText)}</span>`;
 
@@ -363,6 +504,11 @@ function createEventDiv(ev, filteredIdx) {
         desc = `${owner} - ${name}${stacks}`;
     } else if (ev.Type === 'Skill Cast') {
         desc = `${esc(ev.Owner || '')} / ${esc(ev.Name || ev.SkillId)}`;
+    } else if (ev.Type === 'CombatEvent') {
+        const summary = combatEventSummary(ev);
+        desc = `${esc(ev.Event || '')}${summary ? ' - ' + esc(summary) : ''}`;
+    } else if (ev.Type === 'Input') {
+        desc = esc(inputSummary(ev));
     } else if (ev.Type === 'Reset') {
         desc = 'battle restarted';
     } else if (ev.Type === 'Record') {

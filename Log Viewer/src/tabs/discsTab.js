@@ -7,7 +7,7 @@
 import { esc } from '../core/utils.js';
 import { uiPrefBool, uiPrefSet } from '../core/prefs.js';
 import { recDiscUrl, recDiscTag } from '../core/art.js';
-import { effectAttrLabel } from '../data/tables.js';
+import { effectAttrLabel, resolveRecordDiscName, discSimRawTables } from '../data/tables.js';
 import { ELEMENTTYPE_ATTR_FIX, ELEMENTTYPE_ATTR_PERCENT_FIX } from '../engine/damage.js';
 import { filterState } from '../state/filters.js';
 import { getFilteredHits } from '../state/calcStore.js';
@@ -17,7 +17,6 @@ import { calcClient } from '../worker/calcClient.js';
 let discsLastRes = null;
 let _discsRenderSeq = 0;
 
-let discsSlot = 'main';
 let discsLevel = 90;
 let discsCopies = 1;
 let discsH1 = 1;
@@ -25,7 +24,13 @@ let discsH2 = 1;
 let discsEventC6 = true;
 let discsShopC6 = true;
 let discsDuplicateC6 = false;
+let discsFateCards = 0;
+let discsBaseline = 'none';
+let discsAddSlot = 'main';
+let discsAddDiscId = '';
+const discsAdded = new Map(); // added key -> { discId, slot }
 const discsOverrides = {};
+const discsOpenCards = new Set();
 const discsOpenParts = new Set();
 
 let discsShowCoverage = uiPrefBool('discs.showCoverage', false);
@@ -38,6 +43,26 @@ function clampInt(raw, lo, hi, def) {
     const n = parseInt(raw, 10);
     if (Number.isNaN(n)) return def;
     return Math.max(lo, Math.min(hi, n));
+}
+
+function discsCatalog() {
+    const raw = discSimRawTables.get('disc');
+    if (!raw) return [];
+    const out = [];
+    for (const d of Object.values(raw)) {
+        if (!d?.Id) continue;
+        const id = Number(d.Id);
+        if (!id) continue;
+        const name = resolveRecordDiscName(id);
+        if (!name || name === String(id)) continue;
+        out.push({ id, name });
+    }
+    out.sort((a, b) => a.name.localeCompare(b.name));
+    return out;
+}
+
+function discsAddedKey(slot, discId) {
+    return `added:${slot === 'support' ? 'support' : 'main'}:${Number(discId)}`;
 }
 
 function subTypeLabel(subType, effectType) {
@@ -85,36 +110,59 @@ export function renderDiscsView() {
         d.element,
         ...(d.rows || []).map(r => r.name || ''),
     ].join(' ').toLowerCase();
-    const list = q
-        ? (res.discs || []).filter(d => discHay(d).includes(q))
-        : (res.discs || []);
+    const filterList = arr => (q ? (arr || []).filter(d => discHay(d).includes(q)) : (arr || []));
+    const mainList = filterList(res.mainDiscs ?? res.discs);
+    const supportList = filterList(res.supportDiscs);
 
     const fPct = v => (v >= 0 ? '+' : '') + v.toFixed(2) + '%';
     const cls = v => v > 0.5 ? 'ei-pos' : v < -0.5 ? 'ei-neg' : 'ei-neutral';
 
-    const isSup = discsSlot === 'support';
     const dealer = res.mainDealer || {};
     const dealerText = dealer.name
         ? `${dealer.name}${dealer.element ? ` (${dealer.element})` : ''}`
         : 'current team';
 
+    const catalog = discsCatalog();
+    const slotList = discsAddSlot === 'support' ? (res.supportDiscs || []) : (res.mainDiscs ?? res.discs ?? []);
+    const presentIds = new Set(slotList.map(d => Number(d.discId)));
+    const addable = catalog.filter(c => !presentIds.has(c.id));
+    if (!addable.some(c => String(c.id) === discsAddDiscId)) {
+        discsAddDiscId = addable.length ? String(addable[0].id) : '';
+    }
+    const addDisabled = !addable.length;
+    const addOpts = addDisabled
+        ? `<option value="">All discs added</option>`
+        : addable.map(c => `<option value="${c.id}"${String(c.id) === discsAddDiscId ? ' selected' : ''}>${esc(c.name)}</option>`).join('');
+
+    const baseOpts = [
+        { value: 'none', label: 'No discs' },
+        { value: 'f2p_bp', label: '2× Off-Elem + C6 F2P + 2× C1 BP' },
+        { value: 'quad12_cataclysm', label: '4× C6 12% Elem + C6 Cataclysm' },
+    ].map(o => `<option value="${o.value}"${discsBaseline === o.value ? ' selected' : ''}>${esc(o.label)}</option>`).join('');
+
+    const baseSummary = res.baselineSummary || { label: 'no-disc baseline', detail: '' };
+    const baseNoteTitle = baseSummary.detail ? ` title="${esc(baseSummary.detail)}"` : '';
+
     const toolbar = `<div class="rec-top discs-top">`
-        + `<span class="ec-seg" role="group" aria-label="Disc slot">`
-        + `<button type="button" class="rec-btn${!isSup ? ' is-on' : ''}" data-disc-slot="main">Main</button>`
-        + `<button type="button" class="rec-btn${isSup ? ' is-on' : ''}" data-disc-slot="support">Support</button>`
-        + `</span>`
+        + `<label class="discs-fld">Baseline <select class="discs-base-sel" data-disc-ctrl="baseline" title="Baseline discs equipped before testing each candidate">${baseOpts}</select></label>`
         + `<label class="discs-fld">Lv <input type="number" min="1" max="90" value="${discsLevel}" data-disc-ctrl="level"></label>`
         + `<label class="discs-fld">Copies <input type="number" min="1" max="6" value="${discsCopies}" data-disc-ctrl="copies"></label>`
-        + `<label class="discs-fld${isSup ? ' is-dim' : ''}">H1 <input type="number" min="0" max="5" value="${discsH1}" data-disc-ctrl="h1"${isSup ? ' disabled' : ''}></label>`
-        + `<label class="discs-fld${isSup ? ' is-dim' : ''}">H2 <input type="number" min="0" max="5" value="${discsH2}" data-disc-ctrl="h2"${isSup ? ' disabled' : ''}></label>`
+        + `<label class="discs-fld">H1 <input type="number" min="0" max="5" value="${discsH1}" data-disc-ctrl="h1"></label>`
+        + `<label class="discs-fld">H2 <input type="number" min="0" max="5" value="${discsH2}" data-disc-ctrl="h2"></label>`
+        + `<label class="discs-fld" title="Destiny Card count (for Fate Card discs)">Cards <input type="number" min="0" max="20" value="${discsFateCards}" data-disc-ctrl="cards"></label>`
         + `<button type="button" class="rec-btn${discsEventC6 ? ' is-on' : ''}" data-disc-opt="eventC6">Event C6</button>`
         + `<button type="button" class="rec-btn${discsShopC6 ? ' is-on' : ''}" data-disc-opt="shopC6">Shop C6</button>`
         + `<button type="button" class="rec-btn${discsDuplicateC6 ? ' is-on' : ''}" data-disc-opt="duplicateC6">Duplicate C6</button>`
+        + `<span class="discs-add">`
+        + `<select class="discs-add-sel" data-disc-add="disc" title="Disc to add"${addDisabled ? ' disabled' : ''}>${addOpts}</select>`
+        + `<select class="discs-add-slot" data-disc-add="slot" title="Slot"><option value="main"${discsAddSlot !== 'support' ? ' selected' : ''}>Main</option><option value="support"${discsAddSlot === 'support' ? ' selected' : ''}>Support</option></select>`
+        + `<button type="button" class="rec-btn is-on" data-disc-add-action="add" title="Add this disc to the comparison list"${addDisabled ? ' disabled' : ''}>+ Add Disc</button>`
+        + `</span>`
         + `<span class="rec-top-actions">`
         + `<button type="button" class="rec-btn${discsShowCoverage ? ' is-on' : ''}" data-disc-opt="coverage">Show Coverage</button>`
         + `<button type="button" class="rec-btn${discsShowUnitWord ? ' is-on' : ''}" data-disc-opt="unitWord">Show Base/Pct</button>`
         + `</span>`
-        + `<span class="discs-base-note">vs no-disc baseline · ${esc(dealerText)}</span>`
+        + `<span class="discs-base-note"${baseNoteTitle}>vs ${esc(baseSummary.label)} · ${esc(dealerText)}</span>`
         + `</div>`;
 
     const rowHtml = (r) => {
@@ -127,7 +175,9 @@ export function renderDiscsView() {
             + `</div>`;
     };
 
-    const discCardItem = (d) => {
+    const chevSvg = `<svg viewBox="0 0 16 16" fill="none"><path d="m6 3.5 4.5 4.5L6 12.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+    const discRowItem = (d, isSup) => {
         const art = `<img src="${recDiscUrl(d.discId)}" alt="" width="60" height="60" loading="lazy">`;
         const fbTag = recDiscTag(d.discId);
 
@@ -177,7 +227,7 @@ export function renderDiscsView() {
             }).join('');
             return `<div class="ei-talent${open ? ' is-open' : ''}" data-disc-fold="${esc(key)}">`
                 + `<button type="button" class="ei-urow is-flat ei-talent-head${discsShowCoverage ? '' : ' no-cov'}" title="${esc(label)}" aria-expanded="${open ? 'true' : 'false'}">`
-                + `<span class="ei-talent-chev" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="m6 3.5 4.5 4.5L6 12.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`
+                + `<span class="ei-talent-chev" aria-hidden="true">${chevSvg}</span>`
                 + `<span class="ei-ugain ${cls(total)}">${fPct(total)}</span>`
                 + `<span class="ei-uname">${esc(label)}</span>`
                 + (discsShowCoverage ? `<span class="ei-ucov">${covHits}/${top.hitCount || 0}</span>` : '')
@@ -187,30 +237,40 @@ export function renderDiscsView() {
         const bodyHtml = groups.map(group => group.rows.length > 1 && group.rank >= 2 && group.rank <= 4
             ? fold(group) : group.rows.map(rowHtml).join('')).join('') || `<div class="ei-uempty">No damage-affecting stats active</div>`;
 
-        const html = `<section class="ei-card ei-disc-card">`
-            + `<header class="rec-col-head">`
+        const isOpen = discsOpenCards.has(d.key);
+        return `<section class="ei-card ei-disc-card discs-row${isOpen ? ' is-open' : ''}" data-disc-key="${esc(d.key)}">`
+            + `<header class="rec-col-head discs-row-head" role="button" tabindex="0" aria-expanded="${isOpen ? 'true' : 'false'}">`
             + `<span class="rec-portrait">${art}<span class="rec-portrait-fb" aria-hidden="true">${esc(fbTag)}</span></span>`
             + `<span class="rec-col-id">`
             + `<span class="rec-col-name"><span class="rec-col-name-t">${esc(d.discName)}</span></span>`
             + `<span class="ei-disc-lvls">${chips.join('')}</span>`
             + `</span>`
             + `<span class="ei-disc-sum ${cls(d.deltaPct)}">${fPct(d.deltaPct)}</span>`
+            + (d.added ? `<button type="button" class="discs-remove-btn" data-disc-remove="${esc(d.key)}" title="Remove added disc" aria-label="Remove added disc">×</button>` : '')
+            + `<span class="discs-row-chev" aria-hidden="true">${chevSvg}</span>`
             + `</header>`
-            + `<div class="ei-fam">${bodyHtml}</div>`
+            + `<div class="ei-fam discs-row-body">${bodyHtml}</div>`
             + `</section>`;
-
-        return { html };
     };
 
+    const hasAnyRaw = (res.mainDiscs?.length || res.supportDiscs?.length || res.discs?.length);
     let body = '';
-    if (!list.length) {
-        let msg = 'No discs match the current filter.';
+    if (!res.totalHits || !res.noDiscBaseDmg || !hasAnyRaw) {
+        let msg = 'No disc data matched the current element/team.';
         if (!res.totalHits) msg = 'No player hits in the current Dmg Calc filter.';
         else if (!res.noDiscBaseDmg) msg = 'No baseline damage to compare discs against.';
-        else if (!res.discs?.length) msg = 'No disc data matched the current element/team.';
         body = `<div class="ei-uempty">${esc(msg)}</div>`;
+    } else if (!mainList.length && !supportList.length) {
+        body = `<div class="ei-uempty">No discs match the current filter.</div>`;
     } else {
-        body = `<div class="discs-grid">${list.map(discCardItem).map(item => item.html).join('')}</div>`;
+        const renderCol = (title, list, isSup) => `<div class="discs-col">`
+            + `<div class="discs-col-head">${esc(title)}</div>`
+            + `<div class="discs-list">${list.length ? list.map(d => discRowItem(d, isSup)).join('') : `<div class="ei-uempty">No discs match the current filter.</div>`}</div>`
+            + `</div>`;
+        body = `<div class="discs-cols">`
+            + renderCol('Main Discs', mainList, false)
+            + renderCol('Support Discs', supportList, true)
+            + `</div>`;
     }
 
     panel.innerHTML = `<div class="ei-cards">${toolbar}${body}</div>`;
@@ -231,17 +291,19 @@ export async function renderDiscsTab() {
     const seq = ++_discsRenderSeq;
     const existing = panel.querySelector('.ei-cards');
     if (existing) existing.classList.add('dc-updating');
-    else panel.innerHTML = `<div class="ei-loading">Simulating discs against no-disc baseline…</div>`;
+    else panel.innerHTML = `<div class="ei-loading">Simulating discs…</div>`;
 
     let res;
     try {
         res = await calcClient.computeDiscsTab({
-            slot: discsSlot,
             level: discsLevel,
             copies: discsCopies,
             h1: discsH1,
             h2: discsH2,
+            fateCardCount: discsFateCards,
+            baseline: discsBaseline,
             eventC6: discsEventC6, shopC6: discsShopC6, duplicateC6: discsDuplicateC6,
+            addedDiscs: [...discsAdded.values()],
             overrides: discsOverrides,
         });
     } catch (err) {
@@ -254,13 +316,17 @@ export async function renderDiscsTab() {
     }
     if (!res || seq !== _discsRenderSeq || !panel.classList.contains('visible')) return;
 
-    // Prune stale overrides only within the active slot so switching between
-    // main and support slots preserves the other slot's overrides.
-    if (res.discs) {
-        const slotPrefix = `${discsSlot}:`;
-        const validKeys = new Set(res.discs.map(d => d.key));
-        for (const k of Object.keys(discsOverrides)) {
-            if (k.startsWith(slotPrefix) && !validKeys.has(k)) delete discsOverrides[k];
+    const validKeys = new Set([
+        ...(res.mainDiscs || []).map(d => d.key),
+        ...(res.supportDiscs || []).map(d => d.key),
+    ]);
+    for (const k of Object.keys(discsOverrides)) {
+        if (!validKeys.has(k)) delete discsOverrides[k];
+    }
+    for (const k of [...discsAdded.keys()]) {
+        if (!validKeys.has(k)) {
+            discsAdded.delete(k);
+            delete discsOverrides[k];
         }
     }
     discsLastRes = res;
@@ -275,7 +341,6 @@ export function abortDiscsTab() {
 export function resetDiscsTab() {
     abortDiscsTab();
     discsLastRes = null;
-    discsSlot = 'main';
     discsLevel = 90;
     discsCopies = 1;
     discsH1 = 1;
@@ -283,6 +348,12 @@ export function resetDiscsTab() {
     discsEventC6 = true;
     discsShopC6 = true;
     discsDuplicateC6 = false;
+    discsFateCards = 0;
+    discsBaseline = 'none';
+    discsAddSlot = 'main';
+    discsAddDiscId = '';
+    discsAdded.clear();
+    discsOpenCards.clear();
     discsOpenParts.clear();
     for (const k of Object.keys(discsOverrides)) delete discsOverrides[k];
     const panel = document.getElementById('discsPanel');
@@ -294,15 +365,51 @@ export function initDiscsTab() {
     const panel = document.getElementById('discsPanel');
     if (!panel) return;
 
+    const toggleDiscRow = (row, head) => {
+        const key = row.dataset.discKey;
+        const open = !row.classList.contains('is-open');
+        row.classList.toggle('is-open', open);
+        head.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open) discsOpenCards.add(key); else discsOpenCards.delete(key);
+    };
+
     panel.addEventListener('click', e => {
-        const slotBtn = e.target.closest('[data-disc-slot]');
-        if (slotBtn) {
-            const next = slotBtn.dataset.discSlot === 'support' ? 'support' : 'main';
-            if (next !== discsSlot) {
-                discsSlot = next;
-                if (discsLastRes) renderDiscsView();
-                renderDiscsTab();
+        const removeBtn = e.target.closest('[data-disc-remove]');
+        if (removeBtn) {
+            const key = removeBtn.dataset.discRemove;
+            if (discsAdded.delete(key)) {
+                delete discsOverrides[key];
+                discsOpenCards.delete(key);
+                for (const k of [...discsOpenParts]) if (k.startsWith(key + '|')) discsOpenParts.delete(k);
+                if (discsLastRes) {
+                    discsLastRes.mainDiscs = (discsLastRes.mainDiscs || []).filter(d => d.key !== key);
+                    discsLastRes.supportDiscs = (discsLastRes.supportDiscs || []).filter(d => d.key !== key);
+                    discsLastRes.discs = discsLastRes.mainDiscs;
+                    renderDiscsView();
+                }
             }
+            return;
+        }
+        const addBtn = e.target.closest('[data-disc-add-action="add"]');
+        if (addBtn) {
+            const sel = panel.querySelector('[data-disc-add="disc"]');
+            const id = Number(sel?.value || discsAddDiscId);
+            if (id) {
+                const slot = discsAddSlot === 'support' ? 'support' : 'main';
+                const key = discsAddedKey(slot, id);
+                if (!discsAdded.has(key)) {
+                    discsAdded.set(key, { discId: id, slot });
+                    discsAddDiscId = '';
+                    renderDiscsTab();
+                }
+            }
+            return;
+        }
+        if (e.target.closest('.discs-card-ctrl')) return;
+        const rowHead = e.target.closest('.discs-row-head');
+        if (rowHead) {
+            const row = rowHead.closest('.discs-row');
+            if (row) toggleDiscRow(row, rowHead);
             return;
         }
         const head = e.target.closest('.ei-talent-head');
@@ -327,6 +434,18 @@ export function initDiscsTab() {
     });
 
     panel.addEventListener('change', e => {
+        const addDiscSel = e.target.closest('[data-disc-add="disc"]');
+        if (addDiscSel) {
+            discsAddDiscId = addDiscSel.value;
+            return;
+        }
+        const addSlotSel = e.target.closest('[data-disc-add="slot"]');
+        if (addSlotSel) {
+            discsAddSlot = addSlotSel.value === 'support' ? 'support' : 'main';
+            discsAddDiscId = '';
+            if (discsLastRes) renderDiscsView();
+            return;
+        }
         const card = e.target.closest('[data-disc-card]');
         if (card) {
             const key = card.dataset.discCard, part = card.dataset.discPart;
@@ -340,16 +459,26 @@ export function initDiscsTab() {
         const el = e.target.closest('[data-disc-ctrl]');
         if (!el) return;
         const k = el.dataset.discCtrl;
-        if (k === 'level') discsLevel = clampInt(el.value, 1, 90, 90);
+        if (k === 'baseline') discsBaseline = (el.value === 'f2p_bp' || el.value === 'quad12_cataclysm') ? el.value : 'none';
+        else if (k === 'level') discsLevel = clampInt(el.value, 1, 90, 90);
         else if (k === 'copies') discsCopies = clampInt(el.value, 1, 6, 1);
         else if (k === 'h1') discsH1 = clampInt(el.value, 0, 5, 0);
         else if (k === 'h2') discsH2 = clampInt(el.value, 0, 5, 0);
+        else if (k === 'cards') discsFateCards = clampInt(el.value, 0, 20, 0);
         if (discsLastRes) renderDiscsView();
         renderDiscsTab();
     });
 
     panel.addEventListener('keydown', e => {
-        if (e.key === 'Enter' && e.target.matches('input[type=number]')) e.target.blur();
+        if (e.key === 'Enter' && e.target.matches('input[type=number]')) {
+            e.target.blur();
+            return;
+        }
+        if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.discs-row-head')) {
+            e.preventDefault();
+            const row = e.target.closest('.discs-row');
+            if (row) toggleDiscRow(row, e.target);
+        }
     });
 
     panel.addEventListener('error', e => {

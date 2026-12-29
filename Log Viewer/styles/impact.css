@@ -291,64 +291,30 @@
 #discsPanel .discs-warn-chip {
     background: #33181a; color: #f87171; border-color: #6b262a;
 }
+#discsPanel .discs-add { display: inline-flex; align-items: center; gap: 4px; }
+#discsPanel .discs-base-sel,
+#discsPanel .discs-add-sel,
+#discsPanel .discs-add-slot {
+    height: 22px; padding: 0 5px;
+    background: #222; color: var(--rec-fg);
+    border: 1px solid var(--rec-line); border-radius: 2px;
+    font-family: inherit; font-size: 11px;
+}
+#discsPanel .discs-base-sel { text-transform: none; letter-spacing: 0; }
+#discsPanel .discs-add-sel { min-width: 120px; max-width: 190px; }
+#discsPanel .discs-add-sel:disabled,
+#discsPanel .discs-add-slot:disabled { opacity: 0.5; }
+#discsPanel .discs-remove-btn {
+    flex-shrink: 0; width: 22px; height: 22px;
+    display: grid; place-items: center;
+    padding: 0; background: transparent; color: var(--rec-fg-3);
+    border: 1px solid var(--rec-line-soft); border-radius: 2px;
+    font: inherit; font-size: 15px; line-height: 1; cursor: pointer;
+}
+#discsPanel .discs-remove-btn:hover {
+    color: #f87171; border-color: #6b262a; background: #33181a;
+}
 
-/* ─── Hypothetical unequipped disc simulator card ──────────────────────────── */
-#eiPanel .ei-hypo-card { margin-top: 10px; }
-#eiPanel .ei-hypo-form {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 12px 10px;
-}
-#eiPanel .ei-hypo-sel {
-    min-width: 210px;
-    max-width: 300px;
-    padding: 4px 8px;
-    background: var(--bg-2, #1b1f27);
-    color: var(--fg-1, #e8ecf2);
-    border: 1px solid var(--border-1, #2e3440);
-    border-radius: 6px;
-    font-size: 12px;
-}
-#eiPanel .ei-hypo-fld {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    font-size: 11px;
-    color: var(--fg-2, #9aa4b2);
-}
-#eiPanel .ei-hypo-fld input,
-#eiPanel .ei-hypo-fld select {
-    width: 52px;
-    padding: 3px 5px;
-    background: var(--bg-2, #1b1f27);
-    color: var(--fg-1, #e8ecf2);
-    border: 1px solid var(--border-1, #2e3440);
-    border-radius: 5px;
-    font-size: 12px;
-}
-#eiPanel .ei-hypo-fld select { width: 78px; }
-#eiPanel .ei-hypo-res {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 10px;
-    padding: 8px 12px 10px;
-    border-top: 1px solid var(--border-1, rgba(255,255,255,0.06));
-    font-size: 12px;
-}
-#eiPanel .ei-hypo-total { font-size: 15px; font-weight: 700; }
-#eiPanel .ei-hypo-total.is-pos { color: var(--gain-pos, #5eead4); }
-#eiPanel .ei-hypo-total.is-neg { color: var(--gain-neg, #f87171); }
-#eiPanel .ei-hypo-meta { color: var(--fg-2, #9aa4b2); }
-#eiPanel .ei-hypo-approx {
-    font-size: 11px;
-    padding: 1px 6px;
-    border-radius: 4px;
-    background: rgba(245, 158, 11, 0.14);
-    color: #fbbf24;
-}
 /* Talent fold (Effect Impact): the talent's header is one more row of
    the card's list, not a section bar - same 30px row, same 11px name
    and right-aligned gain, same second line - so a character's talents
@@ -593,12 +559,85 @@
 .ec-tables.ec-show-colors .ec-table-col tr.ec-tier-90:hover { background: #2c2c2c; }
 .ec-table-col .ei-td-stat { text-align: center; }
 
-/* Disc comparison: keep cards in aligned rows and make overrides visible. */
-#discsPanel .discs-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: start; }
+/* Disc comparison: two centered bordered columns (Main / Support) matching
+   Record / Emblems / Effect Impact header & board language. */
+#discsPanel .discs-cols {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px; align-items: start;
+    max-width: 860px;
+    margin: 0 auto;
+}
+#discsPanel .discs-col {
+    display: flex; flex-direction: column; min-width: 0;
+    background: #1c1c1c;
+    border: 1px solid var(--rec-line-soft);
+    border-radius: 2px;
+    overflow: hidden;
+}
+#discsPanel .discs-col-head {
+    display: flex; align-items: center; gap: 8px;
+    padding: 9px 10px; min-height: 36px; box-sizing: border-box;
+    background: var(--rec-head);
+    border-bottom: 1px solid var(--rec-line);
+    box-shadow: inset 2px 0 0 #3f3f3f;
+    font-size: 12px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;
+    color: var(--rec-fg);
+}
+#discsPanel .discs-list { display: flex; flex-direction: column; min-width: 0; }
+#discsPanel .discs-row {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    border-bottom: 1px solid var(--rec-line-soft);
+}
+#discsPanel .discs-row:last-child { border-bottom: none; }
+#discsPanel .discs-row-head {
+    padding: 7px 10px; gap: 10px;
+    background: var(--rec-head);
+    border-bottom: 0;
+    cursor: pointer; user-select: none;
+    transition: background 0.08s;
+}
+#discsPanel .discs-row-head:hover { background: #262626; }
+#discsPanel .discs-row-head:focus-visible { outline: 2px solid var(--rec-focus); outline-offset: -2px; }
+#discsPanel .discs-row.is-open > .discs-row-head {
+    background: #242424;
+    border-bottom: 1px solid var(--rec-line-soft);
+    box-shadow: inset 2px 0 0 var(--rec-edit-edge);
+}
+#discsPanel .discs-row-head .rec-portrait {
+    width: 48px; height: 48px;
+    border-radius: 2px;
+}
+#discsPanel .discs-row-head .rec-portrait-fb { font-size: 13px; letter-spacing: 0.5px; }
+#discsPanel .discs-row-head .rec-col-name { font-size: 13px; font-weight: bold; color: #e8e8e8; }
+#discsPanel .discs-row-head .ei-disc-lvls { gap: 3px; margin-top: 2px; }
+#discsPanel .discs-row-head .ei-disc-sum { font-size: 12px; font-weight: bold; }
+#discsPanel .discs-row-body { display: none; background: #1a1a1a; }
+#discsPanel .discs-row.is-open > .discs-row-body { display: block; }
+#discsPanel .discs-row-body .ei-urow {
+    padding: 4px 8px 4px 14px;
+    min-height: 30px;
+    background: var(--rec-row);
+}
+#discsPanel .discs-row-body .ei-urow:hover { background: #262626; }
+#discsPanel .discs-row-body .ei-talent-head { padding: 4px 30px 4px 14px; }
+#discsPanel .discs-row-body .ei-talent-body .ei-urow { padding-left: 28px; }
+#discsPanel .discs-row-chev {
+    flex-shrink: 0; width: 16px; height: 16px;
+    display: grid; place-items: center;
+    color: #888;
+}
+#discsPanel .discs-row-chev svg { width: 12px; height: 12px; transition: transform 160ms ease-out; }
+#discsPanel .discs-row-head:hover .discs-row-chev,
+#discsPanel .discs-row-head:focus-visible .discs-row-chev { color: #ddd; }
+#discsPanel .discs-row.is-open > .discs-row-head .discs-row-chev svg { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) {
+    #discsPanel .discs-row-chev svg { transition: none; }
+}
 #discsPanel input[type=number] { appearance: textfield; -moz-appearance: textfield; }
 #discsPanel input[type=number]::-webkit-inner-spin-button, #discsPanel input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-#discsPanel .discs-card-ctrl { display: inline-flex; align-items: center; gap: 2px; padding: 1px 3px; color: var(--rec-fg-3); font-size: 10px; border: 1px solid var(--rec-line-soft); border-radius: 2px; }
-#discsPanel .discs-card-ctrl.is-overridden { background: #383838; color: #eee; border-color: #777; }
-#discsPanel .discs-card-ctrl input { width: 20px; padding: 0; color: inherit; background: transparent; border: 0; font: inherit; text-align: center; }
-@media (max-width: 1000px) { #discsPanel .discs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 650px) { #discsPanel .discs-grid { grid-template-columns: 1fr; } }
+#discsPanel .discs-card-ctrl { display: inline-flex; align-items: center; gap: 2px; padding: 1px 4px; color: var(--rec-fg-3); font-size: 10px; line-height: 14px; border: 1px solid var(--rec-line-soft); border-radius: 2px; cursor: default; background: #1a1a1a; }
+#discsPanel .discs-card-ctrl.is-overridden { background: var(--rec-edit-bg); color: var(--rec-edit); border-color: var(--rec-edit-line); }
+#discsPanel .discs-card-ctrl input { width: 17px; padding: 0; color: inherit; background: transparent; border: 0; font: inherit; text-align: center; }
+@media (max-width: 720px) { #discsPanel .discs-cols { grid-template-columns: 1fr; } }

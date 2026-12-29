@@ -44,7 +44,7 @@ import {
 import { createEiComputeSession } from '../engine/effectImpact.js';
 import { ecComputeBase, ecRefreshPinnedBase, ecComputeAllTables } from '../engine/emblems.js';
 import { computeCritDist } from '../engine/critDist.js';
-import { computeHypotheticalDiscGain, computeAllDiscsComparison } from '../engine/discSimulator.js';
+import { computeAllDiscsComparison } from '../engine/discSimulator.js';
 import { applySharedRecord } from '../engine/recordShare.js';
 import { createBuffPresenceSession } from '../engine/analyticsBuffs.js';
 
@@ -727,25 +727,6 @@ function computeGainsForCtx(uploadCtx, hits) {
             const collectedEffects = getCollectedEffects();
             const groupEffectKeysMap = deserializeKeyMap(payload.groupEffectKeys);
             return eiSession.computeAll(ctx, filteredHits, hitCache, sharedBase, collectedEffects, groupEffectKeysMap);
-        }
-
-        case 'COMPUTE_HYPOTHETICAL_DISC': {
-            if (!filteredHits.length) return null;
-            const tables = {
-                characterDes: discSimRawTables.get('characterDes') || {},
-                scriptParameter: discSimRawTables.get('scriptParameter') || {},
-                scriptParameterValue: discSimRawTables.get('scriptParameterValue') || {},
-                disc: discSimRawTables.get('disc') || {},
-                mainSkill: discSimRawTables.get('mainSkill') || {},
-                secondarySkill: discSimRawTables.get('secondarySkill') || {},
-                effect: discSimRawTables.get('effect') || {},
-                effectValue: discSimRawTables.get('effectValue') || {},
-                buff: discSimRawTables.get('buff') || {},
-                buffValue: discSimRawTables.get('buffValue') || {},
-                onceAttr: discSimRawTables.get('onceAttr') || {},
-                onceAttrValue: discSimRawTables.get('onceAttrValue') || {},
-            };
-            return computeHypotheticalDiscGain(filteredHits, allEvents, getOriginRecord(), payload || {}, ctx, tables);
         }
 
         case 'COMPUTE_DISCS_TAB': {

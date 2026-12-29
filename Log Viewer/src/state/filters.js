@@ -20,7 +20,8 @@ import { getAllEvents } from '../data/logLoader.js';
 // ─── Per-event derived helpers (cached on event) ──────────────────────────────
 export function effType(ev) {
     if (ev._effType === undefined) {
-        ev._effType = (ev.Type === 'Buff' && ev.SubType === 'Effect') ? 'Effect' : ev.Type;
+        if (ev.Type === 'CombatEvent' || ev.Type === 'Input') ev._effType = 'Events';
+        else ev._effType = (ev.Type === 'Buff' && ev.SubType === 'Effect') ? 'Effect' : ev.Type;
     }
     return ev._effType;
 }
@@ -57,6 +58,12 @@ export function getChars(ev) {
         }
     } else if (ev.Type === 'Skill Cast') {
         if (ev.Owner) s.push(ev.Owner);
+    } else if (ev.Type === 'CombatEvent' || ev.Type === 'Input') {
+        for (const f of ['Actor', 'Owner', 'From']) {
+            const raw = ev[f];
+            const disp = ev[f + 'Display'] || raw;
+            if (raw && disp && fcActorKeyIsAlly(raw, disp)) s.push(cleanOwner(disp));
+        }
     }
     ev._chars = s;
     return s;
@@ -68,6 +75,7 @@ export function getSkillName(ev) {
     if (ev.Type === 'Hit') n = (ev.HitConfig || {}).skillTitle || null;
     else if (ev.Type === 'Buff') n = ev.Name || null;
     else if (ev.Type === 'Skill Cast') n = ev.Name || null;
+    else if (ev.Type === 'CombatEvent' && ev.SkillId != null) n = ev.SkillName || null;
     ev._skillName = n;
     return n;
 }

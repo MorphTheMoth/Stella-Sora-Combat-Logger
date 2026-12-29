@@ -266,6 +266,20 @@ function enrichSkillCast(ev) {
     }
 }
 
+function enrichCombatEvent(ev) {
+    for (const f of ['Actor', 'Target', 'Owner', 'Source', 'From', 'To', 'Killer']) {
+        if (ev[f]) ev[f + 'Display'] = resolveActorKey(ev[f]);
+    }
+    if (ev.SkillId != null) {
+        const s = skillTable.get(ev.SkillId);
+        if (s) ev.SkillName = s.skillName || 'Unknown';
+    }
+}
+
+function enrichInput(ev) {
+    if (ev.Actor) ev.ActorDisplay = resolveActorKey(ev.Actor);
+}
+
 export function enrichEvent(ev) {
     switch (ev.Type) {
         case 'Hit':
@@ -276,6 +290,12 @@ export function enrichEvent(ev) {
             break;
         case 'Skill Cast':
             enrichSkillCast(ev);
+            break;
+        case 'CombatEvent':
+            enrichCombatEvent(ev);
+            break;
+        case 'Input':
+            enrichInput(ev);
             break;
         case 'Record':
         case 'Origin':

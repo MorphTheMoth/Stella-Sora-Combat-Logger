@@ -81,6 +81,11 @@ html, body { height: 100%; }
 .sidebar .sidebar-btn-row button {
     flex: 1; min-width: 0; margin-bottom: 0;
 }
+#logTypeRow .type-filter-btn {
+    flex: 1 1 calc(33.333% - 4px);
+    padding: 5px 4px;
+    white-space: nowrap;
+}
 .sidebar .dc-formula-totals {
     font-size: 11px; color: #999; line-height: 1.6;
 }

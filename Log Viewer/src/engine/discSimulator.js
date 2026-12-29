@@ -1273,48 +1273,6 @@ function sliceReplayEvents(allEvents, originRecord, filteredHits) {
     return out;
 }
 
-// ─── Compute hypothetical disc damage gain over filteredHits ──────────────────
-export function computeHypotheticalDiscGain(filteredHits, allEvents, originRecord, discSpec, ctx, tables) {
-    const replayEvents = sliceReplayEvents(allEvents, originRecord, filteredHits);
-    const sim = simulateDiscOnLog(replayEvents, originRecord, discSpec, tables);
-    const baseHits = [];
-    let baseDmg = 0;
-    for (let i = 0; i < filteredHits.length; i++) {
-        const ev = filteredHits[i];
-        if (!isPlayerHit(ev)) continue;
-        const res = dcApplyEffectOverrides(ctx, ev, ctx.effectsDisabled);
-        if (res._potentialsDisabled) continue;
-        const elemType = Number(ev.HitConfig?.elementType) || 0;
-        const f = calcHitFields(ctx, ev, res, ctx.effectsDisabled);
-        const d = calcDamage(f, ctx.bonus, ctx.disabled);
-        baseHits.push({ ev, baseA: res.aStats, baseD: res.dStats, elemType, baseDmg: d });
-        baseDmg += d;
-    }
-
-    const staticDmg = evalSimOnBaseHits(baseHits, ctx, ctx.effectsDisabled, sim.staticEffects, null, null);
-    const fullDmg = evalSimOnBaseHits(baseHits, ctx, ctx.effectsDisabled, sim.staticEffects, sim.perHitAttackerEffects, sim.perHitDefenderEffects);
-
-    const deltaDmg = fullDmg - baseDmg;
-    const deltaPct = baseDmg > 0 ? (deltaDmg / baseDmg) * 100 : 0;
-    const staticPct = baseDmg > 0 ? ((staticDmg - baseDmg) / baseDmg) * 100 : 0;
-    const dynamicPct = baseDmg > 0 ? ((fullDmg - staticDmg) / baseDmg) * 100 : 0;
-
-    return {
-        discId: sim.discId,
-        discName: sim.discName,
-        baseDmg,
-        simDmg: fullDmg,
-        deltaDmg,
-        deltaPct,
-        staticPct,
-        dynamicPct,
-        activeHits: sim.activeHits,
-        totalHits: sim.totalHits,
-        approxReasons: sim.approxReasons,
-        hasExactEvents: sim.hasExactEvents,
-    };
-}
-
 const ENUM_TO_ELEMENT_NAME = {
     1: 'Aqua',
     2: 'Ignis',
@@ -1323,6 +1281,117 @@ const ENUM_TO_ELEMENT_NAME = {
     5: 'Lux',
     6: 'Umbra',
 };
+
+// ResidentShop 2 ("Cataclysm Survivor") — 1 per element, all F2P 5★ 12% Elem DMG curve.
+export const CATACLYSM_DISC_BY_EET = {
+    1: 214021, // Aqua: United by Fate
+    2: 214019, // Ignis: One Shot, One Down
+    3: 214023, // Terra: Colors Pierce the Grey
+    4: 214018, // Ventus: Lemon & Black Tea
+    5: 214020, // Lux: Sparkling Moment
+    6: 214022, // Umbra: The Meow
+};
+
+// Item 86005 ("Exclusive Melodic Collection") — Battle Pass Series 1 (15% Elem DMG + elem notes).
+export const BP1_DISC_BY_EET = {
+    1: 214031, // Aqua: The Clash of Blade and Axe
+    2: 214001, // Ignis: Meowing Cat God
+    3: 214033, // Terra: Dancing with the Bones
+    4: 214002, // Ventus: Sky, Flowers, Poem
+    5: 214030, // Lux: A Moment in the Afternoon
+    6: 214032, // Umbra: Dream Factory of ☆Truth
+};
+
+function buildDiscBaselinePreset(mode, { targetEET, level, h1, h2, fateCardCount, replayEvents, originRecord, tables }) {
+    const elemName = ENUM_TO_ELEMENT_NAME[targetEET] || '';
+    const catId = CATACLYSM_DISC_BY_EET[targetEET] || null;
+    const bp1Id = BP1_DISC_BY_EET[targetEET] || null;
+
+    if (mode === 'f2p_bp') {
+        const staticEffects = [];
+        // Main: 2x Off-Element F2P C1 discs (ATK only so off-element DMG% never leaks to supports)
+        const atkRefId = catId || CATACLYSM_DISC_BY_EET[4];
+        const offElemAtk = buildHypotheticalDiscStaticEffects(atkRefId, { level, copies: 1, slot: 'main' })
+            .filter(r => r.attrType === 1);
+        staticEffects.push(...offElemAtk, ...offElemAtk);
+
+        // Support: 1x C6 <Elem> F2P disc + 2x C1 BP Series 1 discs (with Support notes)
+        if (catId) {
+            staticEffects.push(...buildHypotheticalDiscStaticEffects(catId, { level, copies: 6, slot: 'support' }));
+        }
+        if (bp1Id) {
+            const bpRows = buildHypotheticalDiscStaticEffects(bp1Id, { level, copies: 1, slot: 'support' });
+            staticEffects.push(...bpRows, ...bpRows);
+        }
+
+        const catName = catId ? resolveRecordDiscName(catId) : 'F2P';
+        const bpName = bp1Id ? resolveRecordDiscName(bp1Id) : 'BP';
+        const atkVal = offElemAtk[0]?.value ? Math.round(offElemAtk[0].value) : 0;
+        return {
+            id: 'f2p_bp',
+            hasEffects: staticEffects.length > 0,
+            staticEffects,
+            perHitAttackerEffects: null,
+            perHitDefenderEffects: null,
+            summary: {
+                id: 'f2p_bp',
+                label: `2× Off-Elem + C6 ${elemName || 'Elem'} F2P + 2× C1 BP`,
+                detail: `Main: 2× Off-Element F2P (Lv${level} C1, ${atkVal} ATK each) · Support: 1× C6 ${catName} + 2× C1 ${bpName} (with notes)`,
+            },
+        };
+    }
+
+    if (mode === 'quad12_cataclysm') {
+        const staticEffects = [];
+        let perHitAttackerEffects = null;
+        let perHitDefenderEffects = null;
+        if (catId) {
+            // 4x C6 12% Elem DMG disc static stats (ATK + 12% Elem DMG)
+            const statStick = buildHypotheticalDiscStaticEffects(catId, { level, copies: 6, slot: 'main' });
+            for (let i = 0; i < 4; i++) staticEffects.push(...statStick);
+
+            // 1x C6 Cataclysm disc (Main slot, with Melody + Harmony skills simulated)
+            const catSim = simulateDiscOnLog(replayEvents, originRecord, {
+                discId: catId,
+                slot: 'main',
+                level,
+                copies: 6,
+                h1,
+                h2,
+                fateCardCount,
+            }, tables);
+            staticEffects.push(...catSim.staticEffects);
+            perHitAttackerEffects = catSim.perHitAttackerEffects;
+            perHitDefenderEffects = catSim.perHitDefenderEffects;
+        }
+        const catName = catId ? resolveRecordDiscName(catId) : 'Cataclysm';
+        return {
+            id: 'quad12_cataclysm',
+            hasEffects: staticEffects.length > 0 || !!(perHitAttackerEffects?.size) || !!(perHitDefenderEffects?.size),
+            staticEffects,
+            perHitAttackerEffects,
+            perHitDefenderEffects,
+            summary: {
+                id: 'quad12_cataclysm',
+                label: `4× C6 12% ${elemName || 'Elem'} + C6 ${catName}`,
+                detail: `4× C6 12% ${elemName || 'Elem'} DMG stat-sticks (Lv${level}) + C6 ${catName} (Main, H${h1}/${h2}${fateCardCount ? `, ${fateCardCount} cards` : ''})`,
+            },
+        };
+    }
+
+    return {
+        id: 'none',
+        hasEffects: false,
+        staticEffects: [],
+        perHitAttackerEffects: null,
+        perHitDefenderEffects: null,
+        summary: {
+            id: 'none',
+            label: 'no-disc baseline',
+            detail: 'All equipped discs stripped',
+        },
+    };
+}
 
 // Element-specific composite stats must cover at least 30% of the baseline
 // with both the matching damage type and element, not merely the damage type.
@@ -1436,7 +1505,6 @@ function runMainDiscsSanityCheck(baseHits, noDiscDisabled, noDiscBaseDmg, replay
 
 // ─── Batch Discs Tab: strip ALL equipped discs, evaluate every disc of main DPS element ─
 export async function computeAllDiscsComparison(filteredHits, allEvents, originRecord, opts, ctx, tables, collectedEffects, job = null, cachedSanityWarnings = null, onSanityComputed = null) {
-    const slot = opts?.slot === 'support' ? 'support' : 'main';
     const level = Math.max(1, Math.min(90, Number(opts?.level) || 90));
     const copies = Math.max(1, Math.min(6, Number(opts?.copies) || 1));
     const rawH1 = Number(opts?.h1);
@@ -1444,6 +1512,7 @@ export async function computeAllDiscsComparison(filteredHits, allEvents, originR
     const h1 = Math.max(0, Math.min(5, opts?.h1 != null && Number.isFinite(rawH1) ? rawH1 : 1));
     const h2 = Math.max(0, Math.min(5, opts?.h2 != null && Number.isFinite(rawH2) ? rawH2 : 1));
     const fateCardCount = Math.max(0, Number(opts?.fateCardCount) || 0);
+    const baselineMode = opts?.baseline === 'f2p_bp' || opts?.baseline === 'quad12_cataclysm' ? opts.baseline : 'none';
     const replayEvents = sliceReplayEvents(allEvents, originRecord, filteredHits);
 
     // 1. Identify the team's highest damage-share unit across the active record
@@ -1512,7 +1581,7 @@ export async function computeAllDiscsComparison(filteredHits, allEvents, originR
     }
 
     // Precompute no-disc baseline once for all player hits
-    const baseHits = [];
+    const noDiscBaseHits = [];
     let noDiscBaseDmg = 0;
     for (let i = 0; i < filteredHits.length; i++) {
         const ev = filteredHits[i];
@@ -1522,34 +1591,84 @@ export async function computeAllDiscsComparison(filteredHits, allEvents, originR
         const elemType = Number(ev.HitConfig?.elementType) || 0;
         const f = calcHitFields(ctx, ev, res, noDiscDisabled);
         const d = calcDamage(f, ctx.bonus, ctx.disabled);
-        baseHits.push({ ev, baseA: res.aStats, baseD: res.dStats, elemType, baseDmg: d });
+        noDiscBaseHits.push({ ev, baseA: res.aStats, baseD: res.dStats, elemType, baseDmg: d });
         noDiscBaseDmg += d;
     }
 
-    const totalHits = baseHits.length;
+    const totalHits = noDiscBaseHits.length;
     if (!totalHits || !noDiscBaseDmg) {
         return {
             mainDealer: { name: mainDealerName, id: mainDealerId, element: mainDealerElem, eet: targetEET },
             noDiscBaseDmg,
+            baselineDmg: noDiscBaseDmg,
+            baseline: baselineMode,
+            baselineSummary: { id: baselineMode, label: 'no-disc baseline', detail: '' },
             totalHits,
+            mainDiscs: [],
+            supportDiscs: [],
             discs: [],
             sanityWarnings: {},
         };
     }
 
+    // Sanity check always compares against true no-disc baseline.
     let sanityWarnings = cachedSanityWarnings;
     if (!sanityWarnings) {
         sanityWarnings = runMainDiscsSanityCheck(
-            baseHits, noDiscDisabled, noDiscBaseDmg, replayEvents, originRecord, ctx, tables, collectedEffects
+            noDiscBaseHits, noDiscDisabled, noDiscBaseDmg, replayEvents, originRecord, ctx, tables, collectedEffects
         );
         if (typeof onSanityComputed === 'function') onSanityComputed(sanityWarnings);
+    }
+
+    // Bake the selected baseline preset into baseHits / baselineDmg.
+    const baselinePreset = buildDiscBaselinePreset(baselineMode, {
+        targetEET,
+        level,
+        h1,
+        h2,
+        fateCardCount,
+        replayEvents,
+        originRecord,
+        tables,
+    });
+    let baseHits = noDiscBaseHits;
+    let baselineDmg = noDiscBaseDmg;
+    if (baselinePreset.hasEffects) {
+        baseHits = new Array(noDiscBaseHits.length);
+        baselineDmg = 0;
+        for (let i = 0; i < noDiscBaseHits.length; i++) {
+            const bh = noDiscBaseHits[i];
+            let baseA = bh.baseA;
+            if (baselinePreset.staticEffects.length) {
+                baseA = applySimRowsToBuf(baseA, baselinePreset.staticEffects, bh.elemType);
+            }
+            const dynAtk = baselinePreset.perHitAttackerEffects?.get(bh.ev);
+            if (dynAtk && dynAtk.length) {
+                baseA = applySimRowsToBuf(baseA, dynAtk, bh.elemType);
+            }
+            let baseD = bh.baseD;
+            const dynDef = baselinePreset.perHitDefenderEffects?.get(bh.ev);
+            if (dynDef && dynDef.length) {
+                baseD = applySimRowsToBuf(baseD, dynDef, bh.elemType);
+            }
+            const f = calcHitFields(ctx, bh.ev, { aStats: baseA, dStats: baseD }, noDiscDisabled);
+            const d = calcDamage(f, ctx.bonus, ctx.disabled);
+            baseHits[i] = { ev: bh.ev, baseA, baseD, elemType: bh.elemType, baseDmg: d };
+            baselineDmg += d;
+        }
     }
 
     // Nebula Record Builder classifies ActivityGoods as Event + Shop, and
     // ResidentGoods as Shop. Event takes precedence for the separate toggles.
     const eventIds = new Set([214003, 214024, 214039, 214040, 214041, 214042, 214043, 214046, 214047, 214050, 214052, 214053, 214056, 214058, 214060, 214062, 214067, 214069, 214071, 214073]);
     const shopIds = new Set([213001, 213002, 213021, 213022, 213023, 213024, 213025, 213026, 214009, 214010, 214011, 214012, 214013, 214014, 214018, 214019, 214020, 214021, 214022, 214023]);
-    const candidates = [];
+
+    const discRowsById = new Map();
+    for (const d of Object.values(tables.disc || {})) {
+        if (d?.Id != null) discRowsById.set(Number(d.Id), d);
+    }
+
+    const baseCandidates = [];
     for (const d of Object.values(tables.disc || {})) {
         if (!d?.Id || d.Available === false || d.Visible === false) continue;
         const id = Number(d.Id);
@@ -1557,167 +1676,215 @@ export async function computeAllDiscsComparison(filteredHits, allEvents, originR
         // Only discs of the highest-damage-share team unit's element (plus
         // element-less EET 7 neutral discs) belong in the list.
         if (targetEET && discEET !== targetEET && discEET !== 7) continue;
-        const ladder = dcDiscLadder(id) || [];
-        const row = discLadderRowAtLevel(ladder, level);
         const name = resolveRecordDiscName(id);
         if (!name || name === String(d.Id)) continue;
         const forced = (opts?.eventC6 && eventIds.has(id)) || (opts?.shopC6 && shopIds.has(id));
         const variants = forced ? [6] : opts?.duplicateC6 ? [1, 6] : [copies];
         for (const variant of variants) {
             const variantTag = forced ? 'c6' : (opts?.duplicateC6 ? String(variant) : 'single');
-            const key = `${slot}:${id}:${variantTag}`;
+            baseCandidates.push({ id, name, eet: discEET, forced, variant, variantTag });
+        }
+    }
+
+    // Extra discs explicitly added by the user in the Discs tab (any element
+    // or availability). They are keyed separately and evaluated per slot.
+    const addedBySlot = { main: [], support: [] };
+    for (const entry of Array.isArray(opts?.addedDiscs) ? opts.addedDiscs : []) {
+        const id = Number(entry?.discId ?? entry?.id);
+        if (!id) continue;
+        const slot = entry?.slot === 'support' ? 'support' : 'main';
+        const name = resolveRecordDiscName(id);
+        if (!name || name === String(id)) continue;
+        if (addedBySlot[slot].some(x => x.id === id)) continue;
+        const d = discRowsById.get(id);
+        addedBySlot[slot].push({ id, name, eet: Number(d?.EET) || 0 });
+    }
+
+    const evalSlot = async (slot) => {
+        const candidates = baseCandidates.map(bc => {
+            const key = `${slot}:${bc.id}:${bc.variantTag}`;
             const override = opts?.overrides?.[key] || {};
-            candidates.push({ id, name, eet: Number(d.EET) || 0, key,
-                forced,
-                copies: forced ? 6 : Math.max(1, Math.min(6, Number(override.copies ?? variant))),
+            return {
+                id: bc.id,
+                name: bc.name,
+                eet: bc.eet,
+                key,
+                forced: bc.forced,
+                copies: bc.forced ? 6 : Math.max(1, Math.min(6, Number(override.copies ?? bc.variant))),
                 h1: slot === 'support' ? 0 : Math.max(0, Math.min(5, Number(override.h1 ?? h1))),
-                h2: slot === 'support' ? 0 : Math.max(0, Math.min(5, Number(override.h2 ?? h2))) });
-        }
-    }
-
-    // 4. Simulate and evaluate each candidate disc on top of no-disc baseline
-    const discs = [];
-    for (let ci = 0; ci < candidates.length; ci++) {
-        if (job?.isCancelled?.()) return null;
-        // Yield so a newer request/cancel message can supersede this batch.
-        if (ci > 0 && (ci & 1) === 0) await new Promise(resolve => setTimeout(resolve, 0));
-        if (job?.isCancelled?.()) return null;
-        const cand = candidates[ci];
-        const sim = simulateDiscOnLog(replayEvents, originRecord, {
-            discId: cand.id,
-            slot,
-            level,
-            copies: cand.copies,
-            h1: cand.h1,
-            h2: cand.h2,
-            fateCardCount,
-        }, tables);
-
-        const staticDmg = evalSimOnBaseHits(baseHits, ctx, noDiscDisabled, sim.staticEffects, null, null);
-        const fullDmg = evalSimOnBaseHits(baseHits, ctx, noDiscDisabled, sim.staticEffects, sim.perHitAttackerEffects, sim.perHitDefenderEffects);
-
-        const deltaDmg = fullDmg - noDiscBaseDmg;
-        const deltaPct = (deltaDmg / noDiscBaseDmg) * 100;
-        const staticPct = ((staticDmg - noDiscBaseDmg) / noDiscBaseDmg) * 100;
-        const dynamicPct = ((fullDmg - staticDmg) / noDiscBaseDmg) * 100;
-
-        // Build Effect Impact-style breakdown rows
-        const rows = [];
-
-        // Static stat rows (each evaluated individually over noDiscBaseDmg)
-        for (let si = 0; si < sim.staticEffects.length; si++) {
-            const st = sim.staticEffects[si];
-            const oneDmg = evalSimOnBaseHits(baseHits, ctx, noDiscDisabled, [st], null, null);
-            const pctImpact = ((oneDmg - noDiscBaseDmg) / noDiscBaseDmg) * 100;
-            rows.push({
-                kind: 'static',
-                name: st.shortName || st.name.split(':').slice(1).join(':').trim() || st.name,
-                attrType: st.attrType,
-                subType: st.subType,
-                effectType: st.effectType,
-                isRecord: !!st.isRecord,
-                value: st.value,
-                maxStacks: 1,
-                affectedHits: totalHits,
-                hitCount: totalHits,
-                pctImpact,
-            });
-        }
-
-        // Dynamic effect rows (aggregate unique simulated effects across baseHits)
-        const dynGroups = new Map();
-        const collectSide = (perHitMap, side) => {
-            if (!perHitMap || !perHitMap.size) return;
-            for (let hi = 0; hi < baseHits.length; hi++) {
-                const bh = baseHits[hi];
-                const list = perHitMap.get(bh.ev);
-                if (!list || !list.length) continue;
-                for (let j = 0; j < list.length; j++) {
-                    const r = list[j];
-                    const gk = `${side}:${r.configId}:${r.attrType}:${r.subType}:${r.effectType}`;
-                    let g = dynGroups.get(gk);
-                    if (!g) {
-                        const shortNm = String(r.name || '').split(':').slice(1).join(':').trim() || `Effect ${r.configId}`;
-                        g = {
-                            side,
-                            name: shortNm,
-                            attrType: r.attrType,
-                            subType: r.subType,
-                            effectType: r.effectType,
-                            value: r.value,
-                            maxStacks: r.count || 1,
-                            perHit: new Map(),
-                        };
-                        dynGroups.set(gk, g);
-                    }
-                    if ((r.count || 1) > g.maxStacks) g.maxStacks = r.count || 1;
-                    let arr = g.perHit.get(bh.ev);
-                    if (!arr) { arr = []; g.perHit.set(bh.ev, arr); }
-                    arr.push(r);
-                }
-            }
-        };
-        collectSide(sim.perHitAttackerEffects, 'attacker');
-        collectSide(sim.perHitDefenderEffects, 'defender');
-
-        const partMaps = new Map();
-        for (const g of dynGroups.values()) {
-            const label = /^(Melody|Harmony [12])\b/.exec(g.name)?.[1] || g.name;
-            if (!partMaps.has(label)) partMaps.set(label, { attacker: new Map(), defender: new Map() });
-            const target = partMaps.get(label)[g.side];
-            for (const [ev, effects] of g.perHit) target.set(ev, [...(target.get(ev) || []), ...effects]);
-            const oneDmg = evalSimOnBaseHits(
-                baseHits,
-                ctx,
-                noDiscDisabled,
-                null,
-                g.side === 'attacker' ? g.perHit : null,
-                g.side === 'defender' ? g.perHit : null
-            );
-            const pctImpact = ((oneDmg - noDiscBaseDmg) / noDiscBaseDmg) * 100;
-            rows.push({
-                kind: 'dynamic',
-                side: g.side,
-                name: g.name,
-                attrType: g.attrType,
-                subType: g.subType,
-                effectType: g.effectType,
-                isRecord: false,
-                value: g.value,
-                maxStacks: g.maxStacks,
-                affectedHits: g.perHit.size,
-                hitCount: totalHits,
-                pctImpact,
-            });
-        }
-
-        const partPcts = {};
-        for (const [label, maps] of partMaps) {
-            const damage = evalSimOnBaseHits(baseHits, ctx, noDiscDisabled, null, maps.attacker, maps.defender);
-            partPcts[label] = (damage - noDiscBaseDmg) / noDiscBaseDmg * 100;
-        }
-
-        discs.push({
-            partPcts,
-            discId: cand.id,
-            discName: cand.name,
-            eet: cand.eet,
-            element: ENUM_TO_ELEMENT_NAME[cand.eet] || '',
-            key: cand.key, copies: cand.copies, h1: cand.h1, h2: cand.h2,
-            deltaDmg,
-            deltaPct,
-            staticPct,
-            dynamicPct,
-            activeHits: sim.activeHits,
-            totalHits,
-            approxReasons: sim.approxReasons,
-            sanityWarning: slot === 'main' ? (sanityWarnings[cand.id] || null) : null,
-            hasExactEvents: sim.hasExactEvents,
-            rows,
+                h2: slot === 'support' ? 0 : Math.max(0, Math.min(5, Number(override.h2 ?? h2))),
+            };
         });
-    }
+        for (const ad of addedBySlot[slot]) {
+            if (candidates.some(c => c.id === ad.id)) continue;
+            const key = `added:${slot}:${ad.id}`;
+            const override = opts?.overrides?.[key] || {};
+            const forced = (opts?.eventC6 && eventIds.has(ad.id)) || (opts?.shopC6 && shopIds.has(ad.id));
+            candidates.push({
+                id: ad.id,
+                name: ad.name,
+                eet: ad.eet,
+                key,
+                forced,
+                added: true,
+                copies: forced ? 6 : Math.max(1, Math.min(6, Number(override.copies ?? copies))),
+                h1: slot === 'support' ? 0 : Math.max(0, Math.min(5, Number(override.h1 ?? h1))),
+                h2: slot === 'support' ? 0 : Math.max(0, Math.min(5, Number(override.h2 ?? h2))),
+            });
+        }
 
-    discs.sort((a, b) => b.deltaPct - a.deltaPct || a.discName.localeCompare(b.discName));
+        // 4. Simulate and evaluate each candidate disc on top of no-disc baseline
+        const discs = [];
+        for (let ci = 0; ci < candidates.length; ci++) {
+            if (job?.isCancelled?.()) return null;
+            // Yield so a newer request/cancel message can supersede this batch.
+            if (ci > 0 && (ci & 1) === 0) await new Promise(resolve => setTimeout(resolve, 0));
+            if (job?.isCancelled?.()) return null;
+            const cand = candidates[ci];
+            const sim = simulateDiscOnLog(replayEvents, originRecord, {
+                discId: cand.id,
+                slot,
+                level,
+                copies: cand.copies,
+                h1: cand.h1,
+                h2: cand.h2,
+                fateCardCount,
+            }, tables);
+
+            const staticDmg = evalSimOnBaseHits(baseHits, ctx, noDiscDisabled, sim.staticEffects, null, null);
+            const fullDmg = evalSimOnBaseHits(baseHits, ctx, noDiscDisabled, sim.staticEffects, sim.perHitAttackerEffects, sim.perHitDefenderEffects);
+
+            const deltaDmg = fullDmg - baselineDmg;
+            const deltaPct = (deltaDmg / baselineDmg) * 100;
+            const staticPct = ((staticDmg - baselineDmg) / baselineDmg) * 100;
+            const dynamicPct = ((fullDmg - staticDmg) / baselineDmg) * 100;
+
+            // Build Effect Impact-style breakdown rows
+            const rows = [];
+
+            // Static stat rows (each evaluated individually over baselineDmg)
+            for (let si = 0; si < sim.staticEffects.length; si++) {
+                const st = sim.staticEffects[si];
+                const oneDmg = evalSimOnBaseHits(baseHits, ctx, noDiscDisabled, [st], null, null);
+                const pctImpact = ((oneDmg - baselineDmg) / baselineDmg) * 100;
+                rows.push({
+                    kind: 'static',
+                    name: st.shortName || st.name.split(':').slice(1).join(':').trim() || st.name,
+                    attrType: st.attrType,
+                    subType: st.subType,
+                    effectType: st.effectType,
+                    isRecord: !!st.isRecord,
+                    value: st.value,
+                    maxStacks: 1,
+                    affectedHits: totalHits,
+                    hitCount: totalHits,
+                    pctImpact,
+                });
+            }
+
+            // Dynamic effect rows (aggregate unique simulated effects across baseHits)
+            const dynGroups = new Map();
+            const collectSide = (perHitMap, side) => {
+                if (!perHitMap || !perHitMap.size) return;
+                for (let hi = 0; hi < baseHits.length; hi++) {
+                    const bh = baseHits[hi];
+                    const list = perHitMap.get(bh.ev);
+                    if (!list || !list.length) continue;
+                    for (let j = 0; j < list.length; j++) {
+                        const r = list[j];
+                        const gk = `${side}:${r.configId}:${r.attrType}:${r.subType}:${r.effectType}`;
+                        let g = dynGroups.get(gk);
+                        if (!g) {
+                            const shortNm = String(r.name || '').split(':').slice(1).join(':').trim() || `Effect ${r.configId}`;
+                            g = {
+                                side,
+                                name: shortNm,
+                                attrType: r.attrType,
+                                subType: r.subType,
+                                effectType: r.effectType,
+                                value: r.value,
+                                maxStacks: r.count || 1,
+                                perHit: new Map(),
+                            };
+                            dynGroups.set(gk, g);
+                        }
+                        if ((r.count || 1) > g.maxStacks) g.maxStacks = r.count || 1;
+                        let arr = g.perHit.get(bh.ev);
+                        if (!arr) { arr = []; g.perHit.set(bh.ev, arr); }
+                        arr.push(r);
+                    }
+                }
+            };
+            collectSide(sim.perHitAttackerEffects, 'attacker');
+            collectSide(sim.perHitDefenderEffects, 'defender');
+
+            const partMaps = new Map();
+            for (const g of dynGroups.values()) {
+                const label = /^(Melody|Harmony [12])\b/.exec(g.name)?.[1] || g.name;
+                if (!partMaps.has(label)) partMaps.set(label, { attacker: new Map(), defender: new Map() });
+                const target = partMaps.get(label)[g.side];
+                for (const [ev, effects] of g.perHit) target.set(ev, [...(target.get(ev) || []), ...effects]);
+                const oneDmg = evalSimOnBaseHits(
+                    baseHits,
+                    ctx,
+                    noDiscDisabled,
+                    null,
+                    g.side === 'attacker' ? g.perHit : null,
+                    g.side === 'defender' ? g.perHit : null
+                );
+                const pctImpact = ((oneDmg - baselineDmg) / baselineDmg) * 100;
+                rows.push({
+                    kind: 'dynamic',
+                    side: g.side,
+                    name: g.name,
+                    attrType: g.attrType,
+                    subType: g.subType,
+                    effectType: g.effectType,
+                    isRecord: false,
+                    value: g.value,
+                    maxStacks: g.maxStacks,
+                    affectedHits: g.perHit.size,
+                    hitCount: totalHits,
+                    pctImpact,
+                });
+            }
+
+            const partPcts = {};
+            for (const [label, maps] of partMaps) {
+                const damage = evalSimOnBaseHits(baseHits, ctx, noDiscDisabled, null, maps.attacker, maps.defender);
+                partPcts[label] = (damage - baselineDmg) / baselineDmg * 100;
+            }
+
+            discs.push({
+                partPcts,
+                slot,
+                discId: cand.id,
+                discName: cand.name,
+                eet: cand.eet,
+                element: ENUM_TO_ELEMENT_NAME[cand.eet] || '',
+                key: cand.key, added: !!cand.added,
+                copies: cand.copies, h1: cand.h1, h2: cand.h2,
+                deltaDmg,
+                deltaPct,
+                staticPct,
+                dynamicPct,
+                activeHits: sim.activeHits,
+                totalHits,
+                approxReasons: sim.approxReasons,
+                sanityWarning: slot === 'main' ? (sanityWarnings[cand.id] || null) : null,
+                hasExactEvents: sim.hasExactEvents,
+                rows,
+            });
+        }
+
+        discs.sort((a, b) => b.deltaPct - a.deltaPct || a.discName.localeCompare(b.discName));
+        return discs;
+    };
+
+    const mainDiscs = await evalSlot('main');
+    if (mainDiscs === null) return null;
+    const supportDiscs = await evalSlot('support');
+    if (supportDiscs === null) return null;
 
     return {
         mainDealer: {
@@ -1727,14 +1894,18 @@ export async function computeAllDiscsComparison(filteredHits, allEvents, originR
             eet: targetEET,
         },
         noDiscBaseDmg,
+        baselineDmg,
+        baseline: baselineMode,
+        baselineSummary: baselinePreset.summary,
         totalHits,
-        slot,
         level,
         copies,
         h1,
         h2,
         fateCardCount,
         sanityWarnings,
-        discs,
+        mainDiscs,
+        supportDiscs,
+        discs: mainDiscs,
     };
 }

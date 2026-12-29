@@ -166,10 +166,6 @@ export const calcClient = {
         return post('COMPUTE_EFFECT_IMPACT', { groupEffectKeys }, 'ei');
     },
 
-    computeHypotheticalDisc(spec) {
-        return post('COMPUTE_HYPOTHETICAL_DISC', spec, 'hypoDisc');
-    },
-
     computeDiscsTab(opts) {
         return post('COMPUTE_DISCS_TAB', opts, 'discs');
     },
