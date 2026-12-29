@@ -128,7 +128,7 @@
 #eiPanel .ei-disc-lvls, #discsPanel .ei-disc-lvls {
     display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px;
 }
-#eiPanel .ei-disc-lvls .ei-lvl-chip, #discsPanel .ei-disc-lvls .ei-lvl-chip { margin-left: 0; }
+#eiPanel .ei-disc-lvls .ei-lvl-chip, #discsPanel .ei-disc-lvls .ei-lvl-chip { margin-left: 0; display: inline-flex; align-items: center; justify-content: center; }
 /* The disc head stacks its name over the level chips (the shared column
    head is a row; on a disc card the chips would eat the name). */
 #eiPanel .ei-disc-card .rec-col-id, #discsPanel .ei-disc-card .rec-col-id {
@@ -278,7 +278,6 @@
     font-size: 11px; color: var(--rec-fg-2); white-space: nowrap;
 }
 #discsPanel .discs-summary b { color: var(--rec-fg); font-weight: 600; }
-#discsPanel .discs-base-note { color: var(--rec-fg-3); font-size: 10px; }
 #discsPanel .discs-elem-dot {
     width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
 }
@@ -637,7 +636,7 @@
 }
 #discsPanel input[type=number] { appearance: textfield; -moz-appearance: textfield; }
 #discsPanel input[type=number]::-webkit-inner-spin-button, #discsPanel input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-#discsPanel .discs-card-ctrl { display: inline-flex; align-items: center; gap: 2px; padding: 1px 4px; color: var(--rec-fg-3); font-size: 10px; line-height: 14px; border: 1px solid var(--rec-line-soft); border-radius: 2px; cursor: default; background: #1a1a1a; }
+#discsPanel .discs-card-ctrl { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px 0 5px; color: var(--rec-fg-3); font-size: 10px; line-height: 14px; border: 1px solid var(--rec-line-soft); border-radius: 2px; cursor: default; background: #1a1a1a; }
 #discsPanel .discs-card-ctrl.is-overridden { background: var(--rec-edit-bg); color: var(--rec-edit); border-color: var(--rec-edit-line); }
 #discsPanel .discs-card-ctrl input { width: 17px; padding: 0; color: inherit; background: transparent; border: 0; font: inherit; text-align: center; }
 @media (max-width: 720px) { #discsPanel .discs-cols { grid-template-columns: 1fr; } }

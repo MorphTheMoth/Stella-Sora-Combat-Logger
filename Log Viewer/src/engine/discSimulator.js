@@ -1871,7 +1871,7 @@ export async function computeAllDiscsComparison(filteredHits, allEvents, originR
                 activeHits: sim.activeHits,
                 totalHits,
                 approxReasons: sim.approxReasons,
-                sanityWarning: slot === 'main' ? (sanityWarnings[cand.id] || null) : null,
+                sanityWarning: slot === 'main' && sim.hasExactEvents ? (sanityWarnings[cand.id] || null) : null,
                 hasExactEvents: sim.hasExactEvents,
                 rows,
             });

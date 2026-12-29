@@ -62,9 +62,17 @@ function stripSidebarTitles() {
 
 function fmtCompact(n) {
     const v = Math.abs(n);
-    if (v >= 1e9) return (n / 1e9).toFixed(2) + 'B';
-    if (v >= 1e6) return (n / 1e6).toFixed(2) + 'M';
-    if (v >= 1e3) return (n / 1e3).toFixed(1) + 'K';
+    const units = [[1e9, 'B'], [1e6, 'M'], [1e3, 'K']];
+    for (const [unit, suffix] of units) {
+        if (v >= unit) {
+            const x = v / unit;
+            const decimals = x >= 100 ? 0 : x >= 10 ? 1 : 2;
+            const f = 10 ** decimals;
+            const t = Math.floor(x * f) / f;
+            const str = t.toFixed(decimals).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
+            return (n < 0 ? '-' : '') + str + suffix;
+        }
+    }
     return String(Math.round(n));
 }
 

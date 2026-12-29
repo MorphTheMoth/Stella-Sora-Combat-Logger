@@ -24,7 +24,6 @@ let discsH2 = 1;
 let discsEventC6 = true;
 let discsShopC6 = true;
 let discsDuplicateC6 = false;
-let discsFateCards = 0;
 let discsBaseline = 'none';
 let discsAddSlot = 'main';
 let discsAddDiscId = '';
@@ -117,11 +116,6 @@ export function renderDiscsView() {
     const fPct = v => (v >= 0 ? '+' : '') + v.toFixed(2) + '%';
     const cls = v => v > 0.5 ? 'ei-pos' : v < -0.5 ? 'ei-neg' : 'ei-neutral';
 
-    const dealer = res.mainDealer || {};
-    const dealerText = dealer.name
-        ? `${dealer.name}${dealer.element ? ` (${dealer.element})` : ''}`
-        : 'current team';
-
     const catalog = discsCatalog();
     const slotList = discsAddSlot === 'support' ? (res.supportDiscs || []) : (res.mainDiscs ?? res.discs ?? []);
     const presentIds = new Set(slotList.map(d => Number(d.discId)));
@@ -140,16 +134,12 @@ export function renderDiscsView() {
         { value: 'quad12_cataclysm', label: '4× C6 12% Elem + C6 Cataclysm' },
     ].map(o => `<option value="${o.value}"${discsBaseline === o.value ? ' selected' : ''}>${esc(o.label)}</option>`).join('');
 
-    const baseSummary = res.baselineSummary || { label: 'no-disc baseline', detail: '' };
-    const baseNoteTitle = baseSummary.detail ? ` title="${esc(baseSummary.detail)}"` : '';
-
     const toolbar = `<div class="rec-top discs-top">`
         + `<label class="discs-fld">Baseline <select class="discs-base-sel" data-disc-ctrl="baseline" title="Baseline discs equipped before testing each candidate">${baseOpts}</select></label>`
         + `<label class="discs-fld">Lv <input type="number" min="1" max="90" value="${discsLevel}" data-disc-ctrl="level"></label>`
         + `<label class="discs-fld">Copies <input type="number" min="1" max="6" value="${discsCopies}" data-disc-ctrl="copies"></label>`
         + `<label class="discs-fld">H1 <input type="number" min="0" max="5" value="${discsH1}" data-disc-ctrl="h1"></label>`
         + `<label class="discs-fld">H2 <input type="number" min="0" max="5" value="${discsH2}" data-disc-ctrl="h2"></label>`
-        + `<label class="discs-fld" title="Destiny Card count (for Fate Card discs)">Cards <input type="number" min="0" max="20" value="${discsFateCards}" data-disc-ctrl="cards"></label>`
         + `<button type="button" class="rec-btn${discsEventC6 ? ' is-on' : ''}" data-disc-opt="eventC6">Event C6</button>`
         + `<button type="button" class="rec-btn${discsShopC6 ? ' is-on' : ''}" data-disc-opt="shopC6">Shop C6</button>`
         + `<button type="button" class="rec-btn${discsDuplicateC6 ? ' is-on' : ''}" data-disc-opt="duplicateC6">Duplicate C6</button>`
@@ -162,7 +152,6 @@ export function renderDiscsView() {
         + `<button type="button" class="rec-btn${discsShowCoverage ? ' is-on' : ''}" data-disc-opt="coverage">Show Coverage</button>`
         + `<button type="button" class="rec-btn${discsShowUnitWord ? ' is-on' : ''}" data-disc-opt="unitWord">Show Base/Pct</button>`
         + `</span>`
-        + `<span class="discs-base-note"${baseNoteTitle}>vs ${esc(baseSummary.label)} · ${esc(dealerText)}</span>`
         + `</div>`;
 
     const rowHtml = (r) => {
@@ -185,12 +174,12 @@ export function renderDiscsView() {
         const control = (key, label, max) => `<label class="discs-card-ctrl${overrides[key] != null ? ' is-overridden' : ''}" title="Override ${label}; clear to use the default">${label} <input type="number" min="${key === 'copies' ? 1 : 0}" max="${max}" value="${d[key]}" data-disc-card="${esc(d.key)}" data-disc-part="${key}"></label>`;
         const chips = [control('copies', 'C', 6)];
         if (!isSup) chips.push(control('h1', 'H1', 5), control('h2', 'H2', 5));
-        if (d.approxReasons?.length) chips.push(`<span class="ei-lvl-chip discs-approx-chip" title="Approximation: ${esc(d.approxReasons.join(', '))}">Approx</span>`);
+        if (d.approxReasons?.length) chips.push(`<span class="ei-lvl-chip discs-approx-chip" title="Approximation: ${esc(d.approxReasons.join(', '))}">⚠︎</span>`);
         if (d.sanityWarning) {
             const w = d.sanityWarning;
             const relStr = Number.isFinite(w.relDiffPct) ? `${w.relDiffPct >= 0 ? '+' : ''}${w.relDiffPct.toFixed(2)}%` : '∞';
             const tip = `Real disc value (${fPct(w.truePct)}) is too far from calculated value (${fPct(w.calcPct)}, ${relStr}) at Lv${w.level} C${w.copies} H${w.h1}/${w.h2}. Please tell @morph about it.`;
-            chips.push(`<span class="ei-lvl-chip discs-warn-chip" title="${esc(tip)}">Warning</span>`);
+            chips.push(`<span class="ei-lvl-chip discs-warn-chip" title="${esc(tip)}">⚠︎</span>`);
         }
 
         const rank = name => {
@@ -300,7 +289,7 @@ export async function renderDiscsTab() {
             copies: discsCopies,
             h1: discsH1,
             h2: discsH2,
-            fateCardCount: discsFateCards,
+            fateCardCount: 0,
             baseline: discsBaseline,
             eventC6: discsEventC6, shopC6: discsShopC6, duplicateC6: discsDuplicateC6,
             addedDiscs: [...discsAdded.values()],
@@ -348,7 +337,6 @@ export function resetDiscsTab() {
     discsEventC6 = true;
     discsShopC6 = true;
     discsDuplicateC6 = false;
-    discsFateCards = 0;
     discsBaseline = 'none';
     discsAddSlot = 'main';
     discsAddDiscId = '';
@@ -464,7 +452,6 @@ export function initDiscsTab() {
         else if (k === 'copies') discsCopies = clampInt(el.value, 1, 6, 1);
         else if (k === 'h1') discsH1 = clampInt(el.value, 0, 5, 0);
         else if (k === 'h2') discsH2 = clampInt(el.value, 0, 5, 0);
-        else if (k === 'cards') discsFateCards = clampInt(el.value, 0, 20, 0);
         if (discsLastRes) renderDiscsView();
         renderDiscsTab();
     });
